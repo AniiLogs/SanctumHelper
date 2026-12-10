@@ -48,5 +48,17 @@
   "plugins.about.leaderboards": "기록을 AniiLogs 리더보드로 보냅니다. 증명 자동화와 캐릭터 연결을 포함합니다.",
   "site.error.not_ours": "여기에는 AniiLogs 페이지만 표시할 수 있습니다.",
   "site.error.no_window": "aLogs 기본 창이 없습니다. aLogs를 다시 시작하세요.",
-  "report.error.zip": "로그를 묶지 못했습니다 ({error})."
+  "report.error.zip": "로그를 묶지 못했습니다 ({error}).",
+
+  "plugins.error.too_big": "다운로드가 플러그인 크기 제한보다 큽니다.",
+  "plugins.error.older_list": "받아 온 승인 목록이 aLogs가 가진 것보다 오래되었습니다.",
+  "plugins.error.not_listed": "승인 목록에 없습니다.",
+  "plugins.error.checksum": "다운로드가 승인 목록과 일치하지 않아 설치하지 않았습니다.",
+  "plugins.error.needs_alogs": "aLogs {version} 이상이 필요합니다.",
+  "plugins.error.withdrawn": "승인 목록에서 제외되었습니다.",
+  "plugins.error.download": "다운로드할 수 없습니다: {error}",
+  "plugins.error.busy": "이미 업데이트 중입니다.",
+  "plugins.error.no_list": "승인 목록을 아직 받지 못했습니다.",
+  "plugins.error.dev_copy": "개발자 모드에서 서명되지 않은 사본이 실행 중입니다: 업데이트되지 않습니다.",
+  "plugins.error.up_to_date": "최신 상태입니다."
 }

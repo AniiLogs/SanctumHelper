@@ -334,5 +334,10 @@
   "guide.done.what": "Lancez un combat de boss et le compteur apparaît sur le jeu. Les réglages du compteur sont dans Compteur de DPS, Sanctum Helper a sa propre page, et AniiLogs affiche le site.",
   "guide.done.again": "Ce guide se trouve dans Paramètres généraux si vous en avez à nouveau besoin.",
   "guide.skip": "Passer",
-  "guide.back": "Retour"
+  "guide.back": "Retour",
+
+  "lb.dev_mode": "aLogs tourne en mode développeur des plug-ins (--dev-plugins) : rien n'est envoyé aux classements tant qu'il est activé, car un plug-in non signé pourrait modifier ce que lit aLogs. Démarrez aLogs normalement pour renvoyer vos records ; ce qui attendait partira alors.",
+  "general.tabs.plugins": "Plug-ins",
+  "plugins.tab.lead": "Des plug-ins créés par d'autres pour aLogs. aLogs n'installe que ceux qu'AniiLogs a examinés et signés, et vérifie chaque téléchargement avant de le lancer. Une mise à jour s'affiche sous le nom du plug-in dans la barre latérale : un clic l'installe.",
+  "plugins.check": "Vérifier maintenant"
 }

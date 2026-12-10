@@ -48,5 +48,17 @@
   "plugins.about.leaderboards": "Mengirim catatanmu ke papan peringkat AniiLogs, dengan otomatisasi bukti dan tautan karaktermu.",
   "site.error.not_ours": "Hanya halaman AniiLogs yang bisa ditampilkan di sini.",
   "site.error.no_window": "Jendela utama aLogs hilang: mulai ulang aLogs.",
-  "report.error.zip": "Log tidak bisa dikemas ({error})."
+  "report.error.zip": "Log tidak bisa dikemas ({error}).",
+
+  "plugins.error.too_big": "Unduhan lebih besar dari batas ukuran plug-in.",
+  "plugins.error.older_list": "Daftar yang disetujui yang diambil lebih lama dari yang dimiliki aLogs.",
+  "plugins.error.not_listed": "Tidak ada di daftar yang disetujui.",
+  "plugins.error.checksum": "Unduhan tidak cocok dengan daftar yang disetujui, jadi tidak dipasang.",
+  "plugins.error.needs_alogs": "Perlu aLogs {version} atau yang lebih baru.",
+  "plugins.error.withdrawn": "Sudah dihapus dari daftar yang disetujui.",
+  "plugins.error.download": "Tidak bisa mengunduh: {error}",
+  "plugins.error.busy": "Sedang diperbarui.",
+  "plugins.error.no_list": "Daftar yang disetujui belum bisa diambil.",
+  "plugins.error.dev_copy": "Salinan tanpa tanda tangan berjalan dalam mode pengembang: tidak diperbarui.",
+  "plugins.error.up_to_date": "Sudah versi terbaru."
 }

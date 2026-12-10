@@ -48,5 +48,17 @@
   "plugins.about.leaderboards": "ส่งสถิติของคุณไปยังกระดานจัดอันดับ AniiLogs พร้อมระบบพิสูจน์อัตโนมัติและการเชื่อมตัวละคร",
   "site.error.not_ours": "ที่นี่แสดงได้เฉพาะหน้าของ AniiLogs",
   "site.error.no_window": "หน้าต่างหลักของ aLogs หายไป: เริ่ม aLogs ใหม่",
-  "report.error.zip": "รวมไฟล์บันทึกไม่ได้ ({error})"
+  "report.error.zip": "รวมไฟล์บันทึกไม่ได้ ({error})",
+
+  "plugins.error.too_big": "ไฟล์ดาวน์โหลดใหญ่เกินกว่าที่ปลั๊กอินจะมีได้",
+  "plugins.error.older_list": "รายการที่อนุมัติที่ดึงมาเก่ากว่ารายการที่ aLogs มีอยู่",
+  "plugins.error.not_listed": "ไม่อยู่ในรายการที่อนุมัติ",
+  "plugins.error.checksum": "ไฟล์ดาวน์โหลดไม่ตรงกับรายการที่อนุมัติ จึงไม่ได้ติดตั้ง",
+  "plugins.error.needs_alogs": "ต้องใช้ aLogs {version} ขึ้นไป",
+  "plugins.error.withdrawn": "ถูกนำออกจากรายการที่อนุมัติแล้ว",
+  "plugins.error.download": "ดาวน์โหลดไม่ได้: {error}",
+  "plugins.error.busy": "กำลังอัปเดตอยู่แล้ว",
+  "plugins.error.no_list": "ยังดึงรายการที่อนุมัติไม่ได้",
+  "plugins.error.dev_copy": "สำเนาที่ไม่มีลายเซ็นทำงานในโหมดนักพัฒนา: จะไม่ถูกอัปเดต",
+  "plugins.error.up_to_date": "เป็นเวอร์ชันล่าสุดแล้ว"
 }

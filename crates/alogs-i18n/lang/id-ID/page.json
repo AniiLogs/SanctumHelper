@@ -334,5 +334,10 @@
   "guide.done.what": "Mulai pertarungan bos dan meter muncul di atas game. Pengaturan meter ada di Meter DPS, Sanctum Helper punya halaman sendiri, dan AniiLogs menampilkan situs webnya.",
   "guide.done.again": "Panduan ini ada di Pengaturan Umum jika kamu ingin melihatnya lagi.",
   "guide.skip": "Lewati",
-  "guide.back": "Kembali"
+  "guide.back": "Kembali",
+
+  "lb.dev_mode": "aLogs berjalan dalam mode pengembang plug-in (--dev-plugins): selama aktif, tidak ada yang dikirim ke papan peringkat, karena plug-in tanpa tanda tangan bisa mengubah apa yang dibaca aLogs. Mulai aLogs secara normal untuk mengirim rekormu lagi; yang tertunda akan terkirim saat itu.",
+  "general.tabs.plugins": "Plug-in",
+  "plugins.tab.lead": "Plug-in buatan orang lain untuk aLogs. aLogs hanya memasang yang sudah diperiksa dan ditandatangani AniiLogs, dan memeriksa setiap unduhan sebelum dijalankan. Pembaruan muncul di bawah nama plug-in di bilah samping: satu klik memasangnya.",
+  "plugins.check": "Periksa sekarang"
 }

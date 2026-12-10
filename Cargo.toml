@@ -1,7 +1,7 @@
 # Written by `cargo xtask sanctum-mirror` in aLogs (github.com/AniiLogs/aLogs) from its own Cargo.toml.
 [workspace]
 resolver = "3"
-members = ["crates/alogs-sanctum", "crates/alogs-pil", "crates/alogs-capture", "crates/alogs-gamedata", "crates/alogs-pyval", "crates/alogs-i18n"]
+members = ["crates/alogs-sanctum", "crates/alogs-pil", "crates/alogs-capture", "crates/alogs-gamedata", "crates/alogs-pyval", "crates/alogs-i18n", "crates/alogs-plugins"]
 # (the reference checkouts have Rust projects of their own, e.g. aLogs' OCR helper, built on their own; so does the
 # OCR helper in app/ocr-helper, which betas ship beside the meter)
 

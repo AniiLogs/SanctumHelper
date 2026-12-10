@@ -48,5 +48,17 @@
   "plugins.about.leaderboards": "Envoie vos records aux classements AniiLogs, avec l’automatisation des preuves et le lien de votre personnage.",
   "site.error.not_ours": "Seules les pages d’AniiLogs peuvent s’afficher ici.",
   "site.error.no_window": "La fenêtre principale d’aLogs a disparu : redémarrez aLogs.",
-  "report.error.zip": "Impossible de compresser les journaux ({error})."
+  "report.error.zip": "Impossible de compresser les journaux ({error}).",
+
+  "plugins.error.too_big": "Le téléchargement est plus gros qu'un plug-in ne peut l'être.",
+  "plugins.error.older_list": "La liste approuvée récupérée est plus ancienne que celle d'aLogs.",
+  "plugins.error.not_listed": "Il n'est pas sur la liste approuvée.",
+  "plugins.error.checksum": "Le téléchargement ne correspond pas à la liste approuvée : il n'a pas été installé.",
+  "plugins.error.needs_alogs": "Il nécessite aLogs {version} ou plus récent.",
+  "plugins.error.withdrawn": "Il a été retiré de la liste approuvée.",
+  "plugins.error.download": "Téléchargement impossible : {error}",
+  "plugins.error.busy": "Il est déjà en cours de mise à jour.",
+  "plugins.error.no_list": "La liste approuvée n'a pas encore été obtenue.",
+  "plugins.error.dev_copy": "Une copie non signée tourne en mode développeur : elle n'est pas mise à jour.",
+  "plugins.error.up_to_date": "Il est à jour."
 }

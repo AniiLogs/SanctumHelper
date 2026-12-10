@@ -1,0 +1,67 @@
+name: Build
+
+# Builds Sanctum Helper as aLogs downloads it (an aLogs plug-in, github.com/AniiLogs/aLogs issue 340): the release
+# SanctumHelper.exe, its Assets (the layouts and map art) and its plugin.json, packed into one zip by aLogs' own
+# `plugin-pack` (crates/alogs-plugins), which checks plugin.json first. The zip is kept as this run's artifact.
+#
+# Nothing here is signed and this repository holds no key: the AniiLogs owner downloads the artifact and approves it on
+# his PC (`cargo xtask plugin-approve sanctum <version> <zip>` in aLogs), which puts it on the signed approved list
+# aLogs installs from. Raise "version" in crates/alogs-sanctum/plugin.json (in aLogs, then mirror) for each new build
+# that should reach players.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Rust
+        run: rustup show active-toolchain || rustup default stable
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Build Sanctum Helper and plugin-pack
+        # (no --locked: Cargo.lock is aLogs' whole-workspace lock, mirrored; cargo only drops the entries this workspace
+        # doesn't use, every version stays as aLogs pins it)
+        run: cargo build --release -p alogs-sanctum -p alogs-plugins --bin SanctumHelper --bin plugin-pack
+
+      - name: Lay out and pack the plug-in
+        id: pack
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $manifest = "crates/alogs-sanctum/plugin.json"
+          if (-not (Test-Path $manifest)) { throw "$manifest is missing: mirror aLogs again (cargo xtask sanctum-mirror)" }
+          $version = (Get-Content $manifest -Raw | ConvertFrom-Json).version
+          $dir = "target/plugin-sanctum"
+          if (Test-Path $dir) { Remove-Item -Recurse -Force $dir }
+          New-Item -ItemType Directory -Force $dir | Out-Null
+          Copy-Item target/release/SanctumHelper.exe $dir
+          Copy-Item -Recurse app/SanctumHelper/Assets "$dir/Assets"
+          Copy-Item $manifest $dir
+          $zip = "target/sanctum-$version.zip"
+          ./target/release/plugin-pack.exe $dir $zip
+          if ($LASTEXITCODE -ne 0) { throw "plugin-pack failed" }
+          $sha = (Get-FileHash -Algorithm SHA256 $zip).Hash.ToLower()
+          "$sha  sanctum-$version.zip" | Set-Content -Encoding ascii "target/sanctum-$version.zip.sha256"
+          "version=$version" >> $env:GITHUB_OUTPUT
+          "### Sanctum Helper $version`n`nsha256 ``$sha```n`nApprove on the owner's PC: ``cargo xtask plugin-approve sanctum $version <the downloaded zip>``" >> $env:GITHUB_STEP_SUMMARY
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sanctum-${{ steps.pack.outputs.version }}-${{ github.sha }}
+          path: |
+            target/sanctum-${{ steps.pack.outputs.version }}.zip
+            target/sanctum-${{ steps.pack.outputs.version }}.zip.sha256
+          retention-days: 90
+          if-no-files-found: error

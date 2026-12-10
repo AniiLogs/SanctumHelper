@@ -334,5 +334,10 @@
   "guide.done.what": "Start a boss fight and the meter appears over the game. The meter's settings are in DPS Meter, Sanctum Helper has its own page, and AniiLogs shows the website.",
   "guide.done.again": "This guide is in General Settings if you want it again.",
   "guide.skip": "Skip",
-  "guide.back": "Back"
+  "guide.back": "Back",
+
+  "lb.dev_mode": "aLogs runs in plug-in developer mode (--dev-plugins): nothing is sent to the leaderboards while it is on, because an unsigned plug-in could change what aLogs reads. Start aLogs normally to send your records again; what was waiting goes then.",
+  "general.tabs.plugins": "Plug-ins",
+  "plugins.tab.lead": "Plug-ins made by others for aLogs. aLogs installs only the ones AniiLogs has looked at and signed, and checks each download before it runs. An update shows under the plug-in's name in the sidebar: one click installs it.",
+  "plugins.check": "Check now"
 }

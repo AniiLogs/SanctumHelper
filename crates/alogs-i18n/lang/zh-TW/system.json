@@ -48,5 +48,17 @@
   "plugins.about.leaderboards": "將你的紀錄傳送到 AniiLogs 排行榜，包含證明自動化和角色連結。",
   "site.error.not_ours": "這裡只能顯示 AniiLogs 的頁面。",
   "site.error.no_window": "aLogs 主視窗不見了：請重新啟動 aLogs。",
-  "report.error.zip": "無法打包日誌（{error}）。"
+  "report.error.zip": "無法打包日誌（{error}）。",
+
+  "plugins.error.too_big": "下載內容超出外掛允許的大小。",
+  "plugins.error.older_list": "取得的核准清單比 aLogs 現有的更舊。",
+  "plugins.error.not_listed": "它不在核准清單中。",
+  "plugins.error.checksum": "下載內容與核准清單不符，因此未安裝。",
+  "plugins.error.needs_alogs": "需要 aLogs {version} 或更新版本。",
+  "plugins.error.withdrawn": "它已從核准清單中移除。",
+  "plugins.error.download": "無法下載：{error}",
+  "plugins.error.busy": "已在更新中。",
+  "plugins.error.no_list": "尚未取得核准清單。",
+  "plugins.error.dev_copy": "開發者模式下執行的是未簽署副本：不會更新。",
+  "plugins.error.up_to_date": "已是最新版本。"
 }

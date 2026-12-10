@@ -334,5 +334,10 @@
   "guide.done.what": "開始 BOSS 戰，計量器就會出現在遊戲上。計量器的設定位於 DPS 計量器，Sanctum Helper 有自己的頁面，AniiLogs 則會顯示網站。",
   "guide.done.again": "如果想再看一次，這份指南位於一般設定中。",
   "guide.skip": "略過",
-  "guide.back": "返回"
+  "guide.back": "返回",
+
+  "lb.dev_mode": "aLogs 正以外掛開發者模式（--dev-plugins）執行：開啟期間不會向排行榜傳送任何內容，因為未簽署的外掛可能改變 aLogs 讀取的內容。正常啟動 aLogs 即可重新傳送你的紀錄；等待中的紀錄屆時會送出。",
+  "general.tabs.plugins": "外掛",
+  "plugins.tab.lead": "其他人為 aLogs 製作的外掛。aLogs 只安裝經 AniiLogs 審查並簽署的外掛，並在執行前檢查每次下載。有更新時會顯示在側邊欄外掛名稱下方：點一下即可安裝。",
+  "plugins.check": "立即檢查"
 }

@@ -48,5 +48,17 @@
   "plugins.about.leaderboards": "Sends your records to the AniiLogs leaderboards, with the proof automation and your character link.",
   "site.error.not_ours": "Only AniiLogs pages can be shown here.",
   "site.error.no_window": "aLogs' main window is gone: restart aLogs.",
-  "report.error.zip": "Couldn't pack the logs ({error})."
+  "report.error.zip": "Couldn't pack the logs ({error}).",
+
+  "plugins.error.too_big": "The download is larger than any plug-in may be.",
+  "plugins.error.older_list": "The approved list fetched is older than the one aLogs has.",
+  "plugins.error.not_listed": "It isn't on the approved list.",
+  "plugins.error.checksum": "The download doesn't match the approved list, so it wasn't installed.",
+  "plugins.error.needs_alogs": "It needs aLogs {version} or newer.",
+  "plugins.error.withdrawn": "It was taken off the approved list.",
+  "plugins.error.download": "Could not download it: {error}",
+  "plugins.error.busy": "It is being updated already.",
+  "plugins.error.no_list": "The approved list hasn't been reached yet.",
+  "plugins.error.dev_copy": "An unsigned copy runs in developer mode: it isn't updated.",
+  "plugins.error.up_to_date": "It is up to date."
 }

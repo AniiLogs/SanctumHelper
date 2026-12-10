@@ -334,5 +334,10 @@
   "guide.done.what": "开始一场 BOSS 战，统计就会出现在游戏上。统计的设置在“DPS 统计”中，Sanctum Helper 有自己的页面，AniiLogs 用于显示网站。",
   "guide.done.again": "如需再次查看，本向导位于常规设置中。",
   "guide.skip": "跳过",
-  "guide.back": "返回"
+  "guide.back": "返回",
+
+  "lb.dev_mode": "aLogs 正以插件开发者模式（--dev-plugins）运行：开启期间不会向排行榜发送任何内容，因为未签名的插件可能改变 aLogs 读取的内容。正常启动 aLogs 即可重新发送你的记录；等待中的记录届时会发送。",
+  "general.tabs.plugins": "插件",
+  "plugins.tab.lead": "其他人为 aLogs 制作的插件。aLogs 只安装经 AniiLogs 审核并签名的插件，并在运行前检查每次下载。有更新时会显示在侧边栏插件名称下方：点击一下即可安装。",
+  "plugins.check": "立即检查"
 }

@@ -7,6 +7,11 @@
 > (`app/SanctumHelper/Assets`) and the tools that make them from the game's files (`tools/`).
 >
 > Build it here: `cargo build --release -p alogs-sanctum` (Windows; makes `target/release/SanctumHelper.exe`).
+>
+> **As an aLogs plug-in:** each merge to `main` builds the zip aLogs downloads (the exe, `Assets` and
+> `crates/alogs-sanctum/plugin.json`; `.github/workflows/build.yml`) and keeps it as the run's artifact. Nothing is
+> signed here: the AniiLogs owner approves a build on his PC (`cargo xtask plugin-approve` in aLogs), and aLogs then
+> offers it as "Update available". Raise `version` in `plugin.json` for each build meant for players.
 
 An Egg Heist companion for **Aniimo**. It shows the whole Lost Sanctum layout, including rooms
 still under fog, every egg-nest spot, the key rooms and their doors, the Limited-Time Challenge

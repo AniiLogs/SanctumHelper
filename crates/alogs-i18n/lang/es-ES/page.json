@@ -334,5 +334,10 @@
   "guide.done.what": "Empieza un combate contra un jefe y el medidor aparecerá sobre el juego. Los ajustes del medidor están en Medidor de DPS, Sanctum Helper tiene su propia página y AniiLogs muestra la web.",
   "guide.done.again": "Esta guía está en Ajustes generales si quieres volver a verla.",
   "guide.skip": "Saltar",
-  "guide.back": "Atrás"
+  "guide.back": "Atrás",
+
+  "lb.dev_mode": "aLogs se ejecuta en modo de desarrollador de plug-ins (--dev-plugins): mientras esté activado no se envía nada a las clasificaciones, porque un plug-in sin firmar podría cambiar lo que lee aLogs. Inicia aLogs con normalidad para volver a enviar tus récords; lo que estaba en espera se enviará entonces.",
+  "general.tabs.plugins": "Plug-ins",
+  "plugins.tab.lead": "Plug-ins creados por otras personas para aLogs. aLogs solo instala los que AniiLogs ha revisado y firmado, y comprueba cada descarga antes de ejecutarla. Las actualizaciones aparecen bajo el nombre del plug-in en la barra lateral: un clic la instala.",
+  "plugins.check": "Comprobar ahora"
 }

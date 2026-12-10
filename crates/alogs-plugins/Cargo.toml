@@ -1,0 +1,20 @@
+[package]
+name = "alogs-plugins"
+description = "aLogs' plug-ins made outside aLogs: the plug-in description (plugin.json), the owner's signed list of approved plug-ins, and the checks on a download"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+serde = { workspace = true }
+serde_json = { workspace = true }
+minisign-verify = "0.3"                                            # the approved list's signature, as the updater checks its own
+base64 = "0.22"
+sha2 = "0.10"                                                      # each download's checksum, as the list names it
+semver = "1"
+crc32fast = "1"                                                    # an installed plug-in's files against its download
+zip = { version = "2", default-features = false, features = ["deflate"] }   # a plug-in's download is a zip of its folder
+
+[dev-dependencies]
+minisign = "0.10"                                                  # signs test lists, as `cargo xtask plugin-approve` does
