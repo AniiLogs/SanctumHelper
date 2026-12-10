@@ -48,5 +48,17 @@
   "plugins.about.leaderboards": "Отправляет ваши рекорды в таблицы лидеров AniiLogs, с автоматизацией доказательств и привязкой персонажа.",
   "site.error.not_ours": "Здесь можно показывать только страницы AniiLogs.",
   "site.error.no_window": "Главное окно aLogs пропало: перезапустите aLogs.",
-  "report.error.zip": "Не удалось упаковать журналы ({error})."
+  "report.error.zip": "Не удалось упаковать журналы ({error}).",
+
+  "plugins.error.too_big": "Загрузка больше, чем может быть плагин.",
+  "plugins.error.older_list": "Полученный список одобренных старше того, что есть у aLogs.",
+  "plugins.error.not_listed": "Его нет в списке одобренных.",
+  "plugins.error.checksum": "Загрузка не совпадает со списком одобренных, поэтому она не установлена.",
+  "plugins.error.needs_alogs": "Нужен aLogs {version} или новее.",
+  "plugins.error.withdrawn": "Он убран из списка одобренных.",
+  "plugins.error.download": "Не удалось загрузить: {error}",
+  "plugins.error.busy": "Он уже обновляется.",
+  "plugins.error.no_list": "Список одобренных пока не получен.",
+  "plugins.error.dev_copy": "В режиме разработчика работает неподписанная копия: она не обновляется.",
+  "plugins.error.up_to_date": "Обновлений нет."
 }

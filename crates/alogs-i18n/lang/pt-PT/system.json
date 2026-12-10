@@ -48,5 +48,17 @@
   "plugins.about.leaderboards": "Envia os seus recordes para as classificações do AniiLogs, com a automatização das provas e a ligação da sua personagem.",
   "site.error.not_ours": "Aqui só podem ser mostradas páginas do AniiLogs.",
   "site.error.no_window": "A janela principal do aLogs desapareceu: reinicie o aLogs.",
-  "report.error.zip": "Não foi possível compactar os registos ({error})."
+  "report.error.zip": "Não foi possível compactar os registos ({error}).",
+
+  "plugins.error.too_big": "A transferência é maior do que um plug-in pode ser.",
+  "plugins.error.older_list": "A lista aprovada obtida é mais antiga do que a que o aLogs tem.",
+  "plugins.error.not_listed": "Não está na lista aprovada.",
+  "plugins.error.checksum": "A transferência não corresponde à lista aprovada, por isso não foi instalada.",
+  "plugins.error.needs_alogs": "Precisa do aLogs {version} ou mais recente.",
+  "plugins.error.withdrawn": "Foi retirado da lista aprovada.",
+  "plugins.error.download": "Não foi possível transferir: {error}",
+  "plugins.error.busy": "Já está a ser atualizado.",
+  "plugins.error.no_list": "Ainda não foi possível obter a lista aprovada.",
+  "plugins.error.dev_copy": "Uma cópia não assinada corre em modo de programador: não é atualizada.",
+  "plugins.error.up_to_date": "Está atualizado."
 }

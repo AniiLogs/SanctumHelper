@@ -48,5 +48,17 @@
   "plugins.about.leaderboards": "Sendet deine Rekorde an die AniiLogs-Bestenlisten, mit der Nachweis-Automatik und der Verknüpfung deines Charakters.",
   "site.error.not_ours": "Hier können nur Seiten von AniiLogs angezeigt werden.",
   "site.error.no_window": "Das Hauptfenster von aLogs fehlt: Starte aLogs neu.",
-  "report.error.zip": "Die Logs konnten nicht gepackt werden ({error})."
+  "report.error.zip": "Die Logs konnten nicht gepackt werden ({error}).",
+
+  "plugins.error.too_big": "Der Download ist größer, als ein Plug-in sein darf.",
+  "plugins.error.older_list": "Die geladene Freigabeliste ist älter als die, die aLogs hat.",
+  "plugins.error.not_listed": "Es steht nicht auf der Freigabeliste.",
+  "plugins.error.checksum": "Der Download passt nicht zur Freigabeliste und wurde deshalb nicht installiert.",
+  "plugins.error.needs_alogs": "Es braucht aLogs {version} oder neuer.",
+  "plugins.error.withdrawn": "Es wurde von der Freigabeliste genommen.",
+  "plugins.error.download": "Herunterladen fehlgeschlagen: {error}",
+  "plugins.error.busy": "Es wird bereits aktualisiert.",
+  "plugins.error.no_list": "Die Freigabeliste wurde noch nicht erreicht.",
+  "plugins.error.dev_copy": "Im Entwicklermodus läuft eine unsignierte Kopie: Sie wird nicht aktualisiert.",
+  "plugins.error.up_to_date": "Es ist auf dem neuesten Stand."
 }

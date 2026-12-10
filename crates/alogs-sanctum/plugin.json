@@ -1,0 +1,19 @@
+{
+  "id": "sanctum",
+  "name": "Sanctum Helper",
+  "version": "1.0.0",
+  "icon": null,
+  "page": "sanctum",
+  "settings": null,
+  "needs": ["capture"],
+  "notices": { "sanctum": null },
+  "min_alogs": "0.1.40",
+  "updates": "approved",
+  "exe": "SanctumHelper.exe",
+  "args": ["--hosted"],
+  "switch": "/sanctum/enabled",
+  "default": true,
+  "opt_in": false,
+  "log": "sanctum",
+  "about": "The Egg Heist companion: the Lost Sanctum's layout on your map, nests, key rooms and where you are."
+}

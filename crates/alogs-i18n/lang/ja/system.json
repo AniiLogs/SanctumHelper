@@ -48,5 +48,17 @@
   "plugins.about.leaderboards": "記録をAniiLogsのリーダーボードに送信します。証明の自動化とキャラクター連携も含みます。",
   "site.error.not_ours": "ここに表示できるのは AniiLogs のページだけです。",
   "site.error.no_window": "aLogs のメインウィンドウがありません。aLogs を再起動してください。",
-  "report.error.zip": "ログをまとめられませんでした（{error}）。"
+  "report.error.zip": "ログをまとめられませんでした（{error}）。",
+
+  "plugins.error.too_big": "ダウンロードがプラグインの上限サイズを超えています。",
+  "plugins.error.older_list": "取得した承認リストが aLogs の持っているものより古いです。",
+  "plugins.error.not_listed": "承認リストにありません。",
+  "plugins.error.checksum": "ダウンロードが承認リストと一致しないため、インストールしませんでした。",
+  "plugins.error.needs_alogs": "aLogs {version} 以降が必要です。",
+  "plugins.error.withdrawn": "承認リストから外されました。",
+  "plugins.error.download": "ダウンロードできませんでした：{error}",
+  "plugins.error.busy": "すでにアップデート中です。",
+  "plugins.error.no_list": "承認リストをまだ取得できていません。",
+  "plugins.error.dev_copy": "開発者モードで署名のないコピーが動作中です：アップデートされません。",
+  "plugins.error.up_to_date": "最新です。"
 }

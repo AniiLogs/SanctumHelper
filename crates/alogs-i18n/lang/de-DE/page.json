@@ -334,5 +334,10 @@
   "guide.done.what": "Beginne einen Bosskampf, und das Meter erscheint über dem Spiel. Die Einstellungen des Meters findest du unter DPS-Meter, Sanctum Helper hat eine eigene Seite, und AniiLogs zeigt die Website.",
   "guide.done.again": "Diese Einrichtungshilfe findest du in den Allgemeinen Einstellungen, falls du sie noch einmal willst.",
   "guide.skip": "Überspringen",
-  "guide.back": "Zurück"
+  "guide.back": "Zurück",
+
+  "lb.dev_mode": "aLogs läuft im Plug-in-Entwicklermodus (--dev-plugins): Solange er an ist, wird nichts an die Bestenlisten gesendet, denn ein unsigniertes Plug-in könnte ändern, was aLogs liest. Starte aLogs normal, um deine Rekorde wieder zu senden; was gewartet hat, geht dann raus.",
+  "general.tabs.plugins": "Plug-ins",
+  "plugins.tab.lead": "Plug-ins, die andere für aLogs gemacht haben. aLogs installiert nur die, die AniiLogs geprüft und signiert hat, und prüft jeden Download, bevor er läuft. Ein Update erscheint unter dem Namen des Plug-ins in der Seitenleiste: Ein Klick installiert es.",
+  "plugins.check": "Jetzt prüfen"
 }

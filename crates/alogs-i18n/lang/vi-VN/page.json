@@ -334,5 +334,10 @@
   "guide.done.what": "Bắt đầu một trận đánh trùm và bộ đo sẽ hiện trên trò chơi. Cài đặt của bộ đo nằm ở Bộ đo DPS, Sanctum Helper có trang riêng, và AniiLogs hiện trang web.",
   "guide.done.again": "Hướng dẫn này nằm trong Cài đặt chung nếu bạn muốn xem lại.",
   "guide.skip": "Bỏ qua",
-  "guide.back": "Quay lại"
+  "guide.back": "Quay lại",
+
+  "lb.dev_mode": "aLogs đang chạy ở chế độ nhà phát triển plug-in (--dev-plugins): khi bật, không gửi gì lên bảng xếp hạng, vì plug-in chưa ký có thể thay đổi những gì aLogs đọc. Hãy khởi động aLogs bình thường để gửi lại kỷ lục; những gì đang chờ sẽ được gửi lúc đó.",
+  "general.tabs.plugins": "Plug-in",
+  "plugins.tab.lead": "Plug-in do người khác làm cho aLogs. aLogs chỉ cài những plug-in AniiLogs đã xem xét và ký, và kiểm tra mỗi bản tải về trước khi chạy. Bản cập nhật hiện dưới tên plug-in ở thanh bên: một cú nhấp để cài.",
+  "plugins.check": "Kiểm tra ngay"
 }

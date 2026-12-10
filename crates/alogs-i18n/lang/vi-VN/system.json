@@ -48,5 +48,17 @@
   "plugins.about.leaderboards": "Gửi thành tích của bạn lên bảng xếp hạng AniiLogs, kèm tự động hóa bằng chứng và liên kết nhân vật.",
   "site.error.not_ours": "Chỉ có thể hiển thị các trang AniiLogs ở đây.",
   "site.error.no_window": "Cửa sổ chính của aLogs đã mất: hãy khởi động lại aLogs.",
-  "report.error.zip": "Không thể đóng gói nhật ký ({error})."
+  "report.error.zip": "Không thể đóng gói nhật ký ({error}).",
+
+  "plugins.error.too_big": "Bản tải về lớn hơn mức một plug-in được phép.",
+  "plugins.error.older_list": "Danh sách đã duyệt vừa lấy cũ hơn danh sách aLogs đang có.",
+  "plugins.error.not_listed": "Không có trong danh sách đã duyệt.",
+  "plugins.error.checksum": "Bản tải về không khớp với danh sách đã duyệt nên không được cài.",
+  "plugins.error.needs_alogs": "Cần aLogs {version} trở lên.",
+  "plugins.error.withdrawn": "Đã bị gỡ khỏi danh sách đã duyệt.",
+  "plugins.error.download": "Không tải về được: {error}",
+  "plugins.error.busy": "Đang được cập nhật.",
+  "plugins.error.no_list": "Chưa lấy được danh sách đã duyệt.",
+  "plugins.error.dev_copy": "Một bản chưa ký đang chạy ở chế độ nhà phát triển: không được cập nhật.",
+  "plugins.error.up_to_date": "Đã là bản mới nhất."
 }
