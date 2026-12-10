@@ -1,0 +1,28 @@
+{
+  "updater.updating.title": "aLogsをアップデート中",
+  "updater.updating.to": "aLogs {version}にアップデート中",
+  "updater.step.updating.installing": "アップデートをインストール中…",
+  "updater.step.updating.failed": "アップデートが完了しませんでした。aLogsは元のまま開きます。情報 › アップデートから再試行してください。",
+  "updater.step.starting": "aLogsを起動中…",
+
+  "updater.installing.title": "aLogsをインストール中",
+  "updater.installing.cancel": "キャンセル",
+  "updater.installing.desktop_shortcut": "デスクトップのショートカット",
+  "updater.installing.start_with_windows": "Windowsと一緒に起動",
+  "updater.installing.install": "インストール",
+  "updater.installing.to": "aLogs {version}",
+  "updater.installing.to_beta": "aLogs {version} ベータ{beta}",
+  "updater.step.installing.installing": "このPCにaLogsをセットアップ中…",
+  "updater.step.installing.failed": "完了しませんでした。通常のインストーラーを開いています…",
+
+  "updater.error.none_found": "アップデートが見つかりませんでした。",
+  "updater.error.download_failed": "ダウンロードに失敗しました：{error}",
+  "updater.error.not_downloaded": "アップデートがダウンロードされていません。",
+  "updater.error.start_failed": "アップデートを開始できませんでした：{error}",
+  "updater.error.no_key": "このビルドにはアップデートキーがありません",
+  "updater.error.signature": "ダウンロードしたアップデートが署名と一致しません",
+
+  "updater.combobox.no_matches": "一致なし",
+  "updater.combobox.type_to_filter": "入力して絞り込み",
+  "updater.error.check_failed": "アップデートを確認できませんでした（{error}）。"
+}

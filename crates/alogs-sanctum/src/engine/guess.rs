@@ -1,0 +1,674 @@
+//! The layout from the minimap (standard; the full map is the fallback). The player comes in at a known door (the
+//! orange one, or the blue one when the island's blue door was gone in by), so each candidate layout gets a tracker
+//! seeded at that door; the right one keeps matching as the player explores.
+//! Rounds run in the background. Port of Engine.cs's ClearGuesses and GuessLayout, plus where-they-differ evidence:
+//!
+//! Two layouts can share their entrance (20038 and 20039 have the same entrance and exit in the game's
+//! digong_config_data, build 4057889), so their minimap scores stay close for as long as the player is near it, and the
+//! score margin alone (0.1) took 55 s in a player's run. Each round therefore also compares every two candidates where
+//! their maps differ: with both maps placed where their trackers have the player, it counts the minimap's explored floor
+//! that lies inside one layout's floor and inside the other's walls. The minimap draws only floor the player has seen,
+//! so explored floor on a layout's wall speaks against that layout; floor not yet seen speaks for neither. A layout wins
+//! this way only when the other has next to nothing on its side (see `Pair::favours`) and its own map explains the
+//! floor seen (`decide`).
+//!
+//! Two guards make a wrong layout rarer than before, whichever way a layout wins: one whose walls lie under much of the
+//! floor seen loses to one whose map explains it (`decide`), and no layout wins while another, walked the same way from
+//! its own door, would show the same floor (`lookalike_of`): until the player reaches a part where they differ, the
+//! minimap can't tell them apart, and the score margin between them is the trackers' noise.
+//!
+//! By-hand timings and checks on minimaps made from the map art: tests/guess_bench.rs.
+
+use super::Core;
+use crate::cv::{Mat, MatF};
+use crate::cv2::{self, Kernel};
+use crate::layout_db::Layout;
+use crate::vision::{self, MinimapTracker};
+use std::collections::{BTreeMap, VecDeque};
+use std::sync::{Arc, Mutex};
+use std::thread::JoinHandle;
+use std::time::{Duration, Instant};
+
+pub type Guess = Arc<Mutex<(MinimapTracker, Vec<f64>)>>;
+
+/// Scores a candidate needs before it is ranked.
+pub const MIN_SCORES: usize = 4;
+/// The best average needed to win, and the margin over the next that wins on scores alone (as before).
+pub const WIN_SCORE: f64 = 0.55;
+pub const WIN_MARGIN: f64 = 0.1;
+/// Where-they-differ evidence, in minimap pixels at 1080p (the minimap disc is about 26,000): a round counts for a
+/// layout with at least ROUND_MIN pixels on its side and at most 1/RATIO of that on the other's ...
+const ROUND_MIN: f64 = 120.0;
+/// ... and it wins over the other with TOTAL_MIN pixels on its side over their last PAIR_ROUNDS rounds compared,
+/// RATIO times the other's, in at least ROUNDS_MIN of them, none of them for the other.
+const TOTAL_MIN: f64 = 600.0;
+const RATIO: f64 = 4.0;
+const ROUNDS_MIN: u32 = 2;
+const PAIR_ROUNDS: usize = 6;
+/// Pixels this near a layout's floor edge count for neither side (the trackers place to a pixel or two).
+const EDGE: usize = 5;
+/// A candidate's map is compared only on rounds its tracker placed the player with at least this score: a tracker
+/// that has lost the player would show walls under real floor and speak against its own layout.
+const FIT_SCORE: f64 = 0.5;
+/// The layout the evidence picks must score at most this much below the best average.
+const NEAR_TOP: f64 = 0.03;
+/// ... and its own map must explain the explored floor: at most MISFIT_MAX of it on its walls over its last
+/// MISFIT_ROUNDS compared rounds (at least MISFIT_ROUNDS_MIN of them).
+const MISFIT_MAX: f64 = 0.02;
+const MISFIT_ROUNDS: usize = 6;
+const MISFIT_ROUNDS_MIN: usize = 3;
+/// A layout leaving this much of the explored floor on its walls loses to one that explains it (see `decide`).
+const MISFIT_VETO: f64 = 0.1;
+/// Evidence older than this many rounds (about 6 s) no longer counts.
+const STALE_ROUNDS: u64 = 10;
+/// A lookalike needs at least this much explored floor on its own floor to count (minimap px at 1080p).
+const GHOST_MIN_FLOOR: f64 = 1500.0;
+
+#[derive(Default)]
+pub struct Guesses {
+    pub map: BTreeMap<i64, Guess>,
+    pub evidence: Arc<Mutex<Evidence>>,
+    pub task: Option<JoinHandle<Round>>,
+    next: Option<Instant>,
+    started: Option<Instant>,
+    whole_search: bool,
+    widened: bool,
+    /// The held-back layout last written to the log.
+    held_said: i64,
+    lookalike_said: Option<(i64, i64)>,
+}
+
+/// What two layouts' maps said where they differ, over their last PAIR_ROUNDS rounds compared: (explored floor on the
+/// first's floor and the second's walls, and the other way round). Older rounds drop out, so what a tracker that had
+/// not found the player yet said early on is soon forgotten.
+#[derive(Clone, Debug, Default)]
+pub struct Pair {
+    pub rounds: VecDeque<(u64, f64, f64)>,
+}
+
+impl Pair {
+    fn sums(&self) -> (f64, f64, u32, u32) {
+        let counts = |me: f64, other: f64| me >= ROUND_MIN && me >= RATIO * other;
+        self.rounds.iter().fold((0.0, 0.0, 0, 0), |s, &(_, a, b)| (s.0 + a, s.1 + b, s.2 + u32::from(counts(a, b)), s.3 + u32::from(counts(b, a))))
+    }
+
+    /// Has the first (`a` true) or the second clearly won?
+    fn favours(&self, a: bool) -> bool {
+        let (fa, fb, ra, rb) = self.sums();
+        let (me, other, mine, theirs) = if a { (fa, fb, ra, rb) } else { (fb, fa, rb, ra) };
+        me >= TOTAL_MIN && me >= RATIO * other && mine >= ROUNDS_MIN && theirs == 0
+    }
+}
+
+/// Where-they-differ evidence for every two candidates (by layout number, the lower first), and how well each
+/// candidate's own map explains the floor seen.
+#[derive(Default, Debug)]
+pub struct Evidence {
+    pub pairs: BTreeMap<(i64, i64), Pair>,
+    /// Per candidate, its last MISFIT_ROUNDS compared rounds: (round, explored floor on its floor, on its walls).
+    pub fit: BTreeMap<i64, VecDeque<(u64, f64, f64)>>,
+    /// Rounds weighed so far: what is older than STALE_ROUNDS no longer counts.
+    pub round: u64,
+}
+
+impl Evidence {
+    fn add_fit(&mut self, n: i64, on: f64, off: f64) {
+        let r = self.round;
+        let f = self.fit.entry(n).or_default();
+        f.push_back((r, on, off));
+        if f.len() > MISFIT_ROUNDS {
+            f.pop_front();
+        }
+    }
+
+    fn fresh(&self, r: u64) -> bool {
+        r + STALE_ROUNDS > self.round
+    }
+
+    /// The share of the explored floor that lay on the layout's walls over its last compared rounds (recent ones
+    /// only), and how many rounds that is (None without any).
+    pub fn misfit(&self, n: i64) -> Option<(f64, usize)> {
+        let f: Vec<&(u64, f64, f64)> = self.fit.get(&n)?.iter().filter(|x| self.fresh(x.0)).collect();
+        if f.is_empty() {
+            return None;
+        }
+        let (on, off) = f.iter().fold((0.0, 0.0), |a, x| (a.0 + x.1, a.1 + x.2));
+        Some((if on + off > 0.0 { off / (on + off) } else { 0.0 }, f.len()))
+    }
+
+    fn add(&mut self, a: i64, b: i64, for_a: f64, for_b: f64) {
+        let (key, fa, fb) = if a < b { ((a, b), for_a, for_b) } else { ((b, a), for_b, for_a) };
+        let r = self.round;
+        let p = self.pairs.entry(key).or_default();
+        p.rounds.push_back((r, fa, fb));
+        if p.rounds.len() > PAIR_ROUNDS {
+            p.rounds.pop_front();
+        }
+    }
+
+    /// A new round: what is older than STALE_ROUNDS goes (a pair or a candidate not compared for a while says
+    /// nothing about now).
+    fn tick(&mut self) {
+        self.round += 1;
+        let keep = |r: u64, now: u64| r + STALE_ROUNDS > now;
+        let now = self.round;
+        for p in self.pairs.values_mut() {
+            p.rounds.retain(|x| keep(x.0, now));
+        }
+        for f in self.fit.values_mut() {
+            f.retain(|x| keep(x.0, now));
+        }
+    }
+
+    /// Has layout `a` clearly won over `b`?
+    pub fn favours(&self, a: i64, b: i64) -> bool {
+        let key = (a.min(b), a.max(b));
+        self.pairs.get(&key).is_some_and(|p| p.favours(a < b))
+    }
+
+    /// (pixels for a, pixels for b).
+    pub fn tally(&self, a: i64, b: i64) -> (f64, f64) {
+        let key = (a.min(b), a.max(b));
+        self.pairs.get(&key).map_or((0.0, 0.0), |p| {
+            let (fa, fb, _, _) = p.sums();
+            if a < b { (fa, fb) } else { (fb, fa) }
+        })
+    }
+
+    pub fn clear(&mut self) {
+        self.pairs.clear();
+        self.fit.clear();
+    }
+}
+
+/// One round's outcome.
+#[derive(Default, Debug)]
+pub struct Round {
+    /// The layout that won (0: none yet).
+    pub won: i64,
+    /// Won on where-they-differ evidence (not on the score margin alone).
+    pub by_evidence: bool,
+    /// The layout the score margin alone would have taken, held back because its map leaves explored floor on its walls
+    /// while another explains it (0: none).
+    pub held: i64,
+    /// (winner, lookalike): a win held back because another layout, walked the same way from its own door, explains the
+    /// floor seen as well.
+    pub lookalike: Option<(i64, i64)>,
+    pub prune: Vec<i64>,
+    /// Candidates with enough scores, best average first.
+    pub ranked: Vec<(i64, f64)>,
+    /// Time spent on the where-they-differ evidence this round (the rest is the trackers' own looks).
+    pub evidence_time: Duration,
+}
+
+fn avg(v: &[f64]) -> f64 {
+    if v.is_empty() { 0.0 } else { v.iter().sum::<f64>() / v.len() as f64 }
+}
+
+/// 1 where a floor window is surely floor (or surely not, `floor` false), EDGE px in from its edges.
+fn inside(win: &MatF, floor: bool) -> Mat {
+    let m = Mat { w: win.w, h: win.h, c: 1, data: win.data.iter().map(|&v| if (v >= 0.5) == floor { 255 } else { 0 }).collect() };
+    cv2::erode(&m, &Kernel::rect(2 * EDGE + 1, 2 * EDGE + 1))
+}
+
+/// Adds what this minimap says where each two candidates differ. `wins`: each candidate's floor window at its tracker's
+/// fix (None without a fix this round). Cheap: a few erosions and counts over the 1080p minimap per candidate and pair.
+fn weigh(ev: &mut Evidence, floor: &Mat, disc: &Mat, wins: &[(i64, Option<MatF>)]) {
+    let seen: Vec<bool> = floor.data.iter().zip(&disc.data).map(|(f, d)| *f != 0 && *d != 0).collect();
+    let parts: Vec<(i64, Mat, Mat)> = wins
+        .iter()
+        .filter_map(|(n, w)| {
+            let w = w.as_ref()?;
+            (w.w == floor.w && w.h == floor.h).then(|| (*n, inside(w, true), inside(w, false)))
+        })
+        .collect();
+    for (n, a_in, a_out) in &parts {
+        let (mut on, mut off) = (0usize, 0usize);
+        for k in 0..seen.len() {
+            if seen[k] {
+                if a_in.data[k] != 0 {
+                    on += 1;
+                } else if a_out.data[k] != 0 {
+                    off += 1;
+                }
+            }
+        }
+        ev.add_fit(*n, on as f64, off as f64);
+    }
+    for i in 0..parts.len() {
+        for j in i + 1..parts.len() {
+            let (a, a_in, a_out) = &parts[i];
+            let (b, b_in, b_out) = &parts[j];
+            let (mut fa, mut fb) = (0usize, 0usize);
+            for k in 0..seen.len() {
+                if seen[k] {
+                    if a_in.data[k] != 0 && b_out.data[k] != 0 {
+                        fa += 1;
+                    } else if b_in.data[k] != 0 && a_out.data[k] != 0 {
+                        fb += 1;
+                    }
+                }
+            }
+            ev.add(*a, *b, fa as f64, fb as f64);
+        }
+    }
+}
+
+/// The winner, if any. On scores alone (as before): the best average WIN_SCORE+ and WIN_MARGIN over the next. On
+/// evidence: a layout scoring WIN_SCORE+ and within NEAR_TOP of the best, whose own map explains the explored floor
+/// (MISFIT_MAX), and that the where-they-differ evidence puts above every candidate within twice WIN_MARGIN of the
+/// best: twice, so that a right layout whose tracker briefly lost the player and dropped just past the margin still
+/// has to be beaten on evidence, not merely outscored.
+///
+/// Neither way wins for a layout whose map leaves MISFIT_VETO+ of the explored floor on its walls while another
+/// candidate's map explains it (MISFIT_MAX): the scores can favour a wrong layout when the right one's tracker has lost
+/// the player, and the floor seen still tells. With no candidate explaining it (a minimap the art doesn't match well)
+/// this never holds a decision up.
+pub fn decide(ranked: &[(i64, f64)], ev: &Evidence) -> (i64, bool) {
+    let Some(&(top, best)) = ranked.first() else { return (0, false) };
+    let explains = |n: i64| ev.misfit(n).is_some_and(|(m, rounds)| m <= MISFIT_MAX && rounds >= MISFIT_ROUNDS_MIN);
+    let vetoed = |n: i64| {
+        ev.misfit(n).is_some_and(|(m, rounds)| m >= MISFIT_VETO && rounds >= MISFIT_ROUNDS_MIN) && ranked.iter().any(|x| x.0 != n && explains(x.0))
+    };
+    let close: Vec<(i64, f64)> = ranked.iter().copied().filter(|x| x.1 > best - WIN_MARGIN).collect();
+    if best >= WIN_SCORE && close.len() == 1 {
+        return if vetoed(top) { (0, false) } else { (top, false) };
+    }
+    let rivals: Vec<(i64, f64)> = ranked.iter().copied().filter(|x| x.1 > best - 2.0 * WIN_MARGIN).collect();
+    for &(n, s) in &close {
+        // its own map explains what was seen: hardly any explored floor on its walls, over enough rounds
+        if s >= WIN_SCORE && s >= best - NEAR_TOP && explains(n) && rivals.iter().all(|&(m, _)| m == n || ev.favours(n, m)) {
+            return (n, true);
+        }
+    }
+    (0, false)
+}
+
+/// One round over the live candidates: each tracker looks at the minimap, then the scores and the evidence decide.
+pub fn play_round(live: &[(i64, Layout, Guess)], ev: &Mutex<Evidence>, shot: &Mat, ui: f64) -> Round {
+    let mut found: Vec<(i64, bool)> = Vec::with_capacity(live.len());
+    for (n, l, g) in live {
+        let mut g = g.lock().unwrap();
+        let got = g.0.locate(shot, l, ui);
+        // nothing to compare on this frame: it says nothing about the layout
+        if g.0.last_info.starts_with("minimap: too little") {
+            return Round::default();
+        }
+        let s = g.0.last_score;
+        g.1.push(s);
+        if g.1.len() > 8 {
+            g.1.remove(0);
+        }
+        // compared only while its tracker holds the player well: this round and the one before
+        let steady = g.1.len() >= 2 && g.1[g.1.len() - 2..].iter().all(|&x| x >= FIT_SCORE);
+        found.push((*n, got.is_some() && steady));
+    }
+    let mut ranked: Vec<(i64, f64)> = live
+        .iter()
+        .filter_map(|(n, _, g)| {
+            let s = &g.lock().unwrap().1;
+            (s.len() >= MIN_SCORES).then(|| (*n, avg(s)))
+        })
+        .collect();
+    ranked.sort_by(|a, b| b.1.total_cmp(&a.1));
+    // where-they-differ evidence among the candidates still in it (a fixed position this round, near the best)
+    let t0 = Instant::now();
+    let best = ranked.first().map_or(0.0, |x| x.1);
+    let contending = |n: i64| ranked.iter().any(|x| x.0 == n && x.1 > best - 2.0 * WIN_MARGIN);
+    let (floor, disc) = vision::minimap_floor_1080(shot, ui);
+    let wins: Vec<(i64, Option<MatF>)> = live
+        .iter()
+        .zip(&found)
+        .filter(|((n, _, _), (_, ok))| *ok && contending(*n))
+        .map(|((n, l, g), _)| (*n, g.lock().unwrap().0.floor_window(l, floor.w, floor.h)))
+        .collect();
+    let mut ev = ev.lock().unwrap();
+    ev.tick();
+    weigh(&mut ev, &floor, &disc, &wins);
+    let evidence_time = t0.elapsed();
+    if ranked.is_empty() {
+        return Round { evidence_time, ..Round::default() };
+    }
+    // drop layouts that clearly don't fit, so rounds stay cheap with 30 candidates
+    let prune: Vec<i64> = if ranked.len() > 3 { ranked.iter().skip(3).filter(|x| x.1 < 0.25 && ranked[0].1 - x.1 > 0.25).map(|x| x.0).collect() } else { vec![] };
+    let (won, by_evidence) = decide(&ranked, &ev);
+    let held = if won == 0 && ranked[0].1 >= WIN_SCORE && ranked.get(1).is_none_or(|x| ranked[0].1 - x.1 >= WIN_MARGIN) { ranked[0].0 } else { 0 };
+    drop(ev);
+    // the last word: no other candidate may explain the floor seen as well, had the player walked the same way from
+    // its own door (a lookalike around the entrance; 20038 and 20039 share theirs)
+    let t1 = Instant::now();
+    let lookalike = if won != 0 { lookalike_of(live, won, &floor, &disc) } else { None };
+    let evidence_time = evidence_time + t1.elapsed();
+    let won = if lookalike.is_some() { 0 } else { won };
+    Round { won, by_evidence, held, lookalike, prune, ranked, evidence_time }
+}
+
+/// Explored floor on a window's floor and on its walls (EDGE px in from the edges), inside the disc.
+fn on_off(floor: &Mat, disc: &Mat, win: &MatF) -> (f64, f64) {
+    let (a_in, a_out) = (inside(win, true), inside(win, false));
+    let (mut on, mut off) = (0usize, 0usize);
+    for k in 0..floor.data.len() {
+        if floor.data[k] != 0 && disc.data[k] != 0 {
+            if a_in.data[k] != 0 {
+                on += 1;
+            } else if a_out.data[k] != 0 {
+                off += 1;
+            }
+        }
+    }
+    (on as f64, off as f64)
+}
+
+/// Another candidate whose map, with the player gone from its door the way the winner's tracker has them gone from
+/// the winner's, explains the minimap's explored floor about as well as the winner's own map does: a lookalike the
+/// minimap can't tell from the winner yet. (winner, lookalike).
+fn lookalike_of(live: &[(i64, Layout, Guess)], won: i64, floor: &Mat, disc: &Mat) -> Option<(i64, i64)> {
+    let (_, wl, wg) = live.iter().find(|x| x.0 == won)?;
+    let (moved, s, fl, own) = {
+        let mut g = wg.lock().unwrap();
+        let (p, s, seed) = (g.0.last_position()?, g.0.scale()?, g.0.seed_spot?);
+        let fl = g.0.floor;
+        let win = g.0.floor_window_at(wl, p, s, fl, floor.w, floor.h)?;
+        ((p.0 - seed.0, p.1 - seed.1), s, fl, on_off(floor, disc, &win))
+    };
+    let share = |(on, off): (f64, f64)| if on + off > 0.0 { off / (on + off) } else { 1.0 };
+    let own = share(own);
+    for (n, l, g) in live {
+        if *n == won {
+            continue;
+        }
+        let mut g = g.lock().unwrap();
+        let Some(seed) = g.0.seed_spot else { continue };
+        let ghost = (seed.0 + moved.0, seed.1 + moved.1);
+        let Some(win) = g.0.floor_window_at(l, ghost, s, fl, floor.w, floor.h) else { continue };
+        let (on, off) = on_off(floor, disc, &win);
+        if on >= GHOST_MIN_FLOOR && share((on, off)) <= MISFIT_MAX.max(own + 0.01) {
+            return Some((won, *n));
+        }
+    }
+    None
+}
+
+impl Core {
+    /// True while the layout is being worked out from the minimap.
+    pub fn identifying_layout(&self) -> bool {
+        self.current_layout.is_none() && !self.guesses.is_empty()
+    }
+
+    pub fn clear_guesses(&mut self) {
+        let had = !self.guesses.is_empty();
+        self.guesses.map.clear();
+        self.guesses.task = None;
+        self.guesses.evidence = Arc::default();
+        if had {
+            self.sh.emit_status();
+        }
+    }
+
+    fn new_guess(&self, l: &Layout) -> Guess {
+        let mut t = MinimapTracker::new(self.arts.clone());
+        if let Some(e) = self.entry_spot(l) {
+            t.seed(e);
+        }
+        Arc::new(Mutex::new((t, vec![])))
+    }
+
+    pub fn guess_layout(&mut self, mm: &Mat, ui: f64, log_now: bool) {
+        // the log names a Sanctum no layout here has: none of them is right, so none is tried (named.rs)
+        if self.unmapped_scene().is_some() {
+            self.clear_guesses();
+            return;
+        }
+        if let Some(task) = &self.guesses.task {
+            if !task.is_finished() {
+                return;
+            }
+            let r = match self.guesses.task.take().unwrap().join() {
+                Ok(r) => r,
+                Err(_) => {
+                    crate::log::write("guess: a round failed");
+                    Round::default()
+                }
+            };
+            if log_now && !r.ranked.is_empty() {
+                crate::log::write(&format!("guess: {}", r.ranked.iter().take(4).map(|x| format!("{}:{:.2}", x.0, x.1)).collect::<Vec<_>>().join("  ")));
+            }
+            for n in &r.prune {
+                self.guesses.map.remove(n);
+            }
+            if r.held != 0 && r.held != self.guesses.held_said {
+                self.guesses.held_said = r.held;
+                let ev = self.guesses.evidence.lock().unwrap();
+                let pct = |n: i64| ev.misfit(n).map_or("?".to_string(), |m| format!("{:.0}%", m.0 * 100.0));
+                let better: Vec<String> = r.ranked.iter().filter(|x| x.0 != r.held && ev.misfit(x.0).is_some_and(|m| m.0 <= MISFIT_MAX)).map(|x| format!("{} ({})", x.0, pct(x.0))).collect();
+                crate::log::write(&format!(
+                    "guess: {} leads on scores, but {} of the floor seen lies on its walls and {} explain it: not taken",
+                    r.held,
+                    pct(r.held),
+                    better.join(", ")
+                ));
+            }
+            if let Some((w, l)) = r.lookalike
+                && self.guesses.lookalike_said != Some((w, l))
+            {
+                self.guesses.lookalike_said = Some((w, l));
+                crate::log::write(&format!("guess: {w} would win, but {l} looks the same from its own door so far: waiting for the minimap to show where they differ"));
+            }
+            if r.won != 0
+                && self.current_layout.is_none()
+                && let Some(winner) = self.db.by_number(r.won).cloned()
+            {
+                let spot = self.guesses.map.get(&r.won).and_then(|g| g.lock().unwrap().0.last_position());
+                let took = self.guesses.started.map_or(0.0, |s| s.elapsed().as_secs_f64());
+                let how = if r.by_evidence {
+                    let ev = self.guesses.evidence.lock().unwrap();
+                    let close: Vec<String> = r
+                        .ranked
+                        .iter()
+                        .filter(|x| x.0 != r.won && x.1 > r.ranked[0].1 - WIN_MARGIN)
+                        .map(|x| {
+                            let (me, them) = ev.tally(r.won, x.0);
+                            format!("{} ({me:.0} px for it, {them:.0} against)", x.0)
+                        })
+                        .collect();
+                    format!(", told from {} where their maps differ", close.join(", "))
+                } else {
+                    String::new()
+                };
+                crate::log::write(&format!("guess: {} after {took:.1} s{how}", winner.title()));
+                self.lock_layout(&winner, "minimap");
+                // hand over to the main tracker from where the guess has the player now
+                self.minimap.reset();
+                let start = spot.or_else(|| self.entry_spot(&winner)).unwrap_or((0.0, 0.0));
+                self.minimap.seed(start);
+                self.clear_guesses();
+                return;
+            }
+        }
+        if self.guesses.next.is_some_and(|t| Instant::now() < t) {
+            return;
+        }
+        self.guesses.next = Some(Instant::now() + Duration::from_millis(600));
+        let all: Vec<Layout> = self.db.candidates(None).into_iter().cloned().collect();
+        let mut cands: Vec<Layout> = self.db.candidates(self.effective_difficulty().as_deref()).into_iter().cloned().collect();
+        if cands.is_empty() {
+            cands = all.clone();
+        }
+        if self.guesses.map.is_empty() {
+            self.guesses.started = Some(Instant::now());
+            self.guesses.whole_search = false;
+            self.guesses.widened = false;
+            self.guesses.evidence = Arc::default();
+            self.guesses.held_said = 0;
+            self.guesses.lookalike_said = None;
+            crate::log::write(&format!("guess: identifying the layout from the minimap ({} candidates)", cands.len()));
+            for l in &cands {
+                let g = self.new_guess(l);
+                self.guesses.map.insert(l.number, g);
+            }
+            self.sh.emit_status();
+        }
+        let elapsed = self.guesses.started.map_or(0.0, |s| s.elapsed().as_secs_f64());
+        let poor = |m: &BTreeMap<i64, Guess>| {
+            m.values().all(|g| {
+                let s = &g.lock().unwrap().1;
+                s.len() >= 4 && avg(s) < 0.45
+            })
+        };
+        // none of this difficulty's layouts fits after 10 s: the difficulty reading may be stale, add every layout
+        if !self.guesses.widened && cands.len() < all.len() && elapsed > 10.0 && poor(&self.guesses.map) {
+            self.guesses.widened = true;
+            self.difficulty_doubted = true;
+            crate::log::write(&format!("guess: no {} layout fits, trying every layout", self.effective_difficulty().unwrap_or_default()));
+        }
+        if self.difficulty_doubted {
+            self.guesses.widened = true;
+        }
+        if self.guesses.widened {
+            for l in &all {
+                if !self.guesses.map.contains_key(&l.number) {
+                    let g = self.new_guess(l);
+                    self.guesses.map.insert(l.number, g);
+                }
+            }
+            cands = all;
+        }
+        let live: Vec<(i64, Layout, Guess)> = self.guesses.map.iter().filter_map(|(n, g)| cands.iter().find(|c| c.number == *n).map(|l| (*n, l.clone(), g.clone()))).collect();
+        if live.is_empty() {
+            self.clear_guesses(); // difficulty changed: start over next round
+            return;
+        }
+        // nobody fits after 20 s: the right layout averages 0.55+ within a few rounds from the door gone in by
+        let restart = !self.guesses.whole_search
+            && elapsed > 20.0
+            && live.iter().all(|g| {
+                let s = &g.2.lock().unwrap().1;
+                s.len() >= 4 && avg(s) < 0.45
+            });
+        if restart {
+            self.guesses.started = Some(Instant::now());
+            self.guesses.whole_search = true;
+        }
+        // whole-layout searches cost ~0.25 s per layout: slower rounds
+        if self.guesses.whole_search {
+            self.guesses.next = Some(Instant::now() + Duration::from_millis(2500));
+        }
+        let shot = mm.clone();
+        let ev = self.guesses.evidence.clone();
+        self.guesses.task = Some(std::thread::spawn(move || {
+            if restart {
+                // the player had left the spawn room before tracking began: every tracker searches its whole layout
+                for g in &live {
+                    let mut g = g.2.lock().unwrap();
+                    g.0.reset();
+                    g.1.clear();
+                }
+                ev.lock().unwrap().clear();
+                crate::log::write("guess: no layout fits from the door gone in by, searching whole layouts");
+            }
+            play_round(&live, &ev, &shot, ui)
+        }));
+    }
+}
+
+impl Guesses {
+    pub fn is_empty(&self) -> bool {
+        self.map.is_empty()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Evidence where `a`'s map explained the floor seen and beat `b` where they differ, over `rounds` rounds.
+    fn evidence(a: i64, b: i64, rounds: usize, for_a: f64, for_b: f64) -> Evidence {
+        let mut ev = Evidence::default();
+        for _ in 0..rounds {
+            ev.add_fit(a, 5000.0, 20.0);
+            ev.add_fit(b, 5000.0, 400.0);
+            ev.add(a, b, for_a, for_b);
+        }
+        ev
+    }
+
+    #[test]
+    fn a_clear_margin_wins_as_before() {
+        let ranked = [(39, 0.86), (38, 0.75)];
+        assert_eq!(decide(&ranked, &Evidence::default()), (39, false));
+        assert_eq!(decide(&[(39, 0.50), (38, 0.30)], &Evidence::default()), (0, false), "fits too poorly");
+    }
+
+    #[test]
+    fn lookalikes_are_told_apart_where_their_maps_differ() {
+        // a player's run 2 (8 Dec 2026): 39 at 0.86, 38 at 0.78 for 55 s
+        let ranked = [(39, 0.86), (38, 0.78), (36, 0.70)];
+        assert_eq!(decide(&ranked, &Evidence::default()), (0, false), "no evidence yet: wait, as before");
+        let ev = evidence(39, 38, 3, 400.0, 10.0);
+        // 36 is within twice the margin and nothing tells 39 from it yet
+        assert_eq!(decide(&ranked, &ev), (0, false));
+        let mut ev = ev;
+        for _ in 0..3 {
+            ev.add(36, 39, 0.0, 300.0);
+        }
+        assert_eq!(decide(&ranked, &ev), (39, true));
+    }
+
+    #[test]
+    fn evidence_never_picks_a_layout_whose_walls_lie_under_seen_floor() {
+        let ranked = [(39, 0.86), (38, 0.80)];
+        let mut ev = evidence(39, 38, 3, 400.0, 10.0);
+        ev.fit.clear();
+        for _ in 0..3 {
+            ev.add_fit(39, 5000.0, 300.0); // 6% of the floor seen on its walls
+        }
+        assert_eq!(decide(&ranked, &ev), (0, false));
+    }
+
+    #[test]
+    fn a_round_for_the_other_side_spoils_it() {
+        let ranked = [(39, 0.86), (38, 0.80)];
+        let mut ev = evidence(39, 38, 3, 400.0, 10.0);
+        assert_eq!(decide(&ranked, &ev), (39, true));
+        ev.add(39, 38, 0.0, 300.0);
+        assert_eq!(decide(&ranked, &ev), (0, false));
+    }
+
+    #[test]
+    fn evidence_only_picks_near_the_top() {
+        // the evidence favours 38, but 39 scores well above it: nothing is decided on evidence
+        let ranked = [(39, 0.86), (38, 0.80)];
+        let ev = evidence(38, 39, 3, 400.0, 10.0);
+        assert_eq!(decide(&ranked, &ev), (0, false));
+    }
+
+    #[test]
+    fn a_margin_win_waits_while_another_map_explains_the_floor_better() {
+        // the scores favour 39 (the right layout's tracker lost the player), but 39's walls lie under 12% of the floor
+        // seen while 36's map explains it
+        let ranked = [(39, 0.80), (36, 0.62)];
+        let mut ev = Evidence::default();
+        for _ in 0..3 {
+            ev.add_fit(39, 5000.0, 700.0);
+            ev.add_fit(36, 5000.0, 30.0);
+        }
+        assert_eq!(decide(&ranked, &ev), (0, false));
+        // nobody explains it (a minimap the art doesn't match well): no hold-up
+        let mut ev = Evidence::default();
+        for _ in 0..3 {
+            ev.add_fit(39, 5000.0, 700.0);
+        }
+        assert_eq!(decide(&ranked, &ev), (39, false));
+    }
+
+    #[test]
+    fn old_evidence_goes_stale() {
+        let ranked = [(39, 0.86), (38, 0.80)];
+        let mut ev = evidence(39, 38, 3, 400.0, 10.0);
+        assert_eq!(decide(&ranked, &ev), (39, true));
+        for _ in 0..STALE_ROUNDS {
+            ev.tick();
+        }
+        assert_eq!(decide(&ranked, &ev), (0, false));
+    }
+}

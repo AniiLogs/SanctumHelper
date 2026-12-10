@@ -1,0 +1,28 @@
+{
+  "updater.updating.title": "Updating aLogs",
+  "updater.updating.to": "Updating to aLogs {version}",
+  "updater.step.updating.installing": "Installing the update…",
+  "updater.step.updating.failed": "The update didn't finish. aLogs opens as it was; try again from About › Updates.",
+  "updater.step.starting": "Starting aLogs…",
+
+  "updater.installing.title": "Installing aLogs",
+  "updater.installing.cancel": "Cancel",
+  "updater.installing.desktop_shortcut": "Desktop shortcut",
+  "updater.installing.start_with_windows": "Start with Windows",
+  "updater.installing.install": "Install",
+  "updater.installing.to": "aLogs {version}",
+  "updater.installing.to_beta": "aLogs {version} Beta {beta}",
+  "updater.step.installing.installing": "Setting aLogs up on this PC…",
+  "updater.step.installing.failed": "That didn't finish. Opening the full installer…",
+
+  "updater.error.none_found": "No update was found.",
+  "updater.error.download_failed": "The download failed: {error}",
+  "updater.error.not_downloaded": "The update isn't downloaded.",
+  "updater.error.start_failed": "Couldn't start the update: {error}",
+  "updater.error.no_key": "no update key in this build",
+  "updater.error.signature": "the downloaded update doesn't match its signature",
+
+  "updater.combobox.no_matches": "No matches",
+  "updater.combobox.type_to_filter": "Type to filter",
+  "updater.error.check_failed": "Couldn't check for updates ({error})."
+}

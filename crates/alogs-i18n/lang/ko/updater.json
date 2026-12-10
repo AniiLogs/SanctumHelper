@@ -1,0 +1,28 @@
+{
+  "updater.updating.title": "aLogs 업데이트 중",
+  "updater.updating.to": "aLogs {version}(으)로 업데이트 중",
+  "updater.step.updating.installing": "업데이트 설치 중…",
+  "updater.step.updating.failed": "업데이트를 마치지 못했습니다. aLogs가 이전 상태로 열립니다. 정보 › 업데이트에서 다시 시도하세요.",
+  "updater.step.starting": "aLogs 시작 중…",
+
+  "updater.installing.title": "aLogs 설치",
+  "updater.installing.cancel": "취소",
+  "updater.installing.desktop_shortcut": "바탕 화면 바로 가기",
+  "updater.installing.start_with_windows": "Windows 시작 시 실행",
+  "updater.installing.install": "설치",
+  "updater.installing.to": "aLogs {version}",
+  "updater.installing.to_beta": "aLogs {version} 베타 {beta}",
+  "updater.step.installing.installing": "이 PC에 aLogs를 설치하는 중…",
+  "updater.step.installing.failed": "완료하지 못했습니다. 전체 설치 프로그램을 여는 중…",
+
+  "updater.error.none_found": "업데이트를 찾지 못했습니다.",
+  "updater.error.download_failed": "다운로드에 실패했습니다: {error}",
+  "updater.error.not_downloaded": "업데이트가 다운로드되지 않았습니다.",
+  "updater.error.start_failed": "업데이트를 시작하지 못했습니다: {error}",
+  "updater.error.no_key": "이 빌드에 업데이트 키가 없습니다",
+  "updater.error.signature": "다운로드한 업데이트가 서명과 일치하지 않습니다",
+
+  "updater.combobox.no_matches": "일치하는 항목 없음",
+  "updater.combobox.type_to_filter": "입력하여 필터링",
+  "updater.error.check_failed": "업데이트를 확인하지 못했습니다 ({error})."
+}

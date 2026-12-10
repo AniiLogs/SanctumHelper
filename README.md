@@ -1,5 +1,13 @@
 # Sanctum Helper
 
+> **Where the code lives:** Sanctum Helper now runs as a module of [aLogs](https://github.com/AniiLogs/aLogs) and is
+> written in Rust there (`crates/alogs-sanctum`). The code in `crates/` here is a mirror of it, written by
+> `cargo xtask sanctum-mirror` in aLogs (see `MIRROR.md` for the aLogs commit). Change the code in aLogs, then mirror it.
+> This repository keeps what aLogs' build reads from it: the Lost Sanctum layouts and map art
+> (`app/SanctumHelper/Assets`) and the tools that make them from the game's files (`tools/`).
+>
+> Build it here: `cargo build --release -p alogs-sanctum` (Windows; makes `target/release/SanctumHelper.exe`).
+
 An Egg Heist companion for **Aniimo**. It shows the whole Lost Sanctum layout, including rooms
 still under fog, every egg-nest spot, the key rooms and their doors, the Limited-Time Challenge
 room and loot, and tracks where you are. It does the same out on the Egg Heist island, with
