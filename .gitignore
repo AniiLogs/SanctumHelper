@@ -8,3 +8,4 @@ screenshots/
 *.user
 __pycache__/
 installer/Setup/payload.zip
+target/

@@ -1,0 +1,28 @@
+{
+  "updater.updating.title": "Обновление aLogs",
+  "updater.updating.to": "Обновление до aLogs {version}",
+  "updater.step.updating.installing": "Установка обновления…",
+  "updater.step.updating.failed": "Обновление не завершилось. aLogs откроется в прежнем виде; попробуйте снова в разделе «О программе» › «Обновления».",
+  "updater.step.starting": "Запуск aLogs…",
+
+  "updater.installing.title": "Установка aLogs",
+  "updater.installing.cancel": "Отмена",
+  "updater.installing.desktop_shortcut": "Ярлык на рабочем столе",
+  "updater.installing.start_with_windows": "Запускать вместе с Windows",
+  "updater.installing.install": "Установить",
+  "updater.installing.to": "aLogs {version}",
+  "updater.installing.to_beta": "aLogs {version} бета {beta}",
+  "updater.step.installing.installing": "Установка aLogs на этот ПК…",
+  "updater.step.installing.failed": "Не удалось завершить. Открываем полный установщик…",
+
+  "updater.error.none_found": "Обновление не найдено.",
+  "updater.error.download_failed": "Ошибка загрузки: {error}",
+  "updater.error.not_downloaded": "Обновление не загружено.",
+  "updater.error.start_failed": "Не удалось запустить обновление: {error}",
+  "updater.error.no_key": "в этой сборке нет ключа обновлений",
+  "updater.error.signature": "загруженное обновление не совпадает со своей подписью",
+
+  "updater.combobox.no_matches": "Нет совпадений",
+  "updater.combobox.type_to_filter": "Введите текст для фильтра",
+  "updater.error.check_failed": "Не удалось проверить обновления ({error})."
+}

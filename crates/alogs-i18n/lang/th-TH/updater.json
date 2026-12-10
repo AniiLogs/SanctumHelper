@@ -1,0 +1,28 @@
+{
+  "updater.updating.title": "กำลังอัปเดต aLogs",
+  "updater.updating.to": "กำลังอัปเดตเป็น aLogs {version}",
+  "updater.step.updating.installing": "กำลังติดตั้งอัปเดต…",
+  "updater.step.updating.failed": "การอัปเดตไม่เสร็จสมบูรณ์ aLogs จะเปิดในแบบเดิม ลองอีกครั้งได้จากเกี่ยวกับ › อัปเดต",
+  "updater.step.starting": "กำลังเริ่ม aLogs…",
+
+  "updater.installing.title": "กำลังติดตั้ง aLogs",
+  "updater.installing.cancel": "ยกเลิก",
+  "updater.installing.desktop_shortcut": "ทางลัดบนเดสก์ท็อป",
+  "updater.installing.start_with_windows": "เริ่มพร้อม Windows",
+  "updater.installing.install": "ติดตั้ง",
+  "updater.installing.to": "aLogs {version}",
+  "updater.installing.to_beta": "aLogs {version} เบต้า {beta}",
+  "updater.step.installing.installing": "กำลังตั้งค่า aLogs ในพีซีเครื่องนี้…",
+  "updater.step.installing.failed": "ไม่เสร็จสมบูรณ์ กำลังเปิดตัวติดตั้งแบบเต็ม…",
+
+  "updater.error.none_found": "ไม่พบอัปเดต",
+  "updater.error.download_failed": "ดาวน์โหลดไม่สำเร็จ: {error}",
+  "updater.error.not_downloaded": "ยังไม่ได้ดาวน์โหลดอัปเดต",
+  "updater.error.start_failed": "เริ่มการอัปเดตไม่ได้: {error}",
+  "updater.error.no_key": "ไม่มีคีย์อัปเดตในบิลด์นี้",
+  "updater.error.signature": "อัปเดตที่ดาวน์โหลดมาไม่ตรงกับลายเซ็น",
+
+  "updater.combobox.no_matches": "ไม่พบรายการที่ตรงกัน",
+  "updater.combobox.type_to_filter": "พิมพ์เพื่อกรอง",
+  "updater.error.check_failed": "ตรวจหาอัปเดตไม่ได้ ({error})"
+}

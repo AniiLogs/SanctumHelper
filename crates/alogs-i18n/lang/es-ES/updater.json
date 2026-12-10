@@ -1,0 +1,28 @@
+{
+  "updater.updating.title": "Actualizando aLogs",
+  "updater.updating.to": "Actualizando a aLogs {version}",
+  "updater.step.updating.installing": "Instalando la actualización…",
+  "updater.step.updating.failed": "La actualización no ha terminado. aLogs se abrirá como estaba; vuelve a intentarlo desde Acerca de › Actualizaciones.",
+  "updater.step.starting": "Iniciando aLogs…",
+
+  "updater.installing.title": "Instalando aLogs",
+  "updater.installing.cancel": "Cancelar",
+  "updater.installing.desktop_shortcut": "Acceso directo en el escritorio",
+  "updater.installing.start_with_windows": "Iniciar con Windows",
+  "updater.installing.install": "Instalar",
+  "updater.installing.to": "aLogs {version}",
+  "updater.installing.to_beta": "aLogs {version} Beta {beta}",
+  "updater.step.installing.installing": "Instalando aLogs en este PC…",
+  "updater.step.installing.failed": "No ha terminado. Abriendo el instalador completo…",
+
+  "updater.error.none_found": "No se ha encontrado ninguna actualización.",
+  "updater.error.download_failed": "La descarga ha fallado: {error}",
+  "updater.error.not_downloaded": "La actualización no está descargada.",
+  "updater.error.start_failed": "No se ha podido iniciar la actualización: {error}",
+  "updater.error.no_key": "no hay clave de actualización en esta versión",
+  "updater.error.signature": "la actualización descargada no coincide con su firma",
+
+  "updater.combobox.no_matches": "Sin coincidencias",
+  "updater.combobox.type_to_filter": "Escribe para filtrar",
+  "updater.error.check_failed": "No se pudo buscar actualizaciones ({error})."
+}
