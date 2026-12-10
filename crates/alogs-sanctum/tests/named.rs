@@ -33,7 +33,7 @@ fn a_scene_finds_its_layout() {
 
 fn assets() -> Option<PathBuf> {
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
-    ["reference/SanctumHelper/app/SanctumHelper/Assets", "SanctumHelper/app/SanctumHelper/Assets"].iter().map(|p| root.join(p)).find(|p| p.join("layouts.json").exists())
+    ["app/SanctumHelper/Assets", "reference/SanctumHelper/app/SanctumHelper/Assets", "SanctumHelper/app/SanctumHelper/Assets"].iter().map(|p| root.join(p)).find(|p| p.join("layouts.json").exists())
 }
 
 fn wait_until(secs: f64, mut ok: impl FnMut() -> bool) -> bool {

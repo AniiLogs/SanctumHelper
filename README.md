@@ -1,17 +1,20 @@
 # Sanctum Helper
 
-> **Where the code lives:** Sanctum Helper now runs as a module of [aLogs](https://github.com/AniiLogs/aLogs) and is
-> written in Rust there (`crates/alogs-sanctum`). The code in `crates/` here is a mirror of it, written by
-> `cargo xtask sanctum-mirror` in aLogs (see `MIRROR.md` for the aLogs commit). Change the code in aLogs, then mirror it.
-> This repository keeps what aLogs' build reads from it: the Lost Sanctum layouts and map art
-> (`app/SanctumHelper/Assets`) and the tools that make them from the game's files (`tools/`).
+> **An aLogs plug-in, developed here.** Sanctum Helper runs inside [aLogs](https://github.com/AniiLogs/aLogs) as one of
+> its default plug-ins: every aLogs install comes with it, installed and on. Its code is here (`crates/alogs-sanctum`,
+> Rust); the aLogs crates it shares (the picture library, the shared capture, the game's data) come from aLogs as git
+> dependencies, pinned to one aLogs commit in `crates/alogs-sanctum/Cargo.toml`. Move that pin to pick up their changes.
+> The Lost Sanctum layouts and map art are in `app/SanctumHelper/Assets`, and the tools that make them from the game's
+> files in `tools/`.
 >
-> Build it here: `cargo build --release -p alogs-sanctum` (Windows; makes `target/release/SanctumHelper.exe`).
+> Build it: `cargo build --release -p alogs-sanctum` (Windows; makes `target/release/SanctumHelper.exe`).
 >
-> **As an aLogs plug-in:** each merge to `main` builds the zip aLogs downloads (the exe, `Assets` and
-> `crates/alogs-sanctum/plugin.json`; `.github/workflows/build.yml`) and keeps it as the run's artifact. Nothing is
-> signed here: the AniiLogs owner approves a build on his PC (`cargo xtask plugin-approve` in aLogs), and aLogs then
-> offers it as "Update available". Raise `version` in `plugin.json` for each build meant for players.
+> **Releases reach players through aLogs** (the standard for aLogs plug-ins: aLogs' `docs/plugin-makers.md`). Raise
+> `version` in `crates/alogs-sanctum/plugin.json` and merge: the workflow (`.github/workflows/build.yml`) publishes
+> release `v<version>` with `sanctum-<version>.zip` (the exe, `Assets` and `plugin.json`). Nothing is signed here: the
+> AniiLogs owner approves the release on his PC (`cargo xtask plugin-approve sanctum <version> <release link>` in
+> aLogs), and aLogs then shows "Update available" under Sanctum Helper and installs it with one click. The next aLogs
+> build carries the newest approved release.
 
 An Egg Heist companion for **Aniimo**. It shows the whole Lost Sanctum layout, including rooms
 still under fog, every egg-nest spot, the key rooms and their doors, the Limited-Time Challenge

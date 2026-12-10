@@ -10,9 +10,9 @@ use std::sync::{Arc, Mutex, RwLock};
 
 #[test]
 fn engine_runs_without_a_game() {
-    let assets = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../reference/SanctumHelper/app/SanctumHelper/Assets");
+    let assets = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../app/SanctumHelper/Assets");
     if !assets.exists() {
-        eprintln!("skipped: reference/ not cloned");
+        eprintln!("skipped: app/SanctumHelper/Assets missing");
         return;
     }
     let dir = std::env::temp_dir().join(format!("alogs-engine-smoke-{}", std::process::id()));

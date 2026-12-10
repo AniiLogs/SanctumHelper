@@ -18,9 +18,9 @@ fn wait_for(p: &std::path::Path, secs: u64) -> bool {
 
 #[test]
 fn hosted_mode_answers_the_app() {
-    let assets = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../reference/SanctumHelper/app/SanctumHelper/Assets");
+    let assets = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../app/SanctumHelper/Assets");
     if !assets.exists() {
-        eprintln!("skipped: reference/ not cloned");
+        eprintln!("skipped: app/SanctumHelper/Assets missing");
         return;
     }
     let dir = std::env::temp_dir().join(format!("alogs-hosted-smoke-{}", std::process::id()));

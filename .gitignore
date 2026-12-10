@@ -1,5 +1,5 @@
 bin/
-# (the C# build's output; a Rust crate's src/bin holds code, as the mirrored alogs-plugins' plugin-pack)
+# (the C# build's output; a Rust crate's src/bin holds code)
 !crates/*/src/bin/
 obj/
 build/
