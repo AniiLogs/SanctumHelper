@@ -6,10 +6,10 @@ use std::path::PathBuf;
 
 #[test]
 fn layouts_load_and_chest_sets_narrow() {
-    let assets = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../reference/SanctumHelper/app/SanctumHelper/Assets");
-    if !assets.exists() { eprintln!("skipped: reference/ not cloned"); return; }
+    let assets = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../app/SanctumHelper/Assets");
+    if !assets.exists() { eprintln!("skipped: app/SanctumHelper/Assets missing"); return; }
     let db = LayoutDb::load(&assets).unwrap();
-    assert_eq!(db.layouts.len(), 33);
+    assert_eq!(db.layouts.len(), 35, "this repository's layouts (Season 2, game build 4157649: 35)");
     assert!(db.island().is_some());
     assert!(!db.candidates(None).is_empty());
     assert_eq!(grade("G4宝箱"), 4);
@@ -107,7 +107,7 @@ fn boss_rooms_are_framed_and_their_legendary_is_sure() {
 #[test]
 fn every_shipped_boss_room_has_a_frame() {
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
-    let Some(assets) = ["reference/SanctumHelper/app/SanctumHelper/Assets", "SanctumHelper/app/SanctumHelper/Assets"].iter().map(|p| root.join(p)).find(|p| p.join("layouts.json").exists()) else {
+    let Some(assets) = ["app/SanctumHelper/Assets", "reference/SanctumHelper/app/SanctumHelper/Assets", "SanctumHelper/app/SanctumHelper/Assets"].iter().map(|p| root.join(p)).find(|p| p.join("layouts.json").exists()) else {
         eprintln!("skipped: no Sanctum Helper assets");
         return;
     };

@@ -1,9 +1,9 @@
-# Written by `cargo xtask sanctum-mirror` in aLogs (github.com/AniiLogs/aLogs) from its own Cargo.toml.
+# Sanctum Helper: an aLogs plug-in (github.com/AniiLogs/aLogs, docs/plugin-makers.md). Its code lives here; the aLogs
+# crates it shares (the picture library, the shared capture, the game's data) come from aLogs as git dependencies,
+# pinned to one aLogs commit (crates/alogs-sanctum/Cargo.toml): move the pin to pick up their changes.
 [workspace]
 resolver = "3"
-members = ["crates/alogs-sanctum", "crates/alogs-pil", "crates/alogs-capture", "crates/alogs-gamedata", "crates/alogs-pyval", "crates/alogs-i18n", "crates/alogs-plugins"]
-# (the reference checkouts have Rust projects of their own, e.g. aLogs' OCR helper, built on their own; so does the
-# OCR helper in app/ocr-helper, which betas ship beside the meter)
+members = ["crates/alogs-sanctum"]
 
 [workspace.package]
 version = "0.1.40"
@@ -12,20 +12,10 @@ license = "MIT"
 
 [workspace.dependencies]
 serde = { version = "1", features = ["derive"] }
-serde_json = { version = "1", features = ["float_roundtrip", "preserve_order"] }   # floats bit for bit; key order as Python keeps it
+serde_json = { version = "1", features = ["float_roundtrip", "preserve_order"] }   # as aLogs has them
 
-# release builds: whole-program optimised and stripped; the app small (its own opt-level), the meter fast
+# release builds: whole-program optimised and stripped, as aLogs builds its programs
 [profile.release]
 lto = true
 codegen-units = 1
 strip = true
-
-[profile.release.package.alogs-app]
-opt-level = "s"
-
-# xtask unlocks the update-signing key with scrypt, which takes seconds unoptimised: optimised in debug builds too,
-# so signing a build (and the tests of it) takes a moment
-[profile.dev.package.scrypt]
-opt-level = 3
-[profile.dev.package.salsa20]
-opt-level = 3

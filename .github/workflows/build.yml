@@ -1,13 +1,16 @@
 name: Build
 
-# Builds Sanctum Helper as aLogs downloads it (an aLogs plug-in, github.com/AniiLogs/aLogs issue 340): the release
-# SanctumHelper.exe, its Assets (the layouts and map art) and its plugin.json, packed into one zip by aLogs' own
-# `plugin-pack` (crates/alogs-plugins), which checks plugin.json first. The zip is kept as this run's artifact.
+# Sanctum Helper ships as an aLogs plug-in the standard way (github.com/AniiLogs/aLogs, docs/plugin-makers.md): a GitHub
+# release of this repository whose asset is the plug-in's zip.
 #
-# Nothing here is signed and this repository holds no key: the AniiLogs owner downloads the artifact and approves it on
-# his PC (`cargo xtask plugin-approve sanctum <version> <zip>` in aLogs), which puts it on the signed approved list
-# aLogs installs from. Raise "version" in crates/alogs-sanctum/plugin.json (in aLogs, then mirror) for each new build
-# that should reach players.
+# Every PR and push: builds SanctumHelper.exe (release), lays out the exe, Assets (the layouts and map art) and
+# plugin.json, and packs them with aLogs' own plugin-pack (which checks plugin.json first); the zip is kept as the
+# run's artifact. On main, when plugin.json's version has no release yet, it publishes release v<version> with the zip.
+#
+# Nothing here is signed and this repository holds no key: the AniiLogs owner approves a release on his PC
+# (`cargo xtask plugin-approve sanctum <version> <the release's link>` in aLogs), which puts it on the signed approved
+# list; aLogs then offers it as "Update available" and downloads it from the release. Never replace an approved
+# release's asset: aLogs refuses a download whose sha256 isn't the approved one.
 
 on:
   push:
@@ -22,6 +25,8 @@ jobs:
   build:
     runs-on: windows-latest
     timeout-minutes: 60
+    permissions:
+      contents: write   # publishing the release (main only)
     steps:
       - uses: actions/checkout@v4
 
@@ -30,10 +35,14 @@ jobs:
 
       - uses: Swatinem/rust-cache@v2
 
-      - name: Build Sanctum Helper and plugin-pack
-        # (no --locked: Cargo.lock is aLogs' whole-workspace lock, mirrored; cargo only drops the entries this workspace
-        # doesn't use, every version stays as aLogs pins it)
-        run: cargo build --release -p alogs-sanctum -p alogs-plugins --bin SanctumHelper --bin plugin-pack
+      - name: Build Sanctum Helper
+        run: cargo build --release --locked -p alogs-sanctum
+
+      - name: aLogs' plugin-pack (the aLogs commit the shared crates are pinned to)
+        shell: pwsh
+        run: |
+          $rev = (Select-String -Path crates/alogs-sanctum/Cargo.toml -Pattern 'rev = "([0-9a-f]{40})"').Matches[0].Groups[1].Value
+          cargo install --git https://github.com/AniiLogs/aLogs --rev $rev alogs-plugins --bin plugin-pack --root target/tools
 
       - name: Lay out and pack the plug-in
         id: pack
@@ -41,7 +50,6 @@ jobs:
         run: |
           $ErrorActionPreference = "Stop"
           $manifest = "crates/alogs-sanctum/plugin.json"
-          if (-not (Test-Path $manifest)) { throw "$manifest is missing: mirror aLogs again (cargo xtask sanctum-mirror)" }
           $version = (Get-Content $manifest -Raw | ConvertFrom-Json).version
           $dir = "target/plugin-sanctum"
           if (Test-Path $dir) { Remove-Item -Recurse -Force $dir }
@@ -50,12 +58,13 @@ jobs:
           Copy-Item -Recurse app/SanctumHelper/Assets "$dir/Assets"
           Copy-Item $manifest $dir
           $zip = "target/sanctum-$version.zip"
-          ./target/release/plugin-pack.exe $dir $zip
+          ./target/tools/bin/plugin-pack.exe $dir $zip
           if ($LASTEXITCODE -ne 0) { throw "plugin-pack failed" }
           $sha = (Get-FileHash -Algorithm SHA256 $zip).Hash.ToLower()
           "$sha  sanctum-$version.zip" | Set-Content -Encoding ascii "target/sanctum-$version.zip.sha256"
           "version=$version" >> $env:GITHUB_OUTPUT
-          "### Sanctum Helper $version`n`nsha256 ``$sha```n`nApprove on the owner's PC: ``cargo xtask plugin-approve sanctum $version <the downloaded zip>``" >> $env:GITHUB_STEP_SUMMARY
+          "sha=$sha" >> $env:GITHUB_OUTPUT
+          "### Sanctum Helper $version`n`nsha256 ``$sha``" >> $env:GITHUB_STEP_SUMMARY
 
       - uses: actions/upload-artifact@v4
         with:
@@ -65,3 +74,23 @@ jobs:
             target/sanctum-${{ steps.pack.outputs.version }}.zip.sha256
           retention-days: 90
           if-no-files-found: error
+
+      - name: Publish the release (main, a version with no release yet)
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ steps.pack.outputs.version }}
+          SHA: ${{ steps.pack.outputs.sha }}
+        run: |
+          $tag = "v$env:VERSION"
+          gh release view $tag 2>$null | Out-Null
+          if ($LASTEXITCODE -eq 0) {
+            "Release $tag exists already: nothing published (raise the version in crates/alogs-sanctum/plugin.json for a new one)."
+            "Release $tag exists already: nothing published." >> $env:GITHUB_STEP_SUMMARY
+            exit 0
+          }
+          $notes = "Sanctum Helper $env:VERSION, the aLogs plug-in.`n`nAsset: ``sanctum-$env:VERSION.zip``, sha256 ``$env:SHA``.`n`nPlayers get it from aLogs once AniiLogs has approved it (``cargo xtask plugin-approve sanctum $env:VERSION <this release's link>``)."
+          gh release create $tag "target/sanctum-$env:VERSION.zip" --title "Sanctum Helper $env:VERSION" --notes $notes --target $env:GITHUB_SHA
+          if ($LASTEXITCODE -ne 0) { throw "gh release create failed" }
+          "Published release $tag." >> $env:GITHUB_STEP_SUMMARY

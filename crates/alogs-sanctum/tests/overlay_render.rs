@@ -12,7 +12,7 @@ use std::sync::Arc;
 
 #[test]
 fn every_style_draws() {
-    let assets = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../reference/SanctumHelper/app/SanctumHelper/Assets");
+    let assets = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../app/SanctumHelper/Assets");
     if !assets.exists() {
         eprintln!("skipped: reference/ not cloned");
         return;

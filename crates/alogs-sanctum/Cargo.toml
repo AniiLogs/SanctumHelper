@@ -1,6 +1,6 @@
 [package]
 name = "alogs-sanctum"
-description = "Sanctum Helper: the Lost Sanctum map over the game, run as a module of aLogs (port of SanctumHelper, C#)"
+description = "Sanctum Helper: the Lost Sanctum map over the game, an aLogs plug-in"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -10,9 +10,9 @@ name = "SanctumHelper"
 path = "src/main.rs"
 
 [dependencies]
-alogs-pil = { path = "../alogs-pil" }
-alogs-capture = { path = "../alogs-capture" }
-alogs-gamedata = { path = "../alogs-gamedata" }   # the game's words in its languages (game_words.rs)
+alogs-pil = { git = "https://github.com/AniiLogs/aLogs", rev = "087a6ddb8a321507cfe55fd3efa6fcb6b0af61cc" }       # aLogs' shared crates, pinned (Cargo.toml at the top)
+alogs-capture = { git = "https://github.com/AniiLogs/aLogs", rev = "087a6ddb8a321507cfe55fd3efa6fcb6b0af61cc" }
+alogs-gamedata = { git = "https://github.com/AniiLogs/aLogs", rev = "087a6ddb8a321507cfe55fd3efa6fcb6b0af61cc" }   # the game's words in its languages (game_words.rs)
 serde = { workspace = true }
 serde_json.workspace = true
 regex = "1"
