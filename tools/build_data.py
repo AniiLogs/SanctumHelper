@@ -196,7 +196,8 @@ def main():
         return out
 
     layouts = []
-    for sc in range(20031, 20061):
+    # every Lost Sanctum scene with map art (tools/extract_maps.py SCENES); Season 2 (1.2.4157649) adds 20061-20062 and 20071-20080
+    for sc in list(range(20031, 20063)) + list(range(20071, 20081)):
         name = f"Scene.{sc}.scene_room_data"
         if name not in r.keys():
             continue
@@ -256,8 +257,14 @@ def main():
                 markers.append({"kind": mk, "name": mname, "room": rm["id"], "world": [round(wx, 2), round(wz, 2)],
                                 "img": [px, py_], "group": sbname.split("_")[-1]})
 
-        orange = next(x for x in rooms if x["kind"] == "orange")
-        blue = next(x for x in rooms if x["kind"] == "blue")
+        orange = next((x for x in rooms if x["kind"] == "orange"), None)
+        blue = next((x for x in rooms if x["kind"] == "blue"), None)
+        if orange is None or blue is None or sum(x["kind"] == "blue" for x in rooms) > 1:
+            # Season 2's 20073-20080 have no orange room and two blue ones: the map's orange->blue door line doesn't
+            # fit them, so they need their own way to place the map before the app can use them
+            print(sc, "left out: no single orange and blue room pair",
+                  {k: sum(x["kind"] == k for x in rooms) for k in ("orange", "blue")})
+            continue
         dx, dz = blue["world"][0] - orange["world"][0], blue["world"][1] - orange["world"][1]
         layers = sorted(os.path.basename(p)[:-4] for p in glob.glob(os.path.join(a.maps, f"{sc}_*.png")))
         layouts.append({

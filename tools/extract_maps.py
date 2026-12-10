@@ -12,12 +12,17 @@ from PIL import Image
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 # Lost Sanctum layouts, plus 3005 = the Egg Heist team-mode island around them.
-SCENES = list(range(20031, 20061)) + [3005]
+# Season 2 (game build 1.2.4157649) adds 20061-20062 and 20071-20080 to the Nightmare/Chaos pools (rob_egg_born_data 3005).
+SCENES = list(range(20031, 20063)) + list(range(20071, 20081)) + [3005]
 
 
 def bundles(game):
-    root = os.path.join(game, "game", "Aniimo_Data", "cvs", "res", "uab", "win", "DefaultPackage", "CacheBundleFiles")
-    return glob.glob(os.path.join(root, "*", "*", "*.uab"))
+    """the launcher install keeps every bundle in the download cache; Steam's ships the base set in StreamingAssets and
+    only patched bundles in the cache (newest first, so a patched copy wins over the shipped one)"""
+    data = os.path.join(game, "game", "Aniimo_Data") if os.path.isdir(os.path.join(game, "game", "Aniimo_Data")) else os.path.join(game, "Aniimo_Data")
+    cache = glob.glob(os.path.join(data, "cvs", "res", "uab", "win", "DefaultPackage", "CacheBundleFiles", "*", "*", "*.uab"))
+    shipped = glob.glob(os.path.join(data, "StreamingAssets", "cvs", "res", "uab", "win", "DefaultPackage", "*.uab"))
+    return cache + shipped
 
 
 def main():
