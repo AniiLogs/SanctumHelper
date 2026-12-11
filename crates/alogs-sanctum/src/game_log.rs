@@ -64,6 +64,11 @@ pub struct GameLog {
     pos: u64,
     partial: Vec<u8>,
     server: Option<String>,
+    /// In Egg Heist by the island's level, not by a dungeon server: since the game's 10 Dec 2026 update (build
+    /// 4157649) it logs one connect at sign-in (`worldx-<region>-prod-shared-gate`) and none for each area's server.
+    egg_level: bool,
+    /// The scene made last, for the level line that follows it.
+    last_scene: Option<String>,
     island_id: Option<String>,
     sanctum_id: Option<String>,
     catching_up: bool,
@@ -92,7 +97,7 @@ impl GameLog {
         GameLog {
             place: Place::Unknown, available: false, sanctum_scene: None, sanctum_named_at: 0.0, sanctum_mention: None, visit: 0, changes: vec![], scene_bundles: vec![],
             interlink: false, pending_id: None, pending_at: 0.0, outside: HashSet::new(),
-            path, pos: 0, partial: vec![], server: None, island_id: None, sanctum_id: None, catching_up: true, clock: Box::new(now),
+            path, pos: 0, partial: vec![], server: None, egg_level: false, last_scene: None, island_id: None, sanctum_id: None, catching_up: true, clock: Box::new(now),
         }
     }
 
@@ -127,6 +132,9 @@ impl GameLog {
             self.pos = 0;
             self.partial.clear();
             self.server = None;
+            self.egg_level = false;
+            self.last_scene = None;
+            self.interlink = false;
             self.island_id = None;
             self.sanctum_id = None;
             self.pending_id = None;
@@ -167,6 +175,7 @@ impl GameLog {
             && let Some(s) = CONNECT.captures(line).map(|c| c[1].to_string()).or_else(|| CONNECT_ANY.is_match(line).then(|| "other".to_string()))
         {
             self.interlink = false;
+            self.egg_level = false;
             if s != "dungeon" {
                 self.pending_id = None;
                 self.forget_name();
@@ -198,6 +207,17 @@ impl GameLog {
             return;
         }
         if line.contains("Level_BW_GrabEggs") {
+            // The island's level, loaded for the scene made just before it. With no dungeon server named (every
+            // region since the 10 Dec 2026 update) this is what says that scene is an Egg Heist island.
+            if self.server.as_deref() != Some("dungeon")
+                && !self.egg_level
+                && let Some(id) = self.last_scene.clone()
+            {
+                self.egg_level = true;
+                self.interlink = false;
+                self.outside.remove(&id);
+                self.scene(id, t);
+            }
             return;
         }
         if line.contains("fb_bossrush") || line.contains("fb_roguelike") {
@@ -219,7 +239,21 @@ impl GameLog {
         if self.pending_id.as_ref() != Some(&id) {
             self.visit += 1;
         }
-        let dungeon = self.server.as_deref() == Some("dungeon");
+        self.last_scene = Some(id.clone());
+        self.scene(id, t);
+    }
+
+    /// A scene made: the island, the Sanctum, or somewhere else.
+    fn scene(&mut self, id: String, t: f64) {
+        // Known by the island's level only, Egg Heist ends at a homeland or at a scene that is neither this run's island
+        // nor (once that is known) its Sanctum: no server change says so any more.
+        if self.egg_level
+            && self.server.as_deref() != Some("dungeon")
+            && (HOMELAND_ID.is_match(&id) || (self.sanctum_id.is_some() && self.island_id.as_ref() != Some(&id) && self.sanctum_id.as_ref() != Some(&id)))
+        {
+            self.egg_level = false;
+        }
+        let dungeon = self.server.as_deref() == Some("dungeon") || self.egg_level;
         if !dungeon {
             self.outside.insert(id.clone());
         }

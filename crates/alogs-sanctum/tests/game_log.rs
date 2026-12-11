@@ -202,6 +202,62 @@ fn a_run_on_europe_servers_is_followed() {
     assert_eq!(g.place, Place::Homeland);
 }
 
+/// Since the game's 10 Dec 2026 update (build 4157649) the only connects are at sign-in (the message servers and
+/// `worldx-us-prod-shared-gate`); no area's server is named. The island is known by its level loading right after its
+/// scene, the Sanctum is the next scene, and a scene that is neither ends the run. Order and wording as in a run on
+/// that build (11 Dec), ids made up.
+#[test]
+fn a_run_with_no_server_connects_is_followed() {
+    let p = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("sanctum-player-4157649.log");
+    std::fs::write(&p, "start\n").unwrap();
+    let t = Arc::new(Mutex::new(100.0));
+    let t2 = t.clone();
+    let mut g = GameLog::new(Some(p.clone())).with_clock(Box::new(move || *t2.lock().unwrap()));
+    g.poll();
+    let add = |s: &str| { let mut f = std::fs::OpenOptions::new().append(true).open(&p).unwrap(); writeln!(f, "{s}").unwrap(); };
+    let scene = |id: &str| format!("[info]\t[PHONESTCORE_HOOK]\t[createVoxelScene new>>>id:{id} 0x23ca7082dd0\tref:1]\t[SpaceManagerC.cpp:78(logic::SpaceManagerC::createVoxelScene)]");
+    add("[client 0x17c10fee8a0 connect to 47.245.180.147 10000]");
+    add("[client 0x17c10fee6a0 connect to worldx-us-prod-ms-gate-close.example.com 10000]");
+    add("[client 0x17c10fee6a0 connect to worldx-us-prod-shared-gate.example.com 20000]");
+    add(&scene("axWorld1"));
+    g.poll();
+    *t.lock().unwrap() += 4.0;
+    g.poll();
+    assert_eq!(g.place, Place::Elsewhere);
+    add(&scene("axIsland1"));
+    add("[ABDIAG] cached scene paths name='mres_level_runtime_exunity_1.uab' count=40");
+    add("[89.0860][Error]|[XGIProbe.Load] GI Probe load failed. Scene='410983af', Config='Level_BW_GrabEggs_BakingConfig', Platform='PC'");
+    g.poll();
+    *t.lock().unwrap() += 4.0;
+    g.poll();
+    assert_eq!(g.place, Place::Island);
+    assert_eq!(g.run_id(), Some("axIsland1"));
+    add(&scene("axSanctum1"));
+    add("[113.6826][Error]|[XGIProbe.Load] GI Probe load failed. Scene='a2065929', Config='', Reason=missing baking config. scene='Level_FB_Random_Map_20056'");
+    g.poll();
+    assert_eq!(g.place, Place::Sanctum);
+    assert_eq!(g.sanctum_scene, Some(20056));
+    add(&scene("axIsland1"));
+    g.poll();
+    assert_eq!(g.place, Place::Island, "back out on the same island: no level line this time");
+    add(&scene("axWorld2"));
+    g.poll();
+    *t.lock().unwrap() += 4.0;
+    g.poll();
+    assert_eq!(g.place, Place::Elsewhere, "a scene that is neither the island nor the Sanctum ends the run");
+    add(&scene("axIsland2"));
+    add("Config='Level_BW_GrabEggs_BakingConfig'");
+    g.poll();
+    *t.lock().unwrap() += 4.0;
+    g.poll();
+    assert_eq!(g.place, Place::Island);
+    assert_eq!(g.run_id(), Some("axIsland2"), "the next run");
+    add(&scene("100-1234-550"));
+    g.poll();
+    assert_eq!(g.place, Place::Homeland);
+    assert_eq!(g.changes.iter().filter(|c| **c == (Place::Island, true)).count(), 2, "{:?}", g.changes);
+}
+
 /// The game logs its web downloads as `connect to http://worldx-...` too, even inside a match (assets, ClientInfo):
 /// those are no change of server, so the Sanctum after one is still the run's Sanctum.
 #[test]
