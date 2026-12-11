@@ -305,3 +305,46 @@ fn scene_bundles_are_noted_with_the_place() {
     assert_eq!(g.place, Place::Sanctum);
     assert_eq!(g.scene_bundles, vec![("mres_level_runtime_exunity_0".to_string(), Place::Sanctum)]);
 }
+
+/// A PC on build 4157649 whose log names no area's server and writes no light-probe level lines (11 Dec 2026): the log
+/// can't tell a run from anywhere else, so its "elsewhere" is no news and the screen decides. A level line, or a connect
+/// to an area's server, makes it tell again; a new log (the game restarted) starts over. Order and wording as in such a
+/// log, ids made up.
+#[test]
+fn a_log_that_names_no_area_leaves_it_to_the_screen() {
+    let p = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("sanctum-player-blind.log");
+    std::fs::write(&p, "start\n").unwrap();
+    let t = Arc::new(Mutex::new(100.0));
+    let t2 = t.clone();
+    let mut g = GameLog::new(Some(p.clone())).with_clock(Box::new(move || *t2.lock().unwrap()));
+    g.poll();
+    let add = |s: &str| { let mut f = std::fs::OpenOptions::new().append(true).open(&p).unwrap(); writeln!(f, "{s}").unwrap(); };
+    let scene = |id: &str| format!("[info]\t[PHONESTCORE_HOOK]\t[createVoxelScene new>>>id:{id} 0x24e1b763490\tref:1]\t[SpaceManagerC.cpp:78(logic::SpaceManagerC::createVoxelScene)]");
+    add("[client 0x24feba43610 connect to worldx-us-prod-ms-gate-close.example.com 10000]");
+    add("[client 0x24f4778e9d0 connect to worldx-us-prod-shared-gate.example.com 20000]");
+    add("[0x254c53aa970 connect to http://worldx-global-assets.example.com:443/…]");
+    add(&scene("100-1234-550"));
+    add("[ABDIAG] cached scene paths name='mres_level_runtime_exunity_1.uab' count=40");
+    add(&scene("axIsland1"));
+    add(&scene("axSanctum1"));
+    add("[ABDIAG] cached scene paths name='mres_level_runtime_exunity_4.uab' count=8");
+    g.poll();
+    *t.lock().unwrap() += 4.0;
+    g.poll();
+    assert!(!g.tells_areas(), "no area server and no level line: the log can't tell");
+    assert_eq!(g.place, Place::Elsewhere);
+    add(&scene("axIsland2"));
+    add("Config='Level_BW_GrabEggs_BakingConfig'");
+    g.poll();
+    *t.lock().unwrap() += 4.0;
+    g.poll();
+    assert!(g.tells_areas(), "the island's level line");
+    assert_eq!(g.place, Place::Island);
+    // the game restarts: a new, shorter log
+    std::fs::write(&p, "start\n").unwrap();
+    g.poll();
+    assert!(!g.tells_areas(), "a new log starts over");
+    add("[client 0x1 connect to worldx-us-prod-line-01-gate.example.com 21000]");
+    g.poll();
+    assert!(g.tells_areas(), "an area's server named");
+}
