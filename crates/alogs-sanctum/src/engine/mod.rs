@@ -424,10 +424,15 @@ impl Core {
         if forced != 0 { self.db.by_number(forced).cloned() } else { self.current_layout.clone() }
     }
 
-    /// Is this an Egg Heist area? With the game's log readable, only while it has the player on the island or in a
-    /// Sanctum; without it the screen decides.
+    /// The game's log is read and can tell an Egg Heist area from any other (`GameLog::tells_areas`).
+    pub fn log_knows_areas(&self) -> bool {
+        self.settings().use_game_log && self.game_log.available && self.game_log.tells_areas()
+    }
+
+    /// Is this an Egg Heist area? With a game log that can tell, only while it has the player on the island or in a
+    /// Sanctum; without one the screen decides.
     pub fn in_egg_heist(&self) -> bool {
-        !(self.settings().use_game_log && self.game_log.available) || matches!(self.game_log.place, Place::Island | Place::Sanctum)
+        !self.log_knows_areas() || matches!(self.game_log.place, Place::Island | Place::Sanctum)
     }
 
     /// In a run: the run timer was seen in the last 15 s (it dips over bright grass on the island).
@@ -435,9 +440,9 @@ impl Core {
         self.in_egg_heist() && self.last_run_seen.is_some_and(|t| t.elapsed() < Duration::from_secs(15))
     }
 
-    /// Where the game's log says the player is (Unknown without it).
+    /// Where the game's log says the player is (Unknown without it, or while it can't tell areas apart).
     pub fn game_log_place(&self) -> Place {
-        if self.settings().use_game_log { self.game_log.place } else { Place::Unknown }
+        if self.settings().use_game_log && self.game_log.tells_areas() { self.game_log.place } else { Place::Unknown }
     }
 
     pub fn effective_difficulty(&self) -> Option<String> {

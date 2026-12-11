@@ -67,6 +67,11 @@ pub struct GameLog {
     /// In Egg Heist by the island's level, not by a dungeon server: since the game's 10 Dec 2026 update (build
     /// 4157649) it logs one connect at sign-in (`worldx-<region>-prod-shared-gate`) and none for each area's server.
     egg_level: bool,
+    /// Since the game started, the log has said what kind of area a scene is: a connect to an area's server (`line`,
+    /// `singleworld`, `dungeon`) or an Egg Heist island's level line. Without either it can't tell a run from anywhere
+    /// else (a PC on build 4157649 that logs neither, 11 Dec 2026: no area server, no light-probe level lines), and
+    /// the screen decides as with the log switched off.
+    tells_areas: bool,
     /// The scene made last, for the level line that follows it.
     last_scene: Option<String>,
     island_id: Option<String>,
@@ -97,7 +102,7 @@ impl GameLog {
         GameLog {
             place: Place::Unknown, available: false, sanctum_scene: None, sanctum_named_at: 0.0, sanctum_mention: None, visit: 0, changes: vec![], scene_bundles: vec![],
             interlink: false, pending_id: None, pending_at: 0.0, outside: HashSet::new(),
-            path, pos: 0, partial: vec![], server: None, egg_level: false, last_scene: None, island_id: None, sanctum_id: None, catching_up: true, clock: Box::new(now),
+            path, pos: 0, partial: vec![], server: None, egg_level: false, tells_areas: false, last_scene: None, island_id: None, sanctum_id: None, catching_up: true, clock: Box::new(now),
         }
     }
 
@@ -105,6 +110,12 @@ impl GameLog {
     pub fn with_clock(mut self, clock: Box<dyn Fn() -> f64 + Send>) -> GameLog {
         self.clock = clock;
         self
+    }
+
+    /// The log can tell an Egg Heist area from any other (see `tells_areas`): until it can, its place is no news, and
+    /// the screen decides whether this is a run.
+    pub fn tells_areas(&self) -> bool {
+        self.tells_areas
     }
 
     /// The island id of the current run.
@@ -133,6 +144,7 @@ impl GameLog {
             self.partial.clear();
             self.server = None;
             self.egg_level = false;
+            self.tells_areas = false;
             self.last_scene = None;
             self.interlink = false;
             self.island_id = None;
@@ -176,6 +188,9 @@ impl GameLog {
         {
             self.interlink = false;
             self.egg_level = false;
+            if s != "other" {
+                self.tells_areas = true;
+            }
             if s != "dungeon" {
                 self.pending_id = None;
                 self.forget_name();
@@ -207,6 +222,7 @@ impl GameLog {
             return;
         }
         if line.contains("Level_BW_GrabEggs") {
+            self.tells_areas = true;
             // The island's level, loaded for the scene made just before it. With no dungeon server named (every
             // region since the 10 Dec 2026 update) this is what says that scene is an Egg Heist island.
             if self.server.as_deref() != Some("dungeon")

@@ -171,7 +171,7 @@ impl Core {
     /// The game's log (when read) has the player on the island or in a Sanctum: the run goes on though the timer is
     /// hidden (a fight, a menu, the map open, pictures held up), so its layout isn't forgotten for that.
     fn log_says_in_run(&self) -> bool {
-        self.settings().use_game_log && self.game_log.available && matches!(self.game_log.place, super::Place::Island | super::Place::Sanctum)
+        self.log_knows_areas() && matches!(self.game_log.place, super::Place::Island | super::Place::Sanctum)
     }
 
     /// A Pathfinder challenge loads like an Egg Heist island and has the same stopwatch: its "Victory Conditions"
