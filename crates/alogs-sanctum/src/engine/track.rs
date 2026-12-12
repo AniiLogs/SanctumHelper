@@ -127,6 +127,29 @@ impl Core {
         if slow_tick {
             self.outside_streak = if island_like { self.outside_streak + 1 } else { 0 };
         }
+        // On the island with a Sanctum layout known, a Sanctum whose minimap looks island-like never ran the Sanctum
+        // match below, so a wrong island stayed for the rest of the run: its match runs about once a second anyway, and
+        // a few in a row put the player back in the Sanctum (place_vote.rs sanctum_check).
+        if island_like && self.on_island && self.last_sanctum_check.is_none_or(|t| now.saturating_duration_since(t) >= Duration::from_secs(1)) {
+            self.last_sanctum_check = Some(now);
+            let t0 = Instant::now();
+            let pos = self.minimap.locate(&mm, &layout, ui);
+            self.perf_locate.add(t0.elapsed());
+            if pos.is_some() || log_now {
+                crate::log::write(&format!("Sanctum check on the island: {} -> {} ({})", self.minimap.last_info, if pos.is_none() { "rejected" } else { "ok" }, layout.title()));
+            }
+            if self.place_vote.sanctum_check(pos.is_some(), now) {
+                crate::log::write("back in the Sanctum (Sanctum check)");
+                self.island_tracker().reset();
+                self.island_probation = 0;
+                self.on_island = false;
+                self.player = pos;
+                self.minimap_time = Some(now);
+                self.sanctum_ok_time = Some(now);
+                self.player_time = Some(grabbed_at);
+                return;
+            }
+        }
         if !island_like {
             let t0 = Instant::now();
             let pos = self.minimap.locate(&mm, &layout, ui);

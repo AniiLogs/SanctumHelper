@@ -171,3 +171,40 @@ fn a_new_run_keeps_knowing_the_game_is_out_of_front() {
     vote.clear();
     assert!(!vote.island_search_allowed(at(t0, 1.0)));
 }
+
+/// The same report: after the wrong island, every frame of the Sanctum's minimap looked island-like, so its Sanctum
+/// match never ran and the island map stayed. Now the match runs once a second on the island anyway; replayed as that
+/// report's frames (island fixes 15 a second, a Sanctum check each second that matches), the player is back in the
+/// Sanctum at the third check, 2 s in, whatever the island fixes say.
+#[test]
+fn sanctum_checks_on_the_island_end_a_wrong_island() {
+    let t0 = Instant::now();
+    let mut vote = PlaceVote::default();
+    vote.confirmed_island(); // the wrong island, as the report had it
+    let mut back_at = None;
+    for i in 0..150 {
+        let s = i as f64 / 15.0;
+        vote.fix(true, true, at(t0, s));
+        if i % 15 == 0 && vote.sanctum_check(true, at(t0, s)) {
+            back_at = Some(s);
+            break;
+        }
+    }
+    assert_eq!(back_at, Some(2.0), "back in the Sanctum at the third check");
+    assert!(vote.island_needs_proof(), "and back on the island only by strong evidence");
+}
+
+#[test]
+fn a_sanctum_look_alike_now_and_then_on_the_island_changes_nothing() {
+    let t0 = Instant::now();
+    let mut vote = PlaceVote::default();
+    // on the island for real: a check matches now and then, never three in a row
+    for i in 0..60 {
+        let matched = i % 3 == 0 || i % 7 == 0;
+        assert!(!vote.sanctum_check(matched, at(t0, i as f64)), "switched at check {i}");
+    }
+    // two in a row 1 s apart, then a long pause: the count starts again
+    assert!(!vote.sanctum_check(true, at(t0, 100.0)));
+    assert!(!vote.sanctum_check(true, at(t0, 101.0)));
+    assert!(!vote.sanctum_check(true, at(t0, 110.0)));
+}

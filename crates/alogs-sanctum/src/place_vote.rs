@@ -37,7 +37,19 @@ pub struct PlaceVote {
     out_of_front: bool,
     /// When the game came back in front.
     back_in_front: Option<Instant>,
+    /// Sanctum checks in a row that matched the Sanctum's layout while on the island: (how many, the first, the last).
+    sanctum_run: Option<(u32, Instant, Instant)>,
 }
+
+/// While on the island with a Sanctum layout known, the Sanctum's own minimap match runs about once a second even on
+/// island-like frames ([`PlaceVote::sanctum_check`]): a Sanctum whose minimap looks island-like never ran it, so a wrong
+/// island stayed for the rest of the run (a player's report, 1.0.5). A wrong layout never matches the minimap, so this
+/// many matches in a row put the player back in the Sanctum...
+pub const SANCTUM_CHECKS: u32 = 3;
+/// ...spread over at least this long...
+pub const SANCTUM_CHECK_SPAN_S: f64 = 2.0;
+/// ...each within this long of the one before.
+pub const SANCTUM_CHECK_GAP_S: f64 = 3.0;
 
 /// After the game comes back in front, no whole-island search or confirmation for this long: the first pictures can
 /// still be the one from before the alt-tab. A player's report (1.0.5): 50 ms after the game came back from the
@@ -63,6 +75,28 @@ impl PlaceVote {
     /// Whole-island searches and their confirmations may run: the game is in front and has been for a moment.
     pub fn island_search_allowed(&self, now: Instant) -> bool {
         !self.out_of_front && self.back_in_front.is_none_or(|t| now.saturating_duration_since(t) >= Duration::from_secs_f64(FOCUS_SETTLE_S))
+    }
+
+    /// A Sanctum check while on the island: did the Sanctum's layout match the minimap (`matched`)? True when the
+    /// player is back in the Sanctum now ([`SANCTUM_CHECKS`] in a row over [`SANCTUM_CHECK_SPAN_S`]). A miss starts the
+    /// count again.
+    pub fn sanctum_check(&mut self, matched: bool, now: Instant) -> bool {
+        if !matched {
+            self.sanctum_run = None;
+            return false;
+        }
+        let gap = Duration::from_secs_f64(SANCTUM_CHECK_GAP_S);
+        let (n, first) = match self.sanctum_run {
+            Some((n, first, last)) if now.saturating_duration_since(last) <= gap => (n + 1, first),
+            _ => (1, now),
+        };
+        if n >= SANCTUM_CHECKS && now.saturating_duration_since(first) >= Duration::from_secs_f64(SANCTUM_CHECK_SPAN_S) {
+            self.sanctum_run = None;
+            self.island_needs_proof = true;
+            return true;
+        }
+        self.sanctum_run = Some((n, first, now));
+        false
     }
 
     /// A fix that has the player on the island (`island`) or in the Sanctum, while the place shown is `on_island`.

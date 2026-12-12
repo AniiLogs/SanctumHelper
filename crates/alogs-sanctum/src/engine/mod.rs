@@ -326,6 +326,8 @@ pub struct Core {
     pub sanctum_ok_time: Option<Instant>,
     pub island_pose: Option<MapPose>,
     pub last_island_search: Option<Instant>,
+    /// The last Sanctum check made on the island (track.rs, place_vote.rs sanctum_check).
+    pub last_sanctum_check: Option<Instant>,
     pub island_probation: i32,
     pub island_arrival: Option<String>,
     pub island_arrival_tries: i32,
@@ -986,6 +988,7 @@ impl Engine {
             sanctum_ok_time: None,
             island_pose: None,
             last_island_search: None,
+            last_sanctum_check: None,
             island_probation: 0,
             island_arrival: None,
             island_arrival_tries: 0,
