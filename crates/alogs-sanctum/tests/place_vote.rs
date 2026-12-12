@@ -105,3 +105,42 @@ fn half_and_half_switches_nothing() {
     }
 }
 
+
+/// The owner: "whenever it loses the map it defaults to the beach map". In a Sanctum, the island tracker (still
+/// following from the island) took the minimap's island-like patches for the island, most of all once the Sanctum's
+/// layout was lost (no Sanctum fixes left to outvote it): the island map came back. Once off the island, local island
+/// fixes never switch back, however many; only strong evidence does.
+#[test]
+fn after_leaving_the_island_local_island_fixes_never_bring_the_island_map_back() {
+    let t0 = Instant::now();
+    let mut vote = PlaceVote::default();
+    // into a Sanctum by its minimap
+    let mut on_island = true;
+    for i in 0..20 {
+        if vote.fix(false, on_island, at(t0, i as f64 * 0.1)) {
+            on_island = false;
+        }
+    }
+    assert!(!on_island, "the Sanctum's minimap fixes put the player in the Sanctum");
+    assert!(vote.island_needs_proof());
+    // the layout is lost: only island look-alikes now, 15 a second for 30 s
+    for i in 0..450 {
+        assert!(!vote.fix(true, false, at(t0, 2.0 + i as f64 / 15.0)), "a local island fix switched to the island map");
+    }
+    // a whole-island search confirmed by local tracking (or a portal icon, an arrival spot): the island again
+    vote.confirmed_island();
+    assert!(!vote.island_needs_proof());
+}
+
+#[test]
+fn the_game_log_or_the_minimap_streak_leaving_the_island_needs_proof_too() {
+    let t0 = Instant::now();
+    let mut vote = PlaceVote::default();
+    vote.left_island();
+    for i in 0..60 {
+        assert!(!vote.fix(true, false, at(t0, i as f64 * 0.1)));
+    }
+    // a new run starts afresh
+    vote.clear();
+    assert!(!vote.island_needs_proof());
+}

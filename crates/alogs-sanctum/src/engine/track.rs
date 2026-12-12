@@ -108,7 +108,7 @@ impl Core {
             self.on_island = false;
             self.island_tracker().reset();
             crate::log::write("back in the Sanctum (minimap)");
-            self.place_vote.clear();
+            self.place_vote.left_island();
         }
         let island_map = self.settings().island_map;
         // a run can start on the island, before any Sanctum layout is known: track there anyway
@@ -171,6 +171,10 @@ impl Core {
                 }
                 if self.on_island {
                     crate::log::write("back in the Sanctum");
+                    // the island tracker stops following: a Sanctum's island-like patches aren't the island (back on
+                    // the island only by a whole-island search confirmed by local tracking, place_vote.rs)
+                    self.island_tracker().reset();
+                    self.island_probation = 0;
                 }
                 self.on_island = false;
                 self.player = Some(p);
@@ -211,7 +215,7 @@ impl Core {
             self.island_arrival = None;
             self.island_probation = 0;
             self.on_island = true;
-            self.place_vote.clear();
+            self.place_vote.confirmed_island();
             self.island_player = Some(lm);
             self.island_time = Some(now);
             self.last_landmark = lm;
@@ -314,13 +318,18 @@ impl Core {
         // kept meanwhile)
         let switch = self.place_vote.fix(true, self.on_island, now);
         if !self.on_island && !confirmed && !switch {
-            self.island_player = Some(ip);
-            self.island_time = Some(grabbed_at);
+            if self.place_vote.island_needs_proof() {
+                // left the island: local fixes don't count, a fresh whole-island search must find it
+                self.island_tracker().reset();
+            } else {
+                self.island_player = Some(ip);
+                self.island_time = Some(grabbed_at);
+            }
             return;
         }
         if !self.on_island {
             crate::log::write("on the island");
-            self.place_vote.clear();
+            self.place_vote.confirmed_island();
         }
         self.on_island = true;
         self.island_player = Some(ip);
@@ -394,7 +403,7 @@ impl Core {
             self.island_arrival = None;
             self.island_probation = 0;
             self.on_island = true;
-            self.place_vote.clear();
+            self.place_vote.confirmed_island();
             self.island_player = Some(at);
             self.island_time = Some(now);
             return;
@@ -485,7 +494,7 @@ impl Core {
                 self.on_island = false;
                 self.island_tracker().reset();
                 crate::log::write("back in the Sanctum (game log)");
-                self.place_vote.clear();
+                self.place_vote.left_island();
             }
             Place::Island => {
                 self.inside_streak = 0;

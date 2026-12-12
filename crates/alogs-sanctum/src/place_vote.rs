@@ -28,6 +28,11 @@ pub const SETTLE_S: f64 = 1.0;
 pub struct PlaceVote {
     /// The last few seconds of fixes: when, and island or not.
     fixes: VecDeque<(Instant, bool)>,
+    /// Left the island for a Sanctum: island fixes from local tracking no longer count. A Sanctum's minimap has
+    /// island-like patches, and the island tracker, still following, took them for the island: the island (beach) map
+    /// came back whenever the Sanctum's layout was lost or not yet found. Only strong evidence puts the player back on
+    /// the island ([`PlaceVote::confirmed_island`]).
+    island_needs_proof: bool,
 }
 
 impl PlaceVote {
@@ -39,19 +44,40 @@ impl PlaceVote {
             self.fixes.pop_front();
         }
         self.fixes.push_back((now, island));
-        if island == on_island {
+        if island == on_island || (island && self.island_needs_proof) {
             return false;
         }
         let other = self.fixes.iter().filter(|f| f.1 == island).count();
         let first = self.fixes.iter().find(|f| f.1 == island).map(|f| f.0).unwrap_or(now);
         // the window is kept after a switch: switching back needs the old place to win most fixes again
-        other >= MIN_FIXES
+        let wins = other >= MIN_FIXES
             && other as f64 >= SHARE * self.fixes.len() as f64
-            && now.saturating_duration_since(first) >= Duration::from_secs_f64(SETTLE_S)
+            && now.saturating_duration_since(first) >= Duration::from_secs_f64(SETTLE_S);
+        if wins && !island {
+            self.island_needs_proof = true;
+        }
+        wins
+    }
+
+    /// Left the island for a Sanctum (by the minimap, or the game log): back on the island only by strong evidence.
+    pub fn left_island(&mut self) {
+        self.island_needs_proof = true;
+    }
+
+    /// Strong evidence for the island (a whole-island search confirmed by local tracking, a portal icon, an arrival
+    /// spot, the game log): the place is the island, and its local fixes count again.
+    pub fn confirmed_island(&mut self) {
+        self.island_needs_proof = false;
+        self.fixes.clear();
+    }
+
+    /// The player left the island and nothing strong has put them back: island fixes from local tracking don't count.
+    pub fn island_needs_proof(&self) -> bool {
+        self.island_needs_proof
     }
 
     /// The place was set by strong evidence (or a run ended): the fixes so far are void.
     pub fn clear(&mut self) {
-        self.fixes.clear();
+        *self = PlaceVote::default();
     }
 }
