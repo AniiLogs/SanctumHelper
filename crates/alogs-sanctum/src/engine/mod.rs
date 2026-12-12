@@ -319,6 +319,8 @@ pub struct Core {
     pub outside_streak: i32,
     pub inside_streak: i32,
     pub on_island: bool,
+    /// With only the minimap to tell: a fix for the other place changes `on_island` once it has won a while.
+    pub place_vote: crate::place_vote::PlaceVote,
     pub island_player: Option<P2>,
     pub island_time: Option<Instant>,
     pub sanctum_ok_time: Option<Instant>,
@@ -555,6 +557,7 @@ impl Core {
         self.minimap.reset();
         self.on_island = false;
         self.island_player = None;
+        self.place_vote.clear();
         self.island_pose = None;
         // the run's boat landing and the door gone in by belong to the run that's over
         self.island_spawn = None;
@@ -969,6 +972,7 @@ impl Engine {
             outside_streak: 0,
             inside_streak: 0,
             on_island: false,
+            place_vote: Default::default(),
             island_player: None,
             island_time: None,
             sanctum_ok_time: None,
