@@ -333,6 +333,8 @@ pub struct Core {
     pub island_door: Option<P2>,
     pub island_door_kind: Option<String>,
     pub island_search: Option<JoinHandle<Option<P2>>>,
+    /// The game left the front: the island tracker forgets its last whole-island search before the next one.
+    pub forget_island_searches: bool,
     pub island_search_run: Option<String>,
     pub portal_icon: Option<Option<Mat>>,
     /// The blue door the paths last said a portal icon is (portal_path.rs), and when; when they were last compared.
@@ -860,9 +862,15 @@ impl Core {
             self.reset_run();
         }
         if !self.game.is_foreground() {
+            // alt-tabbed: a search or confirmation under way, and the last search's spot, belong to the old picture
+            self.place_vote.game_left_front();
+            self.island_search = None;
+            self.island_probation = 0;
+            self.forget_island_searches = true;
             self.hide_mini();
             return sleep(250);
         }
+        self.place_vote.game_in_front(Instant::now());
         if !self.in_egg_heist() && self.sh.mini_showing.load(Ordering::SeqCst) {
             crate::log::write("left Egg Heist: hiding the on-screen map");
             self.hide_mini();
@@ -985,6 +993,7 @@ impl Engine {
             island_door: None,
             island_door_kind: None,
             island_search: None,
+            forget_island_searches: false,
             island_search_run: None,
             portal_icon: None,
             portal_door: None,

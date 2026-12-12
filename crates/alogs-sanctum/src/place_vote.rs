@@ -33,9 +33,38 @@ pub struct PlaceVote {
     /// came back whenever the Sanctum's layout was lost or not yet found. Only strong evidence puts the player back on
     /// the island ([`PlaceVote::confirmed_island`]).
     island_needs_proof: bool,
+    /// The game is out of front (alt-tab): nothing seen counts until it has been back for [`FOCUS_SETTLE_S`].
+    out_of_front: bool,
+    /// When the game came back in front.
+    back_in_front: Option<Instant>,
 }
 
+/// After the game comes back in front, no whole-island search or confirmation for this long: the first pictures can
+/// still be the one from before the alt-tab. A player's report (1.0.5): 50 ms after the game came back from the
+/// Alt-Tab switcher, a whole-island search on the old picture matched the spot of the last search before it (0.52, 2nd
+/// 0.51), "two searches at the same spot" took that for proof, and the island map stayed up in a Sanctum.
+pub const FOCUS_SETTLE_S: f64 = 1.0;
+
 impl PlaceVote {
+    /// The game left the front (alt-tab, another window): what was being confirmed is void.
+    pub fn game_left_front(&mut self) {
+        self.out_of_front = true;
+        self.back_in_front = None;
+    }
+
+    /// The game is in front (each tick): notes when it came back.
+    pub fn game_in_front(&mut self, now: Instant) {
+        if self.out_of_front {
+            self.out_of_front = false;
+            self.back_in_front = Some(now);
+        }
+    }
+
+    /// Whole-island searches and their confirmations may run: the game is in front and has been for a moment.
+    pub fn island_search_allowed(&self, now: Instant) -> bool {
+        !self.out_of_front && self.back_in_front.is_none_or(|t| now.saturating_duration_since(t) >= Duration::from_secs_f64(FOCUS_SETTLE_S))
+    }
+
     /// A fix that has the player on the island (`island`) or in the Sanctum, while the place shown is `on_island`.
     /// True when the place should change to the fix's place now.
     pub fn fix(&mut self, island: bool, on_island: bool, now: Instant) -> bool {
@@ -78,6 +107,7 @@ impl PlaceVote {
 
     /// The place was set by strong evidence (or a run ended): the fixes so far are void.
     pub fn clear(&mut self) {
-        *self = PlaceVote::default();
+        let (out, back) = (self.out_of_front, self.back_in_front);
+        *self = PlaceVote { out_of_front: out, back_in_front: back, ..PlaceVote::default() };
     }
 }

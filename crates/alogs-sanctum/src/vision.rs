@@ -906,6 +906,12 @@ impl IslandTracker {
         self.vel = (0.0, 0.0);
     }
 
+    /// Forgets the last whole-island search's spot ("two searches at the same spot" may then pass no search made
+    /// before): the game was out of front, its next pictures can be the old one.
+    pub fn forget_searches(&mut self) {
+        self.last_full_best = None;
+    }
+
     pub fn release(&mut self) {
         self.art.clear();
     }

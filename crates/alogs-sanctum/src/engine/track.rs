@@ -194,6 +194,15 @@ impl Core {
             self.odo_prev = None;
             return;
         };
+        // just back from an alt-tab: the first pictures can still be the old one, so nothing puts the player on the
+        // island yet (place_vote.rs FOCUS_SETTLE_S); then the last search's spot is forgotten
+        if !self.on_island && !self.place_vote.island_search_allowed(now) {
+            return;
+        }
+        if self.forget_island_searches && self.island_search.is_none() {
+            self.island_tracker().forget_searches();
+            self.forget_island_searches = false;
+        }
         // how far the player moved since the last frame, from how far the minimap scrolled
         let shrunk = cv::resize(mm, 0, 0, 1.0 / ui, 1.0 / ui, Interp::Area);
         let step = self.minimap_step(&shrunk);
