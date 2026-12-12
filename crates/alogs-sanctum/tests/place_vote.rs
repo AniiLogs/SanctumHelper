@@ -208,3 +208,23 @@ fn a_sanctum_look_alike_now_and_then_on_the_island_changes_nothing() {
     assert!(!vote.sanctum_check(true, at(t0, 101.0)));
     assert!(!vote.sanctum_check(true, at(t0, 110.0)));
 }
+
+#[test]
+fn a_sanctum_match_keeps_the_island_out_for_a_moment() {
+    // the report (1.0.6): in a Sanctum, the Sanctum's layout matched at 0.75+ about every second while near-tie island
+    // searches and a blue-door icon kept putting the island map up
+    let t0 = Instant::now();
+    let mut vote = PlaceVote::default();
+    assert!(!vote.island_vetoed(t0), "no Sanctum match yet");
+    vote.sanctum_matched(t0);
+    assert!(vote.island_vetoed(at(t0, 0.5)));
+    assert!(vote.island_vetoed(at(t0, 1.4)));
+    assert!(!vote.island_vetoed(at(t0, 1.6)), "out on the island for real, the Sanctum stops matching: no veto");
+    // matches about once a second: the island stays out the whole time
+    for i in 1..30 {
+        vote.sanctum_matched(at(t0, i as f64));
+        assert!(vote.island_vetoed(at(t0, i as f64 + 0.9)));
+    }
+    vote.clear();
+    assert!(!vote.island_vetoed(at(t0, 29.5)), "a new run forgets it");
+}

@@ -39,7 +39,17 @@ pub struct PlaceVote {
     back_in_front: Option<Instant>,
     /// Sanctum checks in a row that matched the Sanctum's layout while on the island: (how many, the first, the last).
     sanctum_run: Option<(u32, Instant, Instant)>,
+    /// When the Sanctum's layout last matched the minimap.
+    sanctum_match: Option<Instant>,
 }
+
+/// In a Sanctum, nothing puts the player on the island within this long of the Sanctum's layout matching the minimap
+/// ([`PlaceVote::island_vetoed`]). A player's report (1.0.6): in a Sanctum whose minimap looks island-like, whole-island
+/// searches found near ties (0.70, 2nd 0.68) that local tracking confirmed, and a blue-door icon inside the Sanctum was
+/// taken for the island's portal; each put the island map up while the Sanctum's own layout matched at 0.75+, and the
+/// Sanctum check took it back 1-3 s later, over and over. A wrong layout never matches the minimap: a match is the
+/// Sanctum.
+pub const SANCTUM_VETO_S: f64 = 1.5;
 
 /// While on the island with a Sanctum layout known, the Sanctum's own minimap match runs about once a second even on
 /// island-like frames ([`PlaceVote::sanctum_check`]): a Sanctum whose minimap looks island-like never ran it, so a wrong
@@ -120,6 +130,16 @@ impl PlaceVote {
             self.island_needs_proof = true;
         }
         wins
+    }
+
+    /// The Sanctum's layout matched the minimap now.
+    pub fn sanctum_matched(&mut self, now: Instant) {
+        self.sanctum_match = Some(now);
+    }
+
+    /// In the Sanctum, may nothing put the player on the island now? True within [`SANCTUM_VETO_S`] of a Sanctum match.
+    pub fn island_vetoed(&self, now: Instant) -> bool {
+        self.sanctum_match.is_some_and(|t| now.saturating_duration_since(t) < Duration::from_secs_f64(SANCTUM_VETO_S))
     }
 
     /// Left the island for a Sanctum (by the minimap, or the game log): back on the island only by strong evidence.
