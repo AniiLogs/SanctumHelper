@@ -8,26 +8,53 @@ fn at(t0: Instant, s: f64) -> Instant {
     t0 + Duration::from_secs_f64(s)
 }
 
-/// A player's report (1.0.3, a game log that names no area): the map flipped between the island and the Sanctum 70
-/// times in about 4 minutes, up to several times a second. Each flip was one fix for the other place. Replayed (seconds
-/// from the first flip, true = an island fix), the place never changes.
-#[test]
-fn look_alike_fixes_back_and_forth_never_flip_the_place() {
+/// A player's report on 1.0.3 (a game log that names no area): the place it showed, switched on every single fix,
+/// 70 times in about 4 minutes. (seconds from the first switch, true = the island)
+const SWITCHES_103: &[(f64, bool)] = &[
+    (0.000, true), (43.709, false), (45.851, true), (46.521, false), (50.098, true), (50.847, false), (52.003, true),
+    (56.720, false), (56.824, true), (59.016, false), (59.141, true), (95.737, false), (95.873, true), (97.787, false),
+    (98.043, true), (98.121, false), (98.256, true), (99.410, false), (99.464, true), (100.154, false), (101.498, true),
+    (102.319, false), (103.588, true), (103.736, false), (103.865, true), (104.757, false), (105.354, true),
+    (105.432, false), (105.569, true), (105.705, false), (105.830, true), (105.902, false), (114.651, true),
+    (114.932, false), (115.124, true), (115.270, false), (115.566, true), (116.667, false), (120.970, true),
+    (125.372, false), (127.529, true), (137.861, false), (138.767, true), (139.044, false), (139.101, true),
+    (140.537, false), (141.334, true), (145.087, false), (161.325, true), (163.244, false), (175.175, true),
+    (188.737, false), (188.758, true), (195.118, false), (195.214, true), (197.842, false), (198.022, true),
+    (198.102, false), (198.226, true), (198.302, false), (198.370, true), (198.437, false), (198.505, true),
+    (198.573, false), (200.142, true), (200.199, false), (200.285, true), (200.740, false), (200.874, true),
+    (201.079, false),
+];
+
+/// 1.0.3 switched on every fix, so every fix between two switches was for the place it showed: the report's fixes
+/// again, `per_s` a second (the run's tracking ran 4 to 15 a second). Returns the times the vote switched.
+fn replay(per_s: f64) -> Vec<f64> {
     let t0 = Instant::now();
-    // the flips logged at 20:19:44.0 to 20:19:50.0, then 20:18:04.6 to 20:18:14.8, each as the fix that caused it
-    let flips: &[(f64, bool)] = &[
-        (0.000, false), (0.096, true), (2.724, false), (2.904, true), (2.984, false), (3.108, true), (3.184, false),
-        (3.252, true), (3.319, false), (3.387, true), (3.455, false), (5.024, true), (5.081, false), (5.167, true),
-        (5.622, false), (5.756, true), (5.961, false),
-        (100.000, false), (100.136, true), (102.050, false), (102.306, true), (102.384, false), (102.519, true),
-        (103.673, false), (103.727, true), (104.417, false), (105.761, true), (106.582, false), (107.851, true),
-        (107.999, false), (108.128, true), (109.020, false), (109.617, true), (109.695, false), (109.832, true),
-        (109.968, false), (110.093, true), (110.165, false),
-    ];
     let mut vote = PlaceVote::default();
-    let on_island = true;
-    for &(s, island) in flips {
-        assert!(!vote.fix(island, on_island, at(t0, s)), "a single fix at {s} s changed the place");
+    let mut on_island = true;
+    let mut switched = Vec::new();
+    let end = SWITCHES_103.last().unwrap().0 + 5.0;
+    for (i, &(from, island)) in SWITCHES_103.iter().enumerate() {
+        let to = SWITCHES_103.get(i + 1).map_or(end, |n| n.0);
+        let mut s = from;
+        while s < to {
+            if vote.fix(island, on_island, at(t0, s)) {
+                on_island = island;
+                switched.push(s);
+            }
+            s += 1.0 / per_s;
+        }
+    }
+    switched
+}
+
+#[test]
+fn the_reports_look_alike_fixes_switch_seldom_and_never_back_and_forth() {
+    for per_s in [4.0, 8.0, 15.0] {
+        let switched = replay(per_s);
+        assert!(switched.len() <= 10, "{per_s}/s: {} switches (1.0.3 made 70)", switched.len());
+        for w in switched.windows(2) {
+            assert!(w[1] - w[0] >= 2.0, "{per_s}/s: switched at {:.2} s and back at {:.2} s", w[0], w[1]);
+        }
     }
 }
 
@@ -35,35 +62,46 @@ fn look_alike_fixes_back_and_forth_never_flip_the_place() {
 fn the_other_place_winning_a_while_changes_it() {
     let t0 = Instant::now();
     let mut vote = PlaceVote::default();
-    // walked into a Sanctum: Sanctum fixes about three a second
+    // walked into a Sanctum: Sanctum fixes about four a second
     assert!(!vote.fix(false, true, at(t0, 0.0)));
-    assert!(!vote.fix(false, true, at(t0, 0.35)));
-    assert!(!vote.fix(false, true, at(t0, 0.7)), "three fixes, but not yet a second");
-    assert!(vote.fix(false, true, at(t0, 1.05)), "a second of Sanctum fixes: in the Sanctum");
-    // and out again
-    assert!(!vote.fix(true, false, at(t0, 5.0)));
-    assert!(!vote.fix(true, false, at(t0, 5.4)));
-    assert!(vote.fix(true, false, at(t0, 6.0)));
+    assert!(!vote.fix(false, true, at(t0, 0.25)));
+    assert!(!vote.fix(false, true, at(t0, 0.5)));
+    assert!(!vote.fix(false, true, at(t0, 0.75)), "not yet a second");
+    assert!(vote.fix(false, true, at(t0, 1.0)), "a second of Sanctum fixes: in the Sanctum");
 }
 
 #[test]
-fn a_fix_for_the_place_shown_starts_the_count_again() {
+fn sparse_fixes_still_switch() {
+    // fixes 3 s apart (as far apart as the report's logged fixes): the second one switches
     let t0 = Instant::now();
     let mut vote = PlaceVote::default();
-    vote.fix(false, true, at(t0, 0.0));
-    vote.fix(false, true, at(t0, 0.5));
-    vote.fix(true, true, at(t0, 0.9)); // the island again
-    assert!(!vote.fix(false, true, at(t0, 1.2)));
-    assert!(!vote.fix(false, true, at(t0, 1.6)));
-    assert!(!vote.fix(false, true, at(t0, 2.0)), "only 0.8 s since the count started again");
-    assert!(vote.fix(false, true, at(t0, 2.3)));
+    assert!(!vote.fix(true, false, at(t0, 0.0)));
+    assert!(vote.fix(true, false, at(t0, 3.0)));
 }
 
 #[test]
-fn a_long_pause_starts_the_count_again() {
+fn a_look_alike_now_and_then_does_not_hold_the_switch_off() {
+    // on the island for real, shown in the Sanctum, one Sanctum look-alike in every four fixes (8 a second)
     let t0 = Instant::now();
     let mut vote = PlaceVote::default();
-    vote.fix(false, true, at(t0, 0.0));
-    vote.fix(false, true, at(t0, 0.5));
-    assert!(!vote.fix(false, true, at(t0, 5.0)), "two fixes 4.5 s before don't count");
+    let mut switched_at = None;
+    for i in 0..40 {
+        let island = i % 4 != 3;
+        if vote.fix(island, false, at(t0, i as f64 / 8.0)) {
+            switched_at = Some(i as f64 / 8.0);
+            break;
+        }
+    }
+    let s = switched_at.expect("never switched to the island");
+    assert!((1.0..=1.5).contains(&s), "switched at {s} s");
 }
+
+#[test]
+fn half_and_half_switches_nothing() {
+    let t0 = Instant::now();
+    let mut vote = PlaceVote::default();
+    for i in 0..200 {
+        assert!(!vote.fix(i % 2 == 0, true, at(t0, i as f64 * 0.07)), "switched at fix {i}");
+    }
+}
+
