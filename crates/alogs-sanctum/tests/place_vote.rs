@@ -144,3 +144,30 @@ fn the_game_log_or_the_minimap_streak_leaving_the_island_needs_proof_too() {
     vote.clear();
     assert!(!vote.island_needs_proof());
 }
+
+/// A player's report on 1.0.5: "After alt tabbing map gets stuck". The game was out of front 12.75 s (the Alt-Tab
+/// switcher); 50 ms after it came back a whole-island search on the old picture passed and the island map stayed up in
+/// a Sanctum. Nothing may put the player on the island while the game is out of front, nor in the first second back.
+#[test]
+fn no_island_search_while_alt_tabbed_or_just_back() {
+    let t0 = Instant::now();
+    let mut vote = PlaceVote::default();
+    vote.game_in_front(at(t0, 0.0));
+    assert!(vote.island_search_allowed(at(t0, 0.0)), "in front all along: searches run");
+    vote.game_left_front();
+    assert!(!vote.island_search_allowed(at(t0, 5.0)), "alt-tabbed");
+    vote.game_in_front(at(t0, 12.75));
+    assert!(!vote.island_search_allowed(at(t0, 12.80)), "50 ms back: the old picture");
+    assert!(!vote.island_search_allowed(at(t0, 13.5)));
+    vote.game_in_front(at(t0, 13.6)); // each tick says so; the return time stays
+    assert!(vote.island_search_allowed(at(t0, 13.75)), "a second back");
+}
+
+#[test]
+fn a_new_run_keeps_knowing_the_game_is_out_of_front() {
+    let t0 = Instant::now();
+    let mut vote = PlaceVote::default();
+    vote.game_left_front();
+    vote.clear();
+    assert!(!vote.island_search_allowed(at(t0, 1.0)));
+}
