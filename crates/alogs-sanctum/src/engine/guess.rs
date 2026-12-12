@@ -76,6 +76,29 @@ pub struct Guesses {
     /// The held-back layout last written to the log.
     held_said: i64,
     lookalike_said: Option<(i64, i64)>,
+    /// During a whole-layout search: the layout that won the last rounds on scores, and how many rounds in a row.
+    streak: (i64, u32),
+}
+
+/// During a whole-layout search, a win on the score margin alone locks the layout only after this many rounds in a row
+/// (about 2.5 s apart). That search runs when no layout fit from the door gone in by, which is also what a Sanctum
+/// with no map here looks like: a player's report (1.0.6) in such a Sanctum (Chaos, the pool's scenes 20073-20080 have
+/// no map yet) had no layout fit for 3.5 minutes, then a passing margin win locked Layout 38, which matched the minimap
+/// at 0.09 a second later. The right layout, once found, keeps winning.
+pub const WHOLE_SEARCH_WINS: u32 = 3;
+
+/// One round's winner during a whole-layout search (`won`, 0 for none; `by_evidence`: won where the maps differ): may
+/// it lock now? Keeps the `streak` of score wins in a row.
+pub fn whole_search_lock(streak: &mut (i64, u32), won: i64, by_evidence: bool) -> bool {
+    if won == 0 {
+        *streak = (0, 0);
+        return false;
+    }
+    if by_evidence {
+        return true;
+    }
+    *streak = if streak.0 == won { (won, streak.1 + 1) } else { (won, 1) };
+    streak.1 >= WHOLE_SEARCH_WINS
 }
 
 /// What two layouts' maps said where they differ, over their last PAIR_ROUNDS rounds compared: (explored floor on the
@@ -454,7 +477,14 @@ impl Core {
                 self.guesses.lookalike_said = Some((w, l));
                 crate::log::write(&format!("guess: {w} would win, but {l} looks the same from its own door so far: waiting for the minimap to show where they differ"));
             }
-            if r.won != 0
+            let mut won = r.won;
+            if self.guesses.whole_search && !whole_search_lock(&mut self.guesses.streak, r.won, r.by_evidence) {
+                if r.won != 0 && log_now {
+                    crate::log::write(&format!("guess: {} wins on scores ({} of {WHOLE_SEARCH_WINS} rounds in a row needed while searching whole layouts)", r.won, self.guesses.streak.1));
+                }
+                won = 0;
+            }
+            if won != 0
                 && self.current_layout.is_none()
                 && let Some(winner) = self.db.by_number(r.won).cloned()
             {
@@ -501,6 +531,7 @@ impl Core {
             self.guesses.evidence = Arc::default();
             self.guesses.held_said = 0;
             self.guesses.lookalike_said = None;
+            self.guesses.streak = (0, 0);
             crate::log::write(&format!("guess: identifying the layout from the minimap ({} candidates)", cands.len()));
             for l in &cands {
                 let g = self.new_guess(l);
@@ -670,5 +701,28 @@ mod tests {
             ev.tick();
         }
         assert_eq!(decide(&ranked, &ev), (0, false));
+    }
+}
+
+#[cfg(test)]
+mod whole_search_tests {
+    use super::*;
+
+    #[test]
+    fn a_passing_margin_win_in_a_whole_search_does_not_lock() {
+        // the report (1.0.6): no layout fit for 3.5 minutes (an unmapped Sanctum), then one round's margin win locked 38
+        let mut streak = (0, 0);
+        assert!(!whole_search_lock(&mut streak, 38, false));
+        assert!(!whole_search_lock(&mut streak, 0, false), "next round: no winner");
+        assert!(!whole_search_lock(&mut streak, 38, false), "the count started again");
+        assert!(!whole_search_lock(&mut streak, 61, false), "another layout: started again");
+        assert!(!whole_search_lock(&mut streak, 61, false));
+        assert!(whole_search_lock(&mut streak, 61, false), "three rounds in a row: locked");
+    }
+
+    #[test]
+    fn a_win_on_evidence_locks_at_once() {
+        let mut streak = (0, 0);
+        assert!(whole_search_lock(&mut streak, 39, true));
     }
 }

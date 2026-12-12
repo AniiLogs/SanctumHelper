@@ -122,7 +122,7 @@ impl Core {
                 }
                 return;
             }
-            return self.track_island(&mm, ui, now, slow_tick, &mut log_now, grabbed_at, island_like);
+            return self.track_island(&mm, ui, now, slow_tick, &mut log_now, grabbed_at, island_like, None);
         };
         if slow_tick {
             self.outside_streak = if island_like { self.outside_streak + 1 } else { 0 };
@@ -137,6 +137,9 @@ impl Core {
             self.perf_locate.add(t0.elapsed());
             if pos.is_some() || log_now {
                 crate::log::write(&format!("Sanctum check on the island: {} -> {} ({})", self.minimap.last_info, if pos.is_none() { "rejected" } else { "ok" }, layout.title()));
+            }
+            if pos.is_some() {
+                self.place_vote.sanctum_matched(now);
             }
             if self.place_vote.sanctum_check(pos.is_some(), now) {
                 crate::log::write("back in the Sanctum (Sanctum check)");
@@ -187,6 +190,7 @@ impl Core {
                 self.save_debug(&mm, if pos.is_none() { "minimap_rejected" } else { "minimap_ok" });
             }
             if let Some(p) = pos {
+                self.place_vote.sanctum_matched(now);
                 // out on the island, one Sanctum fix is often a look-alike: the Sanctum must win for a while first
                 let switch = self.place_vote.fix(false, self.on_island, now);
                 if self.on_island && !switch {
@@ -207,11 +211,35 @@ impl Core {
                 return;
             }
         }
-        self.track_island(&mm, ui, now, slow_tick, &mut log_now, grabbed_at, island_like);
+        self.track_island(&mm, ui, now, slow_tick, &mut log_now, grabbed_at, island_like, Some(&layout));
+    }
+
+    /// In the Sanctum (`sanctum`: its layout), about to put the player on the island: true when the Sanctum's layout
+    /// matches the minimap (now, or within place_vote.rs SANCTUM_VETO_S), so the player stays in the Sanctum. The game
+    /// log naming the island overrules it.
+    fn sanctum_vetoes_island(&mut self, mm: &Mat, ui: f64, now: Instant, sanctum: Option<&Layout>, log_now: bool, what: &str) -> bool {
+        let Some(layout) = sanctum.filter(|_| !self.on_island && self.game_log_place() != Place::Island) else {
+            return false;
+        };
+        let mut vetoed = self.place_vote.island_vetoed(now);
+        if !vetoed && self.last_sanctum_check.is_none_or(|t| now.saturating_duration_since(t) >= Duration::from_secs(1)) {
+            self.last_sanctum_check = Some(now);
+            let t0 = Instant::now();
+            let pos = self.minimap.locate(mm, layout, ui);
+            self.perf_locate.add(t0.elapsed());
+            if pos.is_some() {
+                self.place_vote.sanctum_matched(now);
+                vetoed = true;
+            }
+        }
+        if vetoed && log_now {
+            crate::log::write(&format!("{what}, but {} matches the minimap: still in the Sanctum", layout.title()));
+        }
+        vetoed
     }
 
     #[allow(clippy::too_many_arguments)]
-    fn track_island(&mut self, mm: &Mat, ui: f64, now: Instant, slow_tick: bool, log_now: &mut bool, grabbed_at: Instant, island_like: bool) {
+    fn track_island(&mut self, mm: &Mat, ui: f64, now: Instant, slow_tick: bool, log_now: &mut bool, grabbed_at: Instant, island_like: bool, sanctum: Option<&Layout>) {
         let isl = self.db.island().cloned();
         let Some(isl) = isl.filter(|_| self.settings().island_map && self.hud_visible && island_like) else {
             self.odo_prev = None;
@@ -237,6 +265,9 @@ impl Core {
         if self.island_search.is_none()
             && let Some(lm) = self.island_landmark(mm, &shrunk, ui, &isl)
         {
+            if self.sanctum_vetoes_island(mm, ui, now, sanctum, *log_now, "island: a portal icon") {
+                return;
+            }
             if *log_now || !self.on_island {
                 crate::log::write(&format!("island: placed by the portal icon at ({:.0},{:.0})", lm.0, lm.1));
             }
@@ -357,6 +388,11 @@ impl Core {
                 self.island_player = Some(ip);
                 self.island_time = Some(grabbed_at);
             }
+            return;
+        }
+        if !self.on_island && self.sanctum_vetoes_island(mm, ui, now, sanctum, true, "island candidate confirmed") {
+            self.island_probation = 0;
+            self.island_tracker().reset();
             return;
         }
         if !self.on_island {
