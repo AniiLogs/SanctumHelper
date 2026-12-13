@@ -380,6 +380,11 @@ pub struct Core {
     pub challenge_area_at: Instant,
     pub next_challenge_read: Instant,
     pub party_seen: Option<Instant>,
+    /// The game's Baked Global Illumination as its saved settings last said (None: not readable), and when read.
+    pub gi_registry: Option<bool>,
+    pub gi_registry_at: Option<Instant>,
+    /// The registry said off while the log had light-probe lines: written to the helper's log once.
+    pub gi_disagree_said: bool,
     pub held_since: Option<Instant>,
     pub last_match_log: Option<Instant>,
     pub last_wide_search: Option<Instant>,
@@ -742,8 +747,8 @@ impl Core {
             }
             // the log names the Sanctum as it loads: its layout is taken here, before any picture is looked at
             self.layout_from_log();
-            self.check_baked_gi();
         }
+        self.check_baked_gi();
         self.update_gi_hint();
         self.preload_when_due();
         if now >= *next_window {
@@ -1045,6 +1050,9 @@ impl Engine {
             challenge_area_at: Instant::now(),
             next_challenge_read: Instant::now(),
             party_seen: None,
+            gi_registry: None,
+            gi_registry_at: None,
+            gi_disagree_said: false,
             held_since: None,
             last_match_log: None,
             last_wide_search: None,

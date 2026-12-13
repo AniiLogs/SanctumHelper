@@ -92,6 +92,7 @@ dependencies = [
  "ab_glyph",
  "alogs-capture",
  "alogs-gamedata",
+ "alogs-i18n",
  "alogs-pil",
  "chrono",
  "png",
