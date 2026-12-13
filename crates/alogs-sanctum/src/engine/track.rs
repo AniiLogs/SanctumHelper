@@ -130,7 +130,10 @@ impl Core {
         // On the island with a Sanctum layout known, a Sanctum whose minimap looks island-like never ran the Sanctum
         // match below, so a wrong island stayed for the rest of the run: its match runs about once a second anyway, and
         // a few in a row put the player back in the Sanctum (place_vote.rs sanctum_check).
-        if island_like && self.on_island && self.last_sanctum_check.is_none_or(|t| now.saturating_duration_since(t) >= Duration::from_secs(1)) {
+        // The game log naming the island overrules it: the owner's report (1.0.8, 13 Dec 2026), back out on the island
+        // by the game log, three near-tie Sanctum matches on a nearly empty minimap (floor ~2,400 px, 0.56 vs 2nd 0.55)
+        // put the Sanctum map back up over the island.
+        if island_like && self.on_island && place != Place::Island && self.last_sanctum_check.is_none_or(|t| now.saturating_duration_since(t) >= Duration::from_secs(1)) {
             self.last_sanctum_check = Some(now);
             let t0 = Instant::now();
             let pos = self.minimap.locate(&mm, &layout, ui);
