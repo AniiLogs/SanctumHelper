@@ -354,7 +354,13 @@ impl Core {
                 // in a Sanctum (its layout known or still being worked out), a near tie is one of its island-like
                 // patches, not the island (place_vote.rs ISLAND_CLEAR_SHARE)
                 let in_sanctum = sanctum.is_some() || self.place_vote.island_needs_proof() || self.identifying_layout();
-                let (best, second) = (self.island_tracker().last_score, self.island_tracker().last_second);
+                // one lock for both: two `island_tracker()` calls in one statement held the first lock while asking
+                // for the second, and the engine hung for good (1.0.8: the map froze, stayed up over other windows
+                // and after Egg Heist, until aLogs restarted the plug-in)
+                let (best, second) = {
+                    let t = self.island_tracker();
+                    (t.last_score, t.last_second)
+                };
                 if in_sanctum && self.game_log_place() != Place::Island && !crate::place_vote::clear_island_win(best, second) {
                     crate::log::write(&format!("island candidate dropped: a near tie ({best:.2}, 2nd {second:.2}) in the Sanctum"));
                     self.island_tracker().reset();
