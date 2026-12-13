@@ -301,6 +301,8 @@ pub struct Core {
     pub grabber: grab::Grabber,
     reset_requested: bool,
     game_gone_since: Option<Instant>,
+    /// The game was in front at the last look: leaving the front hides every map at once (`hide_all`).
+    was_in_front: bool,
     debug_cleared: bool,
     toggle_mode_was: bool,
     pad_polled: bool,
@@ -753,8 +755,8 @@ impl Core {
         }
         self.update_window_share();
         if !self.game_found {
-            if *was_showing {
-                self.emit(OverlayFrame::default());
+            if *was_showing || self.was_in_front {
+                self.hide_all("game window lost");
                 *was_showing = false;
             }
             self.sh.toggled.store(false, Ordering::SeqCst);
@@ -869,8 +871,16 @@ impl Core {
             self.island_search = None;
             self.island_probation = 0;
             self.forget_island_searches = true;
-            self.hide_mini();
+            if self.was_in_front {
+                self.hide_all("the game left the front (alt-tab)");
+            } else {
+                self.hide_mini();
+            }
             return sleep(250);
+        }
+        if !self.was_in_front {
+            self.was_in_front = true;
+            crate::log::write("the game is in front again");
         }
         self.place_vote.game_in_front(Instant::now());
         if !self.in_egg_heist() && self.sh.mini_showing.load(Ordering::SeqCst) {
@@ -964,6 +974,7 @@ impl Engine {
             grabber: grab::Grabber::default(),
             reset_requested: false,
             game_gone_since: None,
+            was_in_front: false,
             debug_cleared: false,
             toggle_mode_was: false,
             pad_polled: false,

@@ -112,6 +112,18 @@ impl Core {
         self.emit(f);
     }
 
+    /// The game left the front or its window went: every map goes at once, whatever was thought to be showing. The
+    /// owner's report (1.0.8, 13 Dec 2026): the map stayed up over other windows after an alt-tab; a hide sent only when
+    /// the on-screen map was flagged as showing can miss a map that is up.
+    pub fn hide_all(&mut self, why: &str) {
+        self.was_in_front = false;
+        self.sh.mini_showing.store(false, Ordering::SeqCst);
+        self.sh.key_showing.store(false, Ordering::SeqCst);
+        crate::log::write(&format!("{why}: hiding the map"));
+        let f = OverlayFrame { client: self.game.client, ..Default::default() };
+        self.emit(f);
+    }
+
     pub fn hide_mini(&mut self) {
         if !self.sh.mini_showing.swap(false, Ordering::SeqCst) {
             return;
