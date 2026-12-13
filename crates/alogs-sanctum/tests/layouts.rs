@@ -259,16 +259,12 @@ fn minimap_at(art: &alogs_sanctum::cv::Mat, small: &alogs_sanctum::cv::Mat, seen
     m
 }
 
-/// By hand (about 45 s a layout in release): the minimap guess picks 20073 and 20075-20080 as the player walks away from
+/// By hand (about 45 s a layout in release): the minimap guess picks each of 20073-20080 as the player walks away from
 /// the entrance (the fog clearing 60 art px around them), among every Nightmare layout each tried from its own orange
-/// door, and no other layout first.
+/// door, and no other layout first. 20074 starts in a water room whose grey-purple rubble the minimap reader takes as
+/// floor: it is picked since the tracker's art floor takes it too there (vision.rs, WATER_ROOMS).
 ///
 /// `cargo test --release -p alogs-sanctum --test layouts -- --ignored --nocapture`
-///
-/// Not 20074 yet: its entrance room (Level_Room_30_021) is mostly blue water, so the first round has too little floor
-/// for a fix; by the next round, about 3 s later with 22 trackers, the tracker's search has widened to ~600 art px and
-/// takes a spot elsewhere that scores 0.73, where the right one scores 0.65 (the art's floor, grey over 120, leaves out
-/// water the minimap reader counts as floor). The guess then picks 71 or 77. The same holds for guess_bench's walks.
 #[test]
 #[ignore]
 fn the_minimap_guess_picks_the_season_2_scenes_without_an_entry_room() {
@@ -279,7 +275,7 @@ fn the_minimap_guess_picks_the_season_2_scenes_without_an_entry_room() {
     let db = Arc::new(LayoutDb::load(&assets).unwrap());
     let arts = Arc::new(MapArtCache::new(db.clone()));
     let cands: Vec<alogs_sanctum::layout_db::Layout> = db.candidates(Some("Nightmare")).into_iter().cloned().collect();
-    for n in [73, 75, 76, 77, 78, 79, 80] {
+    for n in 73..=80 {
         let t = db.by_number(n).unwrap();
         let a = arts.get(t, 0).unwrap();
         let (art, floor) = (a.bgr(), a.floor_binary());
