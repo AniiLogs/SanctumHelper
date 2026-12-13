@@ -9,7 +9,7 @@ fn layouts_load_and_chest_sets_narrow() {
     let assets = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../app/SanctumHelper/Assets");
     if !assets.exists() { eprintln!("skipped: app/SanctumHelper/Assets missing"); return; }
     let db = LayoutDb::load(&assets).unwrap();
-    assert_eq!(db.layouts.len(), 35, "this repository's layouts (Season 2, game build 4157649: 35)");
+    assert_eq!(db.layouts.len(), 43, "this repository's layouts (Season 2, game build 4168523: 42 Sanctums and the island)");
     assert!(db.island().is_some());
     assert!(!db.candidates(None).is_empty());
     assert_eq!(grade("G4宝箱"), 4);
@@ -121,4 +121,201 @@ fn every_shipped_boss_room_has_a_frame() {
         }
     }
     eprintln!("{n} boss rooms");
+}
+
+fn shipped_assets() -> Option<PathBuf> {
+    let assets = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../app/SanctumHelper/Assets");
+    assets.join("layouts.json").exists().then_some(assets)
+}
+
+/// Season 2's 20073-20080 have no Entry room (roomType 3) and two Entry2 rooms (4): the one with the Egg Heist entrance
+/// portal (Level_Room_30_021) is where the map draws the orange door, the other (Level_Room_30_015) the blue one. With
+/// that pair they load like every other layout, and both the full map's door line and the minimap guess's start at
+/// the door have what they need.
+#[test]
+fn season_2_scenes_without_an_entry_room_load_with_their_doors() {
+    let Some(assets) = shipped_assets() else { eprintln!("skipped: app/SanctumHelper/Assets missing"); return };
+    let db = LayoutDb::load(&assets).unwrap();
+    for n in 73..=80 {
+        let l = db.by_scene(20000 + n).unwrap_or_else(|| panic!("scene 200{n} has a layout"));
+        assert_eq!(l.number, n);
+        assert_eq!(l.difficulties, ["Nightmare", "Chaos"], "layout {n}");
+        for d in ["Nightmare", "Chaos"] {
+            assert!(db.candidates(Some(d)).iter().any(|c| c.number == n), "layout {n} is a {d} candidate");
+        }
+        assert!(!db.candidates(Some("Normal")).iter().any(|c| c.number == n));
+        assert!(l.has_doors(), "layout {n}");
+        let (o, b) = (l.orange().unwrap(), l.blue().unwrap());
+        assert_eq!((o.prefab.as_str(), o.kind_no), ("Level_Room_30_021", 4), "layout {n}: the entrance portal's room is the orange door");
+        assert_eq!((b.prefab.as_str(), b.kind_no), ("Level_Room_30_015", 4), "layout {n}");
+        assert_eq!(l.rooms.iter().filter(|r| r.kind == "orange").count(), 1, "layout {n}");
+        assert_eq!(l.rooms.iter().filter(|r| r.kind == "blue").count(), 1, "layout {n}");
+        // the door line the full map is placed by: from the orange room to the blue one, in metres and compass degrees
+        let (dx, dz) = (b.world[0] - o.world[0], b.world[1] - o.world[1]);
+        assert!((l.door_vector.distance - dx.hypot(dz)).abs() < 0.1, "layout {n}: {:?}", l.door_vector);
+        assert!(l.door_vector.distance > 30.0, "layout {n}: the doors are apart on the map");
+        let a = dx.atan2(dz).to_degrees().rem_euclid(360.0);
+        assert!(((l.door_vector.angle - a + 540.0) % 360.0 - 180.0).abs() < 0.1, "layout {n}: {:?}", l.door_vector);
+        // the image map-art px of the doors agree with the world ones
+        let w = &l.world_to_image;
+        for r in [o, b] {
+            assert!((w.ox + r.world[0] * w.sx - r.img[0]).abs() < 0.1 && (w.oy - r.world[1] * w.sz - r.img[1]).abs() < 0.1, "layout {n} room {}", r.id);
+        }
+        // their door markers, as the other layouts have
+        assert!(l.markers.iter().any(|m| m.kind == "orange" && m.room == o.id), "layout {n}");
+        assert!(l.markers.iter().any(|m| m.kind == "blue" && m.room == b.id), "layout {n}");
+        // map art, the size the layout says, with the doors on it
+        let art = alogs_sanctum::vision::imread(&db.image_path(l)).unwrap_or_else(|| panic!("layout {n}: {}", l.image));
+        assert_eq!([art.w as i64, art.h as i64], [l.image_size[0], l.image_size[1]], "layout {n}");
+        for r in [o, b] {
+            assert!(r.img[0] > 0.0 && r.img[1] > 0.0 && r.img[0] < art.w as f64 && r.img[1] < art.h as f64, "layout {n} room {}", r.id);
+        }
+    }
+}
+
+/// Every scene in the Nightmare and Chaos pools (and the others) has a layout: a scene the game can pick but Sanctum
+/// Helper lacks shows no map at all.
+#[test]
+fn every_pooled_scene_has_a_layout() {
+    let Some(assets) = shipped_assets() else { eprintln!("skipped: app/SanctumHelper/Assets missing"); return };
+    let db = LayoutDb::load(&assets).unwrap();
+    let raw: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(assets.join("layouts.json")).unwrap()).unwrap();
+    let pools = raw["pools"].as_object().expect("pools");
+    assert_eq!(pools.len(), 4);
+    for (d, scenes) in pools {
+        for sc in scenes.as_array().unwrap() {
+            let sc = sc.as_i64().unwrap();
+            let l = db.by_scene(sc).unwrap_or_else(|| panic!("{d}: scene {sc} has no layout"));
+            assert!(l.difficulties.iter().any(|x| x == d), "{d}: layout {} lists {:?}", l.number, l.difficulties);
+        }
+    }
+}
+
+/// A walk on a layout's ground floor (`floor`: non-zero = floor, map-art px) from `start` to the floor spot farthest
+/// from it along the way, `step` art px a round: the spots the player is at, round by round.
+fn walk_from(floor: &alogs_sanctum::cv::Mat, start: (f64, f64), step: f64) -> Vec<(f64, f64)> {
+    const CELL: usize = 4;
+    let (gw, gh) = (floor.w / CELL, floor.h / CELL);
+    let ok = |x: usize, y: usize| floor.data[(y * CELL + CELL / 2) * floor.w + x * CELL + CELL / 2] != 0;
+    let s = ((start.0 as usize / CELL).min(gw - 1), (start.1 as usize / CELL).min(gh - 1));
+    let flood = |from_cell: usize| {
+        let mut dist = vec![u32::MAX; gw * gh];
+        let mut from = vec![usize::MAX; gw * gh];
+        let mut q = std::collections::VecDeque::from([from_cell]);
+        dist[from_cell] = 0;
+        while let Some(i) = q.pop_front() {
+            let (x, y) = ((i % gw) as i64, (i / gw) as i64);
+            for (dx, dy) in [(1i64, 0i64), (-1, 0), (0, 1), (0, -1)] {
+                let (nx, ny) = (x + dx, y + dy);
+                if nx < 0 || ny < 0 || nx >= gw as i64 || ny >= gh as i64 || !ok(nx as usize, ny as usize) {
+                    continue;
+                }
+                let n = ny as usize * gw + nx as usize;
+                if dist[n] == u32::MAX {
+                    dist[n] = dist[i] + 1;
+                    from[n] = i;
+                    q.push_back(n);
+                }
+            }
+        }
+        (dist, from)
+    };
+    // the floor cell nearest the door that leads on into the Sanctum: the art's floor is its light grey, and the
+    // entrance rooms' blue water cuts their middle off from the corridors
+    let mut cells: Vec<usize> = (0..gw * gh).filter(|&i| ok(i % gw, i / gw)).collect();
+    cells.sort_by_key(|&i| (i % gw).abs_diff(s.0).pow(2) + (i / gw).abs_diff(s.1).pow(2));
+    let (dist, from) = cells.iter().map(|&c| flood(c)).find(|(d, _)| d.iter().filter(|&&x| x != u32::MAX).count() > gw * gh / 20).unwrap();
+    let far = (0..gw * gh).filter(|&i| dist[i] != u32::MAX).max_by_key(|&i| dist[i]).unwrap();
+    let mut path = vec![far];
+    while from[*path.last().unwrap()] != usize::MAX {
+        path.push(from[*path.last().unwrap()]);
+    }
+    path.reverse();
+    let every = (step / CELL as f64).max(1.0) as usize;
+    path.iter().step_by(every).map(|&i| (((i % gw) * CELL + CELL / 2) as f64, ((i / gw) * CELL + CELL / 2) as f64)).collect()
+}
+
+/// The minimap the game draws at map-art spot p (0.6 minimap px per art px, 210 px square): the art where the fog has
+/// cleared (`seen`, at the art's size), the dark panel elsewhere.
+fn minimap_at(art: &alogs_sanctum::cv::Mat, small: &alogs_sanctum::cv::Mat, seen: &[bool], p: (f64, f64)) -> alogs_sanctum::cv::Mat {
+    const N: usize = 210;
+    const SCALE: f64 = 0.6;
+    let mut m = alogs_sanctum::cv::Mat::new(N, N, 3);
+    m.data.fill(20);
+    let (cx, cy) = ((p.0 * SCALE).round() as i64 - (N / 2) as i64, (p.1 * SCALE).round() as i64 - (N / 2) as i64);
+    for y in 0..N {
+        for x in 0..N {
+            let (sx, sy) = (cx + x as i64, cy + y as i64);
+            if sx < 0 || sy < 0 || sx as usize >= small.w || sy as usize >= small.h {
+                continue;
+            }
+            let (ax, ay) = (((sx as f64 + 0.5) / SCALE) as usize, ((sy as f64 + 0.5) / SCALE) as usize);
+            if ax < art.w && ay < art.h && seen[ay * art.w + ax] {
+                let i = sy as usize * small.w + sx as usize;
+                m.data[(y * N + x) * 3..(y * N + x) * 3 + 3].copy_from_slice(&small.data[i * 3..i * 3 + 3]);
+            }
+        }
+    }
+    m
+}
+
+/// By hand (about 45 s a layout in release): the minimap guess picks 20073 and 20075-20080 as the player walks away from
+/// the entrance (the fog clearing 60 art px around them), among every Nightmare layout each tried from its own orange
+/// door, and no other layout first.
+///
+/// `cargo test --release -p alogs-sanctum --test layouts -- --ignored --nocapture`
+///
+/// Not 20074 yet: its entrance room (Level_Room_30_021) is mostly blue water, so the first round has too little floor
+/// for a fix; by the next round, about 3 s later with 22 trackers, the tracker's search has widened to ~600 art px and
+/// takes a spot elsewhere that scores 0.73, where the right one scores 0.65 (the art's floor, grey over 120, leaves out
+/// water the minimap reader counts as floor). The guess then picks 71 or 77. The same holds for guess_bench's walks.
+#[test]
+#[ignore]
+fn the_minimap_guess_picks_the_season_2_scenes_without_an_entry_room() {
+    use alogs_sanctum::engine::guess::{self, Evidence, Guess};
+    use alogs_sanctum::vision::{MapArtCache, MinimapTracker};
+    use std::sync::{Arc, Mutex};
+    let Some(assets) = shipped_assets() else { eprintln!("skipped: app/SanctumHelper/Assets missing"); return };
+    let db = Arc::new(LayoutDb::load(&assets).unwrap());
+    let arts = Arc::new(MapArtCache::new(db.clone()));
+    let cands: Vec<alogs_sanctum::layout_db::Layout> = db.candidates(Some("Nightmare")).into_iter().cloned().collect();
+    for n in [73, 75, 76, 77, 78, 79, 80] {
+        let t = db.by_number(n).unwrap();
+        let a = arts.get(t, 0).unwrap();
+        let (art, floor) = (a.bgr(), a.floor_binary());
+        let small = alogs_sanctum::cv::resize(&art, 0, 0, 0.6, 0.6, alogs_sanctum::cv::Interp::Area);
+        let o = t.orange().unwrap();
+        let path = walk_from(&floor, (o.img[0], o.img[1]), 20.0);
+        let mut seen = vec![false; art.w * art.h];
+        let mut live: Vec<(i64, alogs_sanctum::layout_db::Layout, Guess)> = cands
+            .iter()
+            .map(|l| {
+                let mut tr = MinimapTracker::new(arts.clone());
+                let e = l.orange().unwrap();
+                tr.seed((e.img[0], e.img[1]));
+                (l.number, l.clone(), Arc::new(Mutex::new((tr, vec![]))))
+            })
+            .collect();
+        let ev = Mutex::new(Evidence::default());
+        let mut won = None;
+        for (round, &p) in path.iter().enumerate() {
+            for dy in -60i64..=60 {
+                for dx in -60i64..=60 {
+                    let (x, y) = (p.0 as i64 + dx, p.1 as i64 + dy);
+                    if dx * dx + dy * dy <= 3600 && x >= 0 && y >= 0 && (x as usize) < art.w && (y as usize) < art.h {
+                        seen[y as usize * art.w + x as usize] = true;
+                    }
+                }
+            }
+            let r = guess::play_round(&live, &ev, &minimap_at(&art, &small, &seen, p), 1.0);
+            live.retain(|x| !r.prune.contains(&x.0));
+            if r.won != 0 {
+                won = Some((r.won, round + 1, r.ranked.iter().take(3).map(|x| format!("{}:{:.2}", x.0, x.1)).collect::<Vec<_>>()));
+                break;
+            }
+        }
+        let (w, rounds, top) = won.unwrap_or_else(|| panic!("layout {n}: no layout picked along a {}-round walk", path.len()));
+        eprintln!("layout {n}: picked {w} after {rounds} rounds {top:?}");
+        assert_eq!(w, n, "layout {n}: {top:?}");
+    }
 }
