@@ -11,6 +11,8 @@ Facts this relies on (checked against the game, 2026-10-24, data patch 3746914):
   layout pools for Normal, Hard, Nightmare, Chaos ("Layout NN" = scene 200NN).
 - Scene.<id>.scene_room_data lists the rooms: roomType 3 = orange door (start),
   4 = blue door, 2 = corridor, 6 = Limited-Time Challenge (octagonal room),
+  (Season 2's 20073-20080 have no roomType 3: their orange door is the type-4 room
+  holding the Egg Heist entrance portal, see ENTRANCE_PORTAL),
   prefabs ending in _Key = gold key rooms.
 - Room contents live in the room-template scene 10000: sandbox -> spawner ->
   entity, with positions local to the room prefab (rotated by the room's yaw).
@@ -27,6 +29,9 @@ from bdd import Bdd, Table  # noqa: E402
 
 DIFFICULTIES = {2: "Normal", 3: "Hard", 4: "Nightmare", 5: "Chaos"}  # 2 is "Normal" in the game's UI
 MODE = "3005"
+# RandomMapConst.ROOM_TYPE: 1 Normal, 2 Aisle, 3 Entry, 4 Entry2, 5 Reward, 6 EggNest. The Egg Heist entrance portal's
+# sandbox ("全局_抢蛋关卡_入口传送门") marks an entrance room whatever its type; the blue door's is "…_地宫传送门".
+ENTRANCE_PORTAL = "抢蛋关卡_入口传送门"
 
 # chest id (rob_egg_chest_data) -> marker kind shown in the app
 KIND_BY_CHEST = {
@@ -41,7 +46,9 @@ KIND_BY_CHEST = {
 
 
 def find_xdf(game):
-    for rel in ("game/Aniimo_Data/cvs/res/lua", "game/Aniimo_Data/StreamingAssets/cvs/res/lua"):
+    # the launcher install keeps its data under game/; Steam's has Aniimo_Data at the top (patched copy first)
+    for rel in ("game/Aniimo_Data/cvs/res/lua", "game/Aniimo_Data/StreamingAssets/cvs/res/lua",
+                "Aniimo_Data/cvs/res/lua", "Aniimo_Data/StreamingAssets/cvs/res/lua"):
         p = os.path.join(game, rel, "LuaScripts.xdf")
         if os.path.exists(p):
             return p
@@ -170,6 +177,9 @@ def main():
             chest_name[cid] = T(c.get("name")) or c.get("editorName") or str(cid)
         return chest_name[cid]
 
+    def sandbox_name(sid):
+        return py(sandboxes[sid]).get("name", "") if sid in sandboxes.keys() else ""
+
     def room_contents(sandbox_ids):
         """[(kind, name, local x, local z, sandbox name)] for one room prefab."""
         out = []
@@ -216,6 +226,10 @@ def main():
         for rm in rows(r[name]):
             x, _, z = rm["position"]
             kind = {3: "orange", 4: "blue", 2: "corridor", 6: "challenge"}.get(rm["roomType"], "room")
+            if rm["roomType"] == 4 and any(ENTRANCE_PORTAL in sandbox_name(sid) for sid in rm.get("sandboxIds") or []):
+                # Season 2's 20073-20080 have no Entry room (roomType 3); their entrance is an Entry2 room (4) holding
+                # the Egg Heist entrance portal, Level_Room_30_021, where the map draws the orange door
+                kind = "orange"
             if "_Key" in rm["resId"]:
                 kind = "key"
             ix, iy = to_img(x, z)
@@ -260,8 +274,7 @@ def main():
         orange = next((x for x in rooms if x["kind"] == "orange"), None)
         blue = next((x for x in rooms if x["kind"] == "blue"), None)
         if orange is None or blue is None or sum(x["kind"] == "blue" for x in rooms) > 1:
-            # Season 2's 20073-20080 have no orange room and two blue ones: the map's orange->blue door line doesn't
-            # fit them, so they need their own way to place the map before the app can use them
+            # the map is placed by its orange->blue door line: a scene needs an orange room and a single blue one
             print(sc, "left out: no single orange and blue room pair",
                   {k: sum(x["kind"] == k for x in rooms) for k in ("orange", "blue")})
             continue
