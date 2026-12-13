@@ -106,7 +106,12 @@ impl MapArt {
 
     /// 1 where the art has walkable floor (gray over 120 and alpha over 128), else 0.
     pub fn floor_binary(&self) -> Mat {
-        Mat { data: self.gray.data.iter().zip(&self.alpha.data).map(|(&g, &a)| u8::from(g > 120 && a > 128)).collect(), ..self.gray }
+        self.floor_over(120)
+    }
+
+    /// 1 where the art is brighter than `cut` (gray, alpha over 128), else 0.
+    pub fn floor_over(&self, cut: u8) -> Mat {
+        Mat { data: self.gray.data.iter().zip(&self.alpha.data).map(|(&g, &a)| u8::from(g > cut && a > 128)).collect(), ..self.gray }
     }
 
     /// The color art on the map's dark background (made on first use).
@@ -271,6 +276,11 @@ pub struct MinimapTracker {
     filter_time: f64,
 }
 
+/// The art's floor the minimap is matched against: gray over this. Lower than the full map's 120, because the minimap
+/// reader's cut adapts to what it shows (Otsu, 70 at least) and takes the grey-purple rubble of the water entrance rooms
+/// (Level_Room_30_015, 30_021: gray 100-120 in the art) as floor; at 120 that seen floor lay on the art's walls, the
+/// right spot scored below wrong ones and Sanctum 74 (which starts there) was guessed wrong.
+const MINIMAP_ART_FLOOR: u8 = 100;
 const SEARCH_WORK: f64 = 0.5;
 const TRACK_WORK: f64 = 1.0;
 const SEARCH_SCALES: [f64; 5] = [0.56, 0.58, 0.6, 0.62, 0.64];
@@ -365,7 +375,7 @@ impl MinimapTracker {
             return Some(m.clone());
         }
         let a = self.arts.get(l, fl)?;
-        let f = a.floor_binary().to_f32(1.0);
+        let f = a.floor_over(MINIMAP_ART_FLOOR).to_f32(1.0);
         let small = cv2::resize_f(&f, 0, 0, s * work, s * work, false);
         self.art_floor.insert(key, small.clone());
         Some(small)
