@@ -228,3 +228,16 @@ fn a_sanctum_match_keeps_the_island_out_for_a_moment() {
     vote.clear();
     assert!(!vote.island_vetoed(at(t0, 29.5)), "a new run forgets it");
 }
+
+#[test]
+fn in_a_sanctum_only_a_clear_island_hit_counts() {
+    use alogs_sanctum::place_vote::clear_island_win;
+    // the report's near ties inside Sanctums
+    assert!(!clear_island_win(0.58, 0.56));
+    assert!(!clear_island_win(0.59, 0.58));
+    assert!(!clear_island_win(0.86, 0.83));
+    // island hits that were the island
+    assert!(clear_island_win(0.82, 0.64));
+    assert!(clear_island_win(0.81, 0.66));
+    assert!(clear_island_win(0.88, 0.65));
+}

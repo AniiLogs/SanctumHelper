@@ -880,6 +880,8 @@ pub struct IslandTracker {
     filter_time: f64,
     jump_since: f64,
     pub last_score: f64,
+    /// The best score elsewhere on the island (60+ pixels away) in the last search: a near tie is a look-alike.
+    pub last_second: f64,
     pub last_info: String,
 }
 
@@ -889,7 +891,7 @@ const I_TRACK_WORK: f64 = 0.7;
 impl IslandTracker {
     pub fn new(arts: Arc<MapArtCache>) -> IslandTracker {
         IslandTracker { arts, art: HashMap::new(), scale: None, last_full_best: None, last: None, jump_candidate: None, vel: (0.0, 0.0), last_ok: 0.0,
-            filter_time: 0.0, jump_since: 0.0, last_score: 0.0, last_info: String::new() }
+            filter_time: 0.0, jump_since: 0.0, last_score: 0.0, last_second: 0.0, last_info: String::new() }
     }
 
     pub fn tracking(&self) -> bool {
@@ -1046,6 +1048,7 @@ impl IslandTracker {
         }
         let b = best?;
         self.last_score = b.1;
+        self.last_second = b.2;
         self.last_info = format!("island {:.2} (2nd {:.2}) at ({:.0},{:.0}) s{:.2}", b.1, b.2, b.0.0, b.0.1, b.3);
         let dt = (t - self.filter_time).clamp(0.005, 0.5);
         let near_expected = tracking && t - self.last_ok < 1.5 && self.last.is_some_and(|l| (b.0.0 - (l.0 + self.vel.0 * dt)).abs() + (b.0.1 - (l.1 + self.vel.1 * dt)).abs() < 40.0);
