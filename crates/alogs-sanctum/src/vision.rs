@@ -106,12 +106,7 @@ impl MapArt {
 
     /// 1 where the art has walkable floor (gray over 120 and alpha over 128), else 0.
     pub fn floor_binary(&self) -> Mat {
-        self.floor_over(120)
-    }
-
-    /// 1 where the art is brighter than `cut` (gray, alpha over 128), else 0.
-    pub fn floor_over(&self, cut: u8) -> Mat {
-        Mat { data: self.gray.data.iter().zip(&self.alpha.data).map(|(&g, &a)| u8::from(g > cut && a > 128)).collect(), ..self.gray }
+        Mat { data: self.gray.data.iter().zip(&self.alpha.data).map(|(&g, &a)| u8::from(g > 120 && a > 128)).collect(), ..self.gray }
     }
 
     /// The color art on the map's dark background (made on first use).
@@ -276,11 +271,37 @@ pub struct MinimapTracker {
     filter_time: f64,
 }
 
-/// The art's floor the minimap is matched against: gray over this. Lower than the full map's 120, because the minimap
-/// reader's cut adapts to what it shows (Otsu, 70 at least) and takes the grey-purple rubble of the water entrance rooms
-/// (Level_Room_30_015, 30_021: gray 100-120 in the art) as floor; at 120 that seen floor lay on the art's walls, the
-/// right spot scored below wrong ones and Sanctum 74 (which starts there) was guessed wrong.
-const MINIMAP_ART_FLOOR: u8 = 100;
+/// The water entrance rooms (Season 2's blue doors, and its orange ones in 20073-20080): the minimap reader's cut
+/// adapts to what it shows (Otsu, 70 at least) and takes their grey-purple rubble (gray 100-120 in the art) as floor.
+/// Inside these rooms the tracker's art floor takes gray over WATER_ROOM_FLOOR, so that seen floor doesn't lie on the
+/// art's walls: at 120 there, the right spot at Sanctum 74's entrance scored below wrong ones and 74 was guessed wrong.
+/// Everywhere else the art floor stays gray over 120 (lower everywhere hurt other layouts' guesses).
+const WATER_ROOMS: [&str; 2] = ["Level_Room_30_015", "Level_Room_30_021"];
+const WATER_ROOM_FLOOR: u8 = 100;
+
+/// The art's floor for the minimap tracker: gray over 120, over WATER_ROOM_FLOOR inside the water entrance rooms of the
+/// ground floor.
+fn tracker_floor(a: &MapArt, l: &Layout, fl: usize) -> Mat {
+    let mut f = a.floor_binary();
+    if fl != 0 {
+        return f;
+    }
+    for r in l.rooms.iter().filter(|r| WATER_ROOMS.contains(&r.prefab.trim_start_matches('$'))) {
+        let Some(q) = l.room_rect(r) else { continue };
+        let (x0, y0) = (q[0].max(0.0) as usize, q[1].max(0.0) as usize);
+        let (x1, y1) = ((q[2].max(0.0) as usize).min(f.w), (q[3].max(0.0) as usize).min(f.h));
+        for y in y0..y1 {
+            for x in x0..x1 {
+                let i = y * f.w + x;
+                if a.gray.data[i] > WATER_ROOM_FLOOR && a.alpha.data[i] > 128 {
+                    f.data[i] = 1;
+                }
+            }
+        }
+    }
+    f
+}
+
 const SEARCH_WORK: f64 = 0.5;
 const TRACK_WORK: f64 = 1.0;
 const SEARCH_SCALES: [f64; 5] = [0.56, 0.58, 0.6, 0.62, 0.64];
@@ -375,7 +396,7 @@ impl MinimapTracker {
             return Some(m.clone());
         }
         let a = self.arts.get(l, fl)?;
-        let f = a.floor_over(MINIMAP_ART_FLOOR).to_f32(1.0);
+        let f = tracker_floor(&a, l, fl).to_f32(1.0);
         let small = cv2::resize_f(&f, 0, 0, s * work, s * work, false);
         self.art_floor.insert(key, small.clone());
         Some(small)

@@ -262,7 +262,7 @@ fn minimap_at(art: &alogs_sanctum::cv::Mat, small: &alogs_sanctum::cv::Mat, seen
 /// By hand (about 45 s a layout in release): the minimap guess picks each of 20073-20080 as the player walks away from
 /// the entrance (the fog clearing 60 art px around them), among every Nightmare layout each tried from its own orange
 /// door, and no other layout first. 20074 starts in a water room whose grey-purple rubble the minimap reader takes as
-/// floor: it is picked since the tracker's art floor takes it too (vision.rs, MINIMAP_ART_FLOOR).
+/// floor: it is picked since the tracker's art floor takes it too there (vision.rs, WATER_ROOMS).
 ///
 /// `cargo test --release -p alogs-sanctum --test layouts -- --ignored --nocapture`
 #[test]
