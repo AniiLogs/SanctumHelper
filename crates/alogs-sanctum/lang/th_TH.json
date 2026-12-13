@@ -29,5 +29,6 @@
   "Middle mouse": "ปุ่มกลางเมาส์",
   "Mouse back (X1)": "เมาส์ย้อนกลับ (X1)",
   "Mouse forward (X2)": "เมาส์ไปข้างหน้า (X2)",
-  "Numpad {0}": "แป้นตัวเลข {0}"
+  "Numpad {0}": "แป้นตัวเลข {0}",
+  "Turn on {0} in Aniimo's {1} settings for instant Sanctum maps.": "เปิด \"{0}\" ใน \"{1}\" ของ Aniimo เพื่อให้แผนที่ปูชนียสถานแสดงทันที"
 }

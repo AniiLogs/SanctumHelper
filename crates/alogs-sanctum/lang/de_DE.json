@@ -29,5 +29,6 @@
   "Middle mouse": "Mittlere Maustaste",
   "Mouse back (X1)": "Maus zurück (X1)",
   "Mouse forward (X2)": "Maus vor (X2)",
-  "Numpad {0}": "Ziffernblock {0}"
+  "Numpad {0}": "Ziffernblock {0}",
+  "Turn on {0} in Aniimo's {1} settings for instant Sanctum maps.": "Schalte „{0}“ in Aniimos Einstellungen unter „{1}“ ein, dann erscheinen Heiligtum-Karten sofort."
 }

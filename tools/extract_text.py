@@ -27,6 +27,14 @@ TERMS = {
     "Challenge": "Limited-Time Challenge",
 }
 
+# Terms taken by their text id, where the English word has other uses with other translations ("Display"):
+# - the game's "Baked Global Illumination" switch: video_setting_data, key supportXGIProbe, its name
+# - the settings tab that switch is on: setting_type_data, tab "video", its tabName ("Display" in English)
+TERM_IDS = {
+    "BakedGlobalIllumination": "1659295488",
+    "DisplaySettingsTab": "1290235127",
+}
+
 
 def load(zf, lang):
     base = "xfs/luascripts/Data/I18N/"
@@ -43,6 +51,7 @@ def main():
     zf = zipfile.ZipFile(find_xdf(a.game))
     en = load(zf, "en")
     ids = {key: [k for k, s in en.items() if s.strip() == text] for key, text in TERMS.items()}
+    ids.update({key: [i] for key, i in TERM_IDS.items()})
     out = {"languages": LANGS, "terms": {}}
     for lang in LANGS:
         texts = en if lang == "en" else load(zf, lang)

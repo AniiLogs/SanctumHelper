@@ -51,6 +51,12 @@
    ],
    "Challenge": [
     "限时挑战"
+   ],
+   "BakedGlobalIllumination": [
+    "烘焙全局光照"
+   ],
+   "DisplaySettingsTab": [
+    "显示设置"
    ]
   },
   "zh_TW": {
@@ -89,6 +95,12 @@
    ],
    "Challenge": [
     "限時挑戰"
+   ],
+   "BakedGlobalIllumination": [
+    "烘焙全局光照"
+   ],
+   "DisplaySettingsTab": [
+    "顯示設定"
    ]
   },
   "en": {
@@ -118,6 +130,12 @@
    ],
    "Challenge": [
     "Limited-Time Challenge"
+   ],
+   "BakedGlobalIllumination": [
+    "Baked Global Illumination"
+   ],
+   "DisplaySettingsTab": [
+    "Display"
    ]
   },
   "ko_KR": {
@@ -156,6 +174,12 @@
    ],
    "Challenge": [
     "한정 시간 도전"
+   ],
+   "BakedGlobalIllumination": [
+    "베이크된 전역 조명"
+   ],
+   "DisplaySettingsTab": [
+    "표시 설정"
    ]
   },
   "ja_JP": {
@@ -193,6 +217,12 @@
    ],
    "Challenge": [
     "時限チャレンジ"
+   ],
+   "BakedGlobalIllumination": [
+    "ベイクGI"
+   ],
+   "DisplaySettingsTab": [
+    "表示設定"
    ]
   },
   "vi_VN": {
@@ -222,6 +252,12 @@
    ],
    "Challenge": [
     "Thử Thách Có Thời Hạn"
+   ],
+   "BakedGlobalIllumination": [
+    "Dựng Ánh sáng Toàn cục"
+   ],
+   "DisplaySettingsTab": [
+    "Hiển Thị"
    ]
   },
   "ru_RU": {
@@ -252,6 +288,12 @@
    ],
    "Challenge": [
     "Временное испытание"
+   ],
+   "BakedGlobalIllumination": [
+    "Встроенное глобальное освещение"
+   ],
+   "DisplaySettingsTab": [
+    "Изображение"
    ]
   },
   "de_DE": {
@@ -282,6 +324,12 @@
    ],
    "Challenge": [
     "Zeitlich limitierte Herausforderung"
+   ],
+   "BakedGlobalIllumination": [
+    "Vorberechnete globale Beleuchtung"
+   ],
+   "DisplaySettingsTab": [
+    "Anzeige"
    ]
   },
   "fr_FR": {
@@ -313,6 +361,12 @@
    ],
    "Challenge": [
     "Défi à durée limitée"
+   ],
+   "BakedGlobalIllumination": [
+    "Illumination globale précalculée"
+   ],
+   "DisplaySettingsTab": [
+    "Paramètres d'affichage"
    ]
   },
   "es_ES": {
@@ -344,6 +398,12 @@
    ],
    "Challenge": [
     "Desafío por tiempo limitado"
+   ],
+   "BakedGlobalIllumination": [
+    "Iluminación global precalculada"
+   ],
+   "DisplaySettingsTab": [
+    "Pantalla"
    ]
   },
   "pt_PT": {
@@ -374,6 +434,12 @@
    ],
    "Challenge": [
     "Desafio por tempo limitado"
+   ],
+   "BakedGlobalIllumination": [
+    "Iluminação Global Pré-calculada"
+   ],
+   "DisplaySettingsTab": [
+    "Vídeo"
    ]
   },
   "id_ID": {
@@ -404,6 +470,12 @@
    ],
    "Challenge": [
     "Tantangan Terbatas Waktu"
+   ],
+   "BakedGlobalIllumination": [
+    "Penerangan Global yang Diproses"
+   ],
+   "DisplaySettingsTab": [
+    "Tampilan"
    ]
   },
   "th_TH": {
@@ -434,6 +506,12 @@
    ],
    "Challenge": [
     "การ​ท้าทาย​จํากัด​เวลา"
+   ],
+   "BakedGlobalIllumination": [
+    "แสง​ถาวร​ทั่ว​ทั้ง​ฉาก"
+   ],
+   "DisplaySettingsTab": [
+    "การแสดงผล"
    ]
   }
  }

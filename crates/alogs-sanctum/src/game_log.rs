@@ -37,6 +37,8 @@ static SANCTUM_NAME: LazyLock<Regex> =
 static SANCTUM_MENTION: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"Level_FB_Random_Map_\d+").unwrap());
 // "[ABDIAG] cached scene paths name='mres_level_runtime_exunity_0.uab' count=25": a level scene bundle loaded.
 static SCENE_BUNDLE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"cached scene paths name='(mres_level_[a-z]+_exunity_\d+)\.uab' count=\d+").unwrap());
+// The level bundle that holds the Egg Heist island (RuntimeLevel_BW_GrabEggs, with other levels; build 4175311).
+const ISLAND_BUNDLE: &str = "mres_level_runtime_exunity_1";
 static HOMELAND_ID: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^\d+-\d+-550$").unwrap());
 
 pub struct GameLog {
@@ -56,6 +58,12 @@ pub struct GameLog {
     /// (`mres_level_runtime_exunity_0/1/2.uab` in build 4057889, which also hold other levels; the island's is in 1),
     /// but whether the game writes the line for a Sanctum, and when, hasn't been seen in a log yet.
     pub scene_bundles: Vec<(String, Place)>,
+    /// Since the game started, the log has had a line of the game's light-probe loader (`[XGIProbe.Load]`, or a Sanctum
+    /// scene it named): written only with the game's "Baked Global Illumination" on, which is what names the Sanctum.
+    pub probes_seen: bool,
+    /// When the log last said the island's level bundle loaded (`mres_level_runtime_exunity_1`; 0 when read while
+    /// catching up on an old log). Beside a run seen on the screen, the island loaded with no light-probe line.
+    pub island_bundle_at: Option<f64>,
     interlink: bool,
     pending_id: Option<String>,
     pending_at: f64,
@@ -101,7 +109,7 @@ impl GameLog {
         let path = path.unwrap_or_else(|| PathBuf::from(std::env::var_os("USERPROFILE").unwrap_or_default()).join("AppData").join("LocalLow").join("Aniimo").join("Aniimo").join("Player.log"));
         GameLog {
             place: Place::Unknown, available: false, sanctum_scene: None, sanctum_named_at: 0.0, sanctum_mention: None, visit: 0, changes: vec![], scene_bundles: vec![],
-            interlink: false, pending_id: None, pending_at: 0.0, outside: HashSet::new(),
+            probes_seen: false, island_bundle_at: None, interlink: false, pending_id: None, pending_at: 0.0, outside: HashSet::new(),
             path, pos: 0, partial: vec![], server: None, egg_level: false, tells_areas: false, last_scene: None, island_id: None, sanctum_id: None, catching_up: true, clock: Box::new(now),
         }
     }
@@ -116,6 +124,11 @@ impl GameLog {
     /// the screen decides whether this is a run.
     pub fn tells_areas(&self) -> bool {
         self.tells_areas
+    }
+
+    /// Seconds since the log said the island's level bundle loaded (None: not since the game started).
+    pub fn island_bundle_age(&self) -> Option<f64> {
+        self.island_bundle_at.map(|t| (self.clock)() - t)
     }
 
     /// The island id of the current run.
@@ -150,6 +163,8 @@ impl GameLog {
             self.island_id = None;
             self.sanctum_id = None;
             self.pending_id = None;
+            self.probes_seen = false;
+            self.island_bundle_at = None;
             self.forget_name();
             self.set(Place::Unknown, false);
         }
@@ -199,13 +214,21 @@ impl GameLog {
             return;
         }
         if line.contains("ABDIAG")
-            && !self.catching_up
             && let Some(m) = SCENE_BUNDLE.captures(line)
         {
-            self.scene_bundles.push((m[1].to_string(), self.place));
+            if &m[1] == ISLAND_BUNDLE {
+                self.island_bundle_at = Some(if self.catching_up { 0.0 } else { t });
+            }
+            if !self.catching_up {
+                self.scene_bundles.push((m[1].to_string(), self.place));
+            }
             return;
         }
+        if line.contains("[XGIProbe") {
+            self.probes_seen = true;
+        }
         if line.contains("Level_FB_Random_Map_") {
+            self.probes_seen = true;
             if self.place != Place::Sanctum {
                 return;
             }

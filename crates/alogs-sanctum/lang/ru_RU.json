@@ -29,5 +29,6 @@
   "Middle mouse": "Средняя кнопка мыши",
   "Mouse back (X1)": "Мышь назад (X1)",
   "Mouse forward (X2)": "Мышь вперёд (X2)",
-  "Numpad {0}": "Цифровая {0}"
+  "Numpad {0}": "Цифровая {0}",
+  "Turn on {0} in Aniimo's {1} settings for instant Sanctum maps.": "Включите «{0}» в разделе «{1}» настроек Aniimo — карты святилищ будут появляться сразу."
 }
