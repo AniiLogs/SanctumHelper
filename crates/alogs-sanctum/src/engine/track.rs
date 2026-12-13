@@ -348,6 +348,15 @@ impl Core {
         if !self.on_island {
             // a first whole-island hit is confirmed by tracking on from it: the next few local fixes must succeed
             if from_search {
+                // in a Sanctum (its layout known or still being worked out), a near tie is one of its island-like
+                // patches, not the island (place_vote.rs ISLAND_CLEAR_SHARE)
+                let in_sanctum = sanctum.is_some() || self.place_vote.island_needs_proof() || self.identifying_layout();
+                let (best, second) = (self.island_tracker().last_score, self.island_tracker().last_second);
+                if in_sanctum && self.game_log_place() != Place::Island && !crate::place_vote::clear_island_win(best, second) {
+                    crate::log::write(&format!("island candidate dropped: a near tie ({best:.2}, 2nd {second:.2}) in the Sanctum"));
+                    self.island_tracker().reset();
+                    return;
+                }
                 self.island_probation = 4;
                 crate::log::write("island candidate: confirming by local tracking");
                 return;

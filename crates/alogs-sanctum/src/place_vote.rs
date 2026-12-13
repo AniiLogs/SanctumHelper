@@ -51,6 +51,19 @@ pub struct PlaceVote {
 /// Sanctum.
 pub const SANCTUM_VETO_S: f64 = 1.5;
 
+/// In a Sanctum, a whole-island search's hit counts only when its runner-up elsewhere on the island scores under this
+/// share of it ([`clear_island_win`]). A player's report (1.0.7): in a Sanctum whose layout was still being worked
+/// out (so nothing could veto the island, [`SANCTUM_VETO_S`]), two searches in a row found the same near tie (0.59,
+/// 2nd 0.56; then 0.58, 2nd 0.56), local tracking confirmed it, and the island map stayed up for the rest of the run.
+/// In that player's logs the island hits that were the island won clearly (0.82, 2nd 0.64; 0.81, 2nd 0.66), the
+/// wrong ones inside Sanctums were near ties (0.86, 2nd 0.83; 0.59, 2nd 0.58).
+pub const ISLAND_CLEAR_SHARE: f64 = 0.9;
+
+/// Does a whole-island hit (`best`) clearly beat its runner-up (`second`)? See [`ISLAND_CLEAR_SHARE`].
+pub fn clear_island_win(best: f64, second: f64) -> bool {
+    second < best * ISLAND_CLEAR_SHARE
+}
+
 /// While on the island with a Sanctum layout known, the Sanctum's own minimap match runs about once a second even on
 /// island-like frames ([`PlaceVote::sanctum_check`]): a Sanctum whose minimap looks island-like never ran it, so a wrong
 /// island stayed for the rest of the run (a player's report, 1.0.5). A wrong layout never matches the minimap, so this
