@@ -1,7 +1,7 @@
 //! The hint to turn on the game's "Baked Global Illumination" (engine/baked_gi.rs): when the game's log shows it off,
 //! when the hint is up, and that a light-probe line clears it.
 
-use alogs_sanctum::engine::baked_gi::{ISLAND_SETTLED, PARTY_UP_FOR, evidence, hint_shows, hint_text};
+use alogs_sanctum::engine::baked_gi::{ISLAND_SETTLED, PARTY_UP_FOR, evidence, hint_shows, hint_text, known_off};
 use alogs_sanctum::game_log::{GameLog, Place};
 use alogs_sanctum::notices::{Toasts, wrap};
 use alogs_sanctum::overlay::canvas::Rgba;
@@ -25,6 +25,35 @@ fn the_setting_is_known_off_only_from_a_run_with_the_island_loaded_and_no_probe_
     assert_eq!(evidence(false, true, None), None, "a run but no island load in the log: the log tells no areas");
     assert_eq!(evidence(true, true, Some(60.0)), Some(false), "a probe line: on, whatever else");
     assert_eq!(evidence(true, false, None), Some(false));
+}
+
+/// The game's saved settings decide when they can be read: they are what the game applies, whatever the log showed
+/// earlier (the player may have changed the switch since). Without them, the log's evidence.
+#[test]
+fn the_games_saved_settings_decide_and_the_log_is_the_fallback() {
+    assert_eq!(known_off(Some(false), None), Some(true), "saved off: the hint, no run needed first");
+    assert_eq!(known_off(Some(true), None), Some(false));
+    assert_eq!(known_off(Some(true), Some(true)), Some(false), "saved on beats an old run's log evidence");
+    assert_eq!(known_off(Some(false), Some(false)), Some(true), "saved off beats probe lines from before a change");
+    assert_eq!(known_off(None, Some(true)), Some(true), "unreadable: the log decides");
+    assert_eq!(known_off(None, Some(false)), Some(false));
+    assert_eq!(known_off(None, None), None, "nothing known: nothing changes");
+}
+
+/// The owner's PC as saved on build 4175311 (read-only copy of its values): quality 4 (High) with the switch turned on
+/// for it reads on; the same with the per-quality value gone (set back to the default) reads off, whatever the
+/// unsuffixed value says (it stayed 1 with the switch off, 8 Dec 2026).
+#[test]
+fn the_owners_saved_settings_read_as_the_game_applies_them() {
+    let v = |extra: &[(&str, i64)]| {
+        let mut v: Vec<(String, i64)> = [("CBT2_language_h351251663", 2), ("CBT2_VideoQuality_h3343041345", 4), ("CBT2_xgiConfigRecipeInt_h2455573626", 4),
+            ("CBT2_preset_h2765345624", 1), ("CBT2_supportXGIProbe_h3576054414", 1)].iter().map(|(n, x)| (n.to_string(), *x)).collect();
+        v.extend(extra.iter().map(|(n, x)| (n.to_string(), *x)));
+        v
+    };
+    assert_eq!(alogs_i18n::baked_gi_from(&v(&[("CBT2_supportXGIProbe4_h2045678714", 1)])), Some(true));
+    assert_eq!(alogs_i18n::baked_gi_from(&v(&[])), Some(false));
+    assert_eq!(known_off(alogs_i18n::baked_gi_from(&v(&[])), None), Some(true));
 }
 
 fn log_file(name: &str) -> PathBuf {
