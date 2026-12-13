@@ -70,6 +70,10 @@ pub struct Settings {
     pub run_layout_time: String,
     pub party_goal_region: RegionF,
     pub minimap_region: RegionF,
+    /// The game's "Baked Global Illumination" as the game's log last showed it in an Egg Heist: Some(true) off (no
+    /// light-probe line though the island loaded), Some(false) on, None not known yet. Off, the log can't name the
+    /// Sanctum, and the party screen shows a hint to turn it on (engine/baked_gi.rs).
+    pub baked_gi_off: Option<bool>,
 }
 
 impl Default for Settings {
@@ -84,6 +88,7 @@ impl Default for Settings {
             start_with_windows: false, window_title: "Aniimo".into(), save_debug_frames: false, run_layout: 0, run_id: None,
             run_layout_time: "0001-01-01T00:00:00".into(), party_goal_region: RegionF { x: 740.0, y: 6.0, w: 400.0, h: 54.0 },
             minimap_region: RegionF { x: 75.0, y: 32.0, w: 210.0, h: 210.0 },
+            baked_gi_off: None,
         }
     }
 }

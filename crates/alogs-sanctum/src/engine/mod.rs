@@ -3,6 +3,7 @@
 //! (Dev switches at their defaults). Two threads: the main loop owns the run's state (`Core`); the heading loop
 //! (heading.rs) reads the facing 30 times a second and hands each HUD-corner copy to the main loop (`Shared`).
 
+pub mod baked_gi;
 pub mod grab;
 pub mod guess;
 pub mod heading;
@@ -72,6 +73,8 @@ pub struct Shared {
     pub toggled: AtomicBool,
     pub in_egg_heist: AtomicBool,
     pub magnifier_said: AtomicBool,
+    /// The party-screen hint to turn on the game's Baked Global Illumination is up (baked_gi.rs).
+    pub gi_hint: AtomicBool,
     pub heading: Mutex<HeadingOut>,
     corner: Mutex<Corner>,
     corner_ready: Condvar,
@@ -133,6 +136,7 @@ impl Shared {
             toggled: AtomicBool::new(false),
             in_egg_heist: AtomicBool::new(true),
             magnifier_said: AtomicBool::new(false),
+            gi_hint: AtomicBool::new(false),
             heading: Mutex::new(HeadingOut::default()),
             corner: Mutex::new(Corner::default()),
             corner_ready: Condvar::new(),
@@ -738,7 +742,9 @@ impl Core {
             }
             // the log names the Sanctum as it loads: its layout is taken here, before any picture is looked at
             self.layout_from_log();
+            self.check_baked_gi();
         }
+        self.update_gi_hint();
         self.preload_when_due();
         if now >= *next_window {
             *next_window = now + 1000;
@@ -1125,6 +1131,11 @@ impl Engine {
 
     pub fn status(&self) -> Status {
         self.status.lock().unwrap().clone()
+    }
+
+    /// The party-screen hint to turn on the game's Baked Global Illumination, when it is up (baked_gi.rs).
+    pub fn gi_hint(&self) -> Option<String> {
+        self.sh.gi_hint.load(Ordering::SeqCst).then(baked_gi::hint_text)
     }
 
     /// The latest facing and camera (for the overlay to animate between frames).

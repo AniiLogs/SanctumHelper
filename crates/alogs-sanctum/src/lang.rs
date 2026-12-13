@@ -135,6 +135,13 @@ pub fn term(key: &str, fallback: Option<&str>) -> String {
     s.terms.get(&s.code).and_then(|t| t.get(key)).and_then(|v| v.first()).cloned().unwrap_or_else(|| fallback.unwrap_or(key).to_string())
 }
 
+/// A game term as the game shows it in its own language (the game's setting, else what the game itself is set to):
+/// for naming something on the game's own screens, whatever language the app shows.
+pub fn game_term(key: &str, fallback: &str) -> String {
+    let s = state().read().unwrap();
+    s.terms.get(&s.game_code).and_then(|t| t.get(key)).and_then(|v| v.first()).cloned().unwrap_or_else(|| fallback.to_string())
+}
+
 /// A difficulty's name as the game shows it.
 pub fn difficulty(d: Option<&str>) -> String {
     d.map_or_else(|| t("Unknown"), |d| term(d, Some(d)))

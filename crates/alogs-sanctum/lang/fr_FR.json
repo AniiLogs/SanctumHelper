@@ -29,5 +29,6 @@
   "Middle mouse": "Bouton central de la souris",
   "Mouse back (X1)": "Souris précédent (X1)",
   "Mouse forward (X2)": "Souris suivant (X2)",
-  "Numpad {0}": "Pavé num. {0}"
+  "Numpad {0}": "Pavé num. {0}",
+  "Turn on {0} in Aniimo's {1} settings for instant Sanctum maps.": "Activez « {0} » dans « {1} » d'Aniimo pour afficher les cartes des sanctuaires tout de suite."
 }

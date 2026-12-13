@@ -29,5 +29,6 @@
   "Middle mouse": "마우스 가운데 버튼",
   "Mouse back (X1)": "마우스 뒤로 (X1)",
   "Mouse forward (X2)": "마우스 앞으로 (X2)",
-  "Numpad {0}": "숫자 패드 {0}"
+  "Numpad {0}": "숫자 패드 {0}",
+  "Turn on {0} in Aniimo's {1} settings for instant Sanctum maps.": "Aniimo의 '{1}'에서 '{0}'을(를) 켜면 지하 궁전 지도가 바로 표시됩니다."
 }

@@ -29,5 +29,6 @@
   "Middle mouse": "滑鼠中鍵",
   "Mouse back (X1)": "滑鼠上一頁鍵 (X1)",
   "Mouse forward (X2)": "滑鼠下一頁鍵 (X2)",
-  "Numpad {0}": "數字鍵盤 {0}"
+  "Numpad {0}": "數字鍵盤 {0}",
+  "Turn on {0} in Aniimo's {1} settings for instant Sanctum maps.": "在Aniimo的「{1}」中開啟「{0}」，地宮地圖即可立即顯示。"
 }

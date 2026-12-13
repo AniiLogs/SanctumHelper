@@ -185,6 +185,8 @@ fn main() {
             }
         }
         overlay.tick(eng.heading());
+        let hint = eng.gi_hint();
+        toasts.set_hint(hint.as_deref().map(|t| (t, Rgba::rgb(0xFF, 0xB0, 0x3B))), eng.status().client);
         toasts.tick();
         let spent = t0.elapsed();
         if spent < Duration::from_millis(16) {
