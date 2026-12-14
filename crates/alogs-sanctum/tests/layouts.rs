@@ -315,3 +315,42 @@ fn the_minimap_guess_picks_the_season_2_scenes_without_an_entry_room() {
         assert_eq!(w, n, "layout {n}: {top:?}");
     }
 }
+
+/// Key and boss rooms as the game's own data has them (game build 4175311), not only by prefab name:
+/// - a key room is a room one of whose sandboxes holds a key door (level_item_config 463-465, subType GrabEggDoor):
+///   Season 2's Nightmare layouts 71-80 each have a third one in a Level_Room_30_017 room ("…噩梦钥匙房0", a golden
+///   door), which the `_Key` prefab rule missed (a player's report on Sanctum 74, 13 Dec 2026);
+/// - a boss room spawns a boss (puppet_data monsterType 2) in a sandbox that is not an egg nest's: the 13
+///   Level_Room_30_BOSS rooms, of which none was tagged. In 31, 33, 38, 61 and 62 that room is the scene's second
+///   roomType 3, so it was tagged "orange"; the start room stays the one orange.
+#[test]
+fn shipped_key_and_boss_rooms_follow_the_games_data() {
+    let Some(assets) = shipped_assets() else { eprintln!("skipped: app/SanctumHelper/Assets missing"); return };
+    let db = LayoutDb::load(&assets).unwrap();
+    let l = db.by_number(74).unwrap();
+    let mut keys: Vec<i64> = l.key_rooms().map(|r| r.id).collect();
+    keys.sort();
+    assert_eq!(keys, [3, 9, 11], "Sanctum 74's three key rooms");
+    assert_eq!(l.boss_rooms().map(|r| r.id).collect::<Vec<_>>(), [44], "Sanctum 74's boss room");
+    let k3 = l.rooms.iter().find(|r| r.id == 3).unwrap();
+    assert_eq!(k3.door.as_ref().map(|d| d.color.as_str()), Some("golden"));
+    assert_eq!(k3.door.as_ref().map(|d| d.world.clone()), Some(vec![509.73, -135.41]), "the door's world spot, rotated by the room's yaw");
+    assert!(l.room_rect(k3).is_some_and(|q| q[0] < k3.img[0] && k3.img[0] < q[2]));
+    let mut bosses = 0;
+    for l in &db.layouts {
+        if l.is_island() {
+            continue;
+        }
+        for r in &l.rooms {
+            if r.prefab == "Level_Room_30_BOSS" {
+                assert_eq!(r.kind, "boss", "{} room {}", l.title(), r.id);
+                bosses += 1;
+            }
+        }
+        assert_eq!(l.rooms.iter().filter(|r| r.kind == "orange").count(), 1, "{}: one orange room", l.title());
+        if (71..=80).contains(&l.number) {
+            assert!(l.key_rooms().any(|r| r.prefab == "Level_Room_30_017"), "{}: the golden key room in Level_Room_30_017", l.title());
+        }
+    }
+    assert_eq!(bosses, 13);
+}
