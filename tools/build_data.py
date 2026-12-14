@@ -12,8 +12,15 @@ Facts this relies on (checked against the game, 2026-10-24, data patch 3746914):
 - Scene.<id>.scene_room_data lists the rooms: roomType 3 = orange door (start),
   4 = blue door, 2 = corridor, 6 = Limited-Time Challenge (octagonal room),
   (Season 2's 20073-20080 have no roomType 3: their orange door is the type-4 room
-  holding the Egg Heist entrance portal, see ENTRANCE_PORTAL),
-  prefabs ending in _Key = gold key rooms.
+  holding the Egg Heist entrance portal, see ENTRANCE_PORTAL).
+- Key rooms: a room one of whose sandboxes holds a key door, a level item whose
+  level_item_config row has subType GrabEggDoor (463 blue, 464 purple, 465 golden),
+  whatever the prefab is called: besides the _Key prefabs, Season 2's 20071-20080
+  each have one in a Level_Room_30_017 room (build 4175311).
+- Boss rooms: a room one of whose sandboxes spawns a boss (puppet_data monsterType 2)
+  and no egg nest (the nest guardian is monsterType 2 too, beside its nest): the
+  Level_Room_30_BOSS rooms. In 20031/33/38/61/62 that room is a second roomType 3;
+  it is "boss", the start room stays the one "orange".
 - Room contents live in the room-template scene 10000: sandbox -> spawner ->
   entity, with positions local to the room prefab (rotated by the room's yaw).
 - scene_data[<id>] maps world (x, z) to the 2048x2048 map image with two
@@ -32,6 +39,10 @@ MODE = "3005"
 # RandomMapConst.ROOM_TYPE: 1 Normal, 2 Aisle, 3 Entry, 4 Entry2, 5 Reward, 6 EggNest. The Egg Heist entrance portal's
 # sandbox ("全局_抢蛋关卡_入口传送门") marks an entrance room whatever its type; the blue door's is "…_地宫传送门".
 ENTRANCE_PORTAL = "抢蛋关卡_入口传送门"
+# level_item_config subType of the key doors, and rob_egg_chest_data ids of the egg nests (KIND_BY_CHEST "nest")
+KEY_DOOR = "GrabEggDoor"
+NESTS = {10, 12}
+BOSS_MONSTER_TYPE = 2  # puppet_data.monsterType
 
 # chest id (rob_egg_chest_data) -> marker kind shown in the app
 KIND_BY_CHEST = {
@@ -205,6 +216,53 @@ def main():
                             out.append(("exit", "Lost Sanctum Exit", p[0], p[2], sb.get("name", "")))
         return out
 
+    # key doors by level_item_config id -> the door's colour, from its prefab (P_Item_Build_GrabEggs_LockedDoor_Golden)
+    key_doors = {}
+    for k, row in r["level_item_config_data"].items():
+        row = py(row)
+        if row.get("subType") == KEY_DOOR:
+            key_doors[int(k)] = (row.get("resId") or "").strip("$").replace(".prefab", "").rsplit("_", 1)[-1].lower()
+    bosses = set()
+    for k, row in r["puppet_data"].items():
+        mt = row.get("monsterType") if isinstance(row, Table) else (row or {}).get("monsterType")
+        if mt == BOSS_MONSTER_TYPE:
+            bosses.add(int(k))
+
+    def key_door(sandbox_ids):
+        """(level item, colour) of the key door one of a room's sandboxes holds, or None."""
+        found = None
+        for sid in sandbox_ids:
+            if sid not in sandboxes.keys():
+                continue
+            for li in (py(sandboxes[sid]).get("levelItems") or {}).values():
+                cid = int(li.get("configId") or 0)
+                if cid in key_doors:
+                    found = (li, key_doors[cid])
+        return found
+
+    def boss_of(sandbox_ids):
+        """The boss puppet one of a room's sandboxes spawns (not beside an egg nest, whose guardian is a boss too)."""
+        for sid in sandbox_ids:
+            if sid not in sandboxes.keys():
+                continue
+            boss, nest = None, False
+            for spid in py(sandboxes[sid]).get("spawners") or []:
+                if spid not in spawners.keys():
+                    continue
+                for g in rows(spawners[spid]["spawnGroups"]) or []:
+                    for eid in rows(g.get("spawnIds")) or []:
+                        if eid not in entities.keys():
+                            continue
+                        e = py(entities[eid])
+                        iid = int(e.get("idInType") or 0)
+                        if e.get("subType") == "ResourceBox" and iid in NESTS:
+                            nest = True
+                        elif e.get("subType") == "Puppet" and iid in bosses:
+                            boss = iid
+            if boss and not nest:
+                return boss
+        return None
+
     layouts = []
     # every Lost Sanctum scene with map art (tools/extract_maps.py SCENES); Season 2 (1.2.4157649) adds 20061-20062 and 20071-20080
     for sc in list(range(20031, 20063)) + list(range(20071, 20081)):
@@ -230,8 +288,12 @@ def main():
                 # Season 2's 20073-20080 have no Entry room (roomType 3); their entrance is an Entry2 room (4) holding
                 # the Egg Heist entrance portal, Level_Room_30_021, where the map draws the orange door
                 kind = "orange"
-            if "_Key" in rm["resId"]:
+            door = key_door(rm.get("sandboxIds") or [])
+            if "_Key" in rm["resId"] or door:
                 kind = "key"
+            elif boss_of(rm.get("sandboxIds") or []):
+                # the Level_Room_30_BOSS rooms; in 20031/33/38/61/62 a second roomType 3, not the start
+                kind = "boss"
             ix, iy = to_img(x, z)
             rooms.append({"id": rm["id"], "type": rm["roomType"], "kind": kind, "depth": rm.get("depth"),
                           "prefab": rm["resId"].strip("$").replace(".prefab", ""), "yaw": rm.get("yaw", 0),
@@ -239,23 +301,19 @@ def main():
             if kind == "key":
                 # Rooms are squares centred on their position; the prefab name gives the side in
                 # metres (Level_Room_20_005_Key = 20 m). The locked door is a level item in the
-                # room's sandbox, its variant names the key that opens it.
+                # room's sandbox, its level_item_config row names the key that opens it (its editor
+                # name can end in "(Clone)": Level_Room_30_017's golden door).
                 m = re.match(r"\$?Level_Room_(\d+)_", rm["resId"])
                 rooms[-1]["size"] = int(m.group(1)) if m else None
                 if rooms[-1]["size"]:
                     h = rooms[-1]["size"] / 2
                     rooms[-1]["imgRect"] = [*to_img(x - h, z + h), *to_img(x + h, z - h)]
-                for sid in rm.get("sandboxIds") or []:
-                    if sid not in sandboxes.keys():
-                        continue
-                    for li in (py(sandboxes[sid]).get("levelItems") or {}).values():
-                        en = li.get("EditorName") or ""
-                        if "LockedDoor" not in en:
-                            continue
-                        lp = li.get("position") or [0, 0, 0]
-                        dx, dz = rotate((lp[0], lp[2]), rm.get("yaw", 0))
-                        rooms[-1]["door"] = {"world": [round(x + dx, 2), round(z + dz, 2)], "img": list(to_img(x + dx, z + dz)),
-                                             "color": en.rsplit("_", 1)[-1].lower()}
+                if door:
+                    li, color = door
+                    lp = li.get("position") or [0, 0, 0]
+                    dx, dz = rotate((lp[0], lp[2]), rm.get("yaw", 0))
+                    rooms[-1]["door"] = {"world": [round(x + dx, 2), round(z + dz, 2)], "img": list(to_img(x + dx, z + dz)),
+                                         "color": color}
             if kind == "corridor":
                 continue
             seen = []
