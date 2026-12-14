@@ -156,17 +156,24 @@ impl Core {
                 return;
             }
         }
-        if !island_like {
+        // Still in the Sanctum but its minimap looks island-like (bright or green rooms): the Sanctum match runs anyway,
+        // so the player keeps moving on the map. It used to wait for an un-island-like minimap: a player's report
+        // (1.0.10, 13 Dec 2026), Layout 39, the dot stood still for 23 s (16:51:05-16:51:28) while only island searches
+        // ran, then matched at 0.80. Not once the game log says the island, nor once on the island (the Sanctum check
+        // above takes that).
+        let sanctum_match = !island_like || (!self.on_island && place != Place::Island);
+        if sanctum_match {
             let t0 = Instant::now();
             let pos = self.minimap.locate(&mm, &layout, ui);
             self.perf_locate.add(t0.elapsed());
             if log_now {
                 crate::log::write(&format!("{} -> {} ({})", self.minimap.last_info, if pos.is_none() { "rejected" } else { "ok" }, layout.title()));
             }
-            // A wrong layout never matches. Only frames that show plenty of floor count.
+            // A wrong layout never matches. Only frames that show plenty of floor count (and not island-like ones: the
+            // player may be walking out onto the island).
             if pos.is_some() {
                 self.misfit_since = None;
-            } else if !self.hud_visible || self.minimap.last_info.starts_with("minimap: too little") {
+            } else if island_like || !self.hud_visible || self.minimap.last_info.starts_with("minimap: too little") {
                 // says nothing about the layout
             } else if self.misfit_since.is_none() {
                 self.misfit_since = Some(now);
