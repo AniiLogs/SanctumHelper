@@ -153,8 +153,35 @@ pub struct OverlayView {
     pub cancel_button: R,
     /// Twined with an egg (the player is drawn as the egg marker).
     pub egg: bool,
+    /// Drawn for the live map page (web_map.rs): the whole map at full strength, no legend; the page draws the
+    /// player itself.
+    pub web: bool,
     /// Set while drawing inside a rotated map: icons and labels are turned back by this much.
     spin: f64,
+}
+
+/// How much of the live map page's picture the map fills (web_map.rs).
+pub const WEB_FILL: f64 = 0.96;
+
+/// The occupied part of a layout's map (image px: its rooms, else its markers, with 120 px around them):
+/// (min x, min y, max x, max y).
+pub fn occupied(l: &Layout) -> Option<(f64, f64, f64, f64)> {
+    let pts: Vec<&Vec<f64>> = if l.rooms.is_empty() { l.markers.iter().map(|m| &m.img).collect() } else { l.rooms.iter().map(|r| &r.img).collect() };
+    if pts.is_empty() {
+        return None;
+    }
+    let min_x = pts.iter().map(|p| p[0]).fold(f64::MAX, f64::min) - 120.0;
+    let max_x = pts.iter().map(|p| p[0]).fold(f64::MIN, f64::max) + 120.0;
+    let min_y = pts.iter().map(|p| p[1]).fold(f64::MAX, f64::min) - 120.0;
+    let max_y = pts.iter().map(|p| p[1]).fold(f64::MIN, f64::max) + 120.0;
+    Some((min_x, min_y, max_x, max_y))
+}
+
+/// Image px to a `w` x `h` picture with the occupied part filling `fill` of it, centred: (scale, tx, ty).
+pub fn fit_map(occ: (f64, f64, f64, f64), w: f64, h: f64, fill: f64) -> (f64, f64, f64) {
+    let (min_x, min_y, max_x, max_y) = occ;
+    let scale = (w * fill / (max_x - min_x)).min(h * fill / (max_y - min_y));
+    (scale, w / 2.0 - (min_x + max_x) / 2.0 * scale, h / 2.0 - (min_y + max_y) / 2.0 * scale)
 }
 
 /// A BGRA (or BGR) picture as a premultiplied pixmap.
@@ -190,6 +217,7 @@ impl OverlayView {
             reset_button: (0.0, 0.0, 0.0, 0.0),
             cancel_button: (0.0, 0.0, 0.0, 0.0),
             egg: false,
+            web: false,
             spin: 0.0,
         }
     }
@@ -387,19 +415,10 @@ impl OverlayView {
             (scale, tx, ty) = (p.scale, p.tx, p.ty);
         } else {
             // fit the occupied part of the map into 80% of the screen
-            let pts: Vec<&Vec<f64>> = if l.rooms.is_empty() { l.markers.iter().map(|m| &m.img).collect() } else { l.rooms.iter().map(|r| &r.img).collect() };
-            if pts.is_empty() {
-                return;
-            }
-            let min_x = pts.iter().map(|p| p[0]).fold(f64::MAX, f64::min) - 120.0;
-            let max_x = pts.iter().map(|p| p[0]).fold(f64::MIN, f64::max) + 120.0;
-            let min_y = pts.iter().map(|p| p[1]).fold(f64::MAX, f64::min) - 120.0;
-            let max_y = pts.iter().map(|p| p[1]).fold(f64::MIN, f64::max) + 120.0;
-            let fill = if self.preview { 0.92 } else { 0.8 };
-            scale = (f64::from(f.client.2) * fill / (max_x - min_x)).min(f64::from(f.client.3) * fill / (max_y - min_y));
-            tx = f64::from(f.client.2) / 2.0 - (min_x + max_x) / 2.0 * scale;
-            ty = f64::from(f.client.3) / 2.0 - (min_y + max_y) / 2.0 * scale;
-            if !self.preview {
+            let Some((min_x, min_y, max_x, max_y)) = occupied(&l) else { return };
+            let fill = if self.web { WEB_FILL } else if self.preview { 0.92 } else { 0.8 };
+            (scale, tx, ty) = fit_map((min_x, min_y, max_x, max_y), f64::from(f.client.2), f64::from(f.client.3), fill);
+            if !self.preview && !self.web {
                 let r = rounded_rect(min_x * scale + tx - 16.0, min_y * scale + ty - 16.0, (max_x - min_x) * scale + 32.0, (max_y - min_y) * scale + 32.0, 14.0);
                 cv.fill(r, &Fill::Solid(Rgba(12, 14, 22, 200)));
             }
@@ -421,7 +440,9 @@ impl OverlayView {
                 self.label(cv, &lang::t("You"), (at.0, at.1 - 22.0 * ms), color("player"), 12.0 * ms, true);
             }
         }
-        self.legend(cv, f, &l, ui, aligned);
+        if !self.web {
+            self.legend(cv, f, &l, ui, aligned);
+        }
     }
 
     fn render_mini(&mut self, cv: &mut Canvas, s: &Settings, f: &OverlayFrame, l: &Layout, me: P2, ui: f64) {

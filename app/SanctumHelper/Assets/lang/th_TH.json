@@ -234,5 +234,13 @@
  "D-pad up": "ปุ่มทิศขึ้น",
  "D-pad down": "ปุ่มทิศลง",
  "D-pad left": "ปุ่มทิศซ้าย",
- "D-pad right": "ปุ่มทิศขวา"
+ "D-pad right": "ปุ่มทิศขวา",
+ "Sanctum Helper live map": "Sanctum Helper แผนที่สด",
+ "Zoom in": "ซูมเข้า",
+ "Zoom out": "ซูมออก",
+ "Fit": "พอดีจอ",
+ "Follow me": "ติดตามฉัน",
+ "Waiting for a Sanctum…": "กำลังรอปูชนียสถาน…",
+ "Not in a Sanctum: this is the last map": "ไม่ได้อยู่ในปูชนียสถาน: นี่คือแผนที่ล่าสุด",
+ "Sanctum Helper isn't running": "Sanctum Helper ไม่ได้ทำงาน"
 }

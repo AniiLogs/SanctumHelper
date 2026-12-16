@@ -234,5 +234,13 @@
  "D-pad up": "Croix haut",
  "D-pad down": "Croix bas",
  "D-pad left": "Croix gauche",
- "D-pad right": "Croix droite"
+ "D-pad right": "Croix droite",
+ "Sanctum Helper live map": "Sanctum Helper : carte en direct",
+ "Zoom in": "Zoom avant",
+ "Zoom out": "Zoom arrière",
+ "Fit": "Ajuster",
+ "Follow me": "Me suivre",
+ "Waiting for a Sanctum…": "En attente d'un Sanctuaire…",
+ "Not in a Sanctum: this is the last map": "Pas dans un Sanctuaire : voici la dernière carte",
+ "Sanctum Helper isn't running": "Sanctum Helper n'est pas lancé"
 }

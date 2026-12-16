@@ -234,5 +234,13 @@
  "D-pad up": "Direcional para cima",
  "D-pad down": "Direcional para baixo",
  "D-pad left": "Direcional para a esquerda",
- "D-pad right": "Direcional para a direita"
+ "D-pad right": "Direcional para a direita",
+ "Sanctum Helper live map": "Sanctum Helper: mapa ao vivo",
+ "Zoom in": "Aproximar",
+ "Zoom out": "Afastar",
+ "Fit": "Ajustar",
+ "Follow me": "Seguir-me",
+ "Waiting for a Sanctum…": "Aguardando um Santuário…",
+ "Not in a Sanctum: this is the last map": "Fora de um Santuário: este é o último mapa",
+ "Sanctum Helper isn't running": "O Sanctum Helper não está aberto"
 }

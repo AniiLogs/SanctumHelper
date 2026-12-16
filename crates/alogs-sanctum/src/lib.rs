@@ -22,3 +22,4 @@ pub mod engine;
 pub mod overlay;
 pub mod notices;
 pub mod hosted;
+pub mod web_map;

@@ -234,5 +234,13 @@
  "D-pad up": "Steuerkreuz oben",
  "D-pad down": "Steuerkreuz unten",
  "D-pad left": "Steuerkreuz links",
- "D-pad right": "Steuerkreuz rechts"
+ "D-pad right": "Steuerkreuz rechts",
+ "Sanctum Helper live map": "Sanctum Helper: Live-Karte",
+ "Zoom in": "Vergrößern",
+ "Zoom out": "Verkleinern",
+ "Fit": "Einpassen",
+ "Follow me": "Mir folgen",
+ "Waiting for a Sanctum…": "Warte auf ein Heiligtum…",
+ "Not in a Sanctum: this is the last map": "Nicht in einem Heiligtum: Das ist die letzte Karte",
+ "Sanctum Helper isn't running": "Sanctum Helper läuft nicht"
 }

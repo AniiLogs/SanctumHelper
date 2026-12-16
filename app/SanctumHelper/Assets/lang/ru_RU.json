@@ -234,5 +234,13 @@
  "D-pad up": "Крестовина вверх",
  "D-pad down": "Крестовина вниз",
  "D-pad left": "Крестовина влево",
- "D-pad right": "Крестовина вправо"
+ "D-pad right": "Крестовина вправо",
+ "Sanctum Helper live map": "Sanctum Helper: живая карта",
+ "Zoom in": "Приблизить",
+ "Zoom out": "Отдалить",
+ "Fit": "Вписать",
+ "Follow me": "Следовать за мной",
+ "Waiting for a Sanctum…": "Ожидание Святилища…",
+ "Not in a Sanctum: this is the last map": "Вы не в Святилище: это последняя карта",
+ "Sanctum Helper isn't running": "Sanctum Helper не запущен"
 }

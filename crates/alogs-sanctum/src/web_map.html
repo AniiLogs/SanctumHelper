@@ -1,0 +1,184 @@
+<!doctype html>
+<html lang="__LANG__">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="referrer" content="no-referrer">
+<title>__TITLE__</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #0c0e16; color: #e8ecf4; overflow: hidden;
+    font: 14px/1.35 system-ui, "Segoe UI", sans-serif; touch-action: none; user-select: none; -webkit-user-select: none; }
+  #stage { position: fixed; inset: 0; cursor: grab; }
+  #stage.dragging { cursor: grabbing; }
+  #map { position: absolute; left: 0; top: 0; transform-origin: 0 0; display: none; max-width: none; pointer-events: none; }
+  #me { position: absolute; left: 0; top: 0; width: 40px; height: 40px; margin: -20px 0 0 -20px; display: none; pointer-events: none; }
+  #me img { width: 100%; height: 100%; display: block; }
+  #me .dot { display: none; width: 18px; height: 18px; margin: 11px; border-radius: 50%; background: #5cb8ff; border: 3px solid #000; box-sizing: border-box; box-shadow: 0 0 0 8px rgba(92,184,255,.3); }
+  #me.nohead img { display: none; }
+  #me.nohead .dot { display: block; }
+  header { position: fixed; top: 10px; left: 10px; right: 10px; display: flex; gap: 8px; align-items: flex-start; pointer-events: none; }
+  #title { background: rgba(12,14,22,.82); border: 1px solid #2a3144; padding: 7px 11px; border-radius: 10px; max-width: 60%; }
+  #title:empty { display: none; }
+  #title .sub { color: #9aa4b8; font-size: 12px; }
+  .tools { margin-left: auto; display: flex; gap: 6px; pointer-events: auto; flex-wrap: wrap; justify-content: flex-end; }
+  button { background: rgba(24,28,40,.92); color: inherit; border: 1px solid #3a4258; border-radius: 10px; min-width: 42px; height: 42px;
+    font: inherit; font-size: 15px; padding: 0 12px; cursor: pointer; }
+  button:hover { border-color: #5cb8ff; }
+  button[aria-pressed="true"] { background: #23497f; border-color: #5cb8ff; }
+  button.big { font-size: 22px; line-height: 1; padding: 0; }
+  #msg { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; text-align: center; padding: 24px;
+    color: #9aa4b8; font-size: 18px; pointer-events: none; }
+  #msg:empty { display: none; }
+</style>
+</head>
+<body>
+<div id="stage"><img id="map" alt="" draggable="false"><div id="me"><img alt="" draggable="false"><div class="dot"></div></div></div>
+<header>
+  <div id="title"></div>
+  <div class="tools">
+    <button id="zoomIn" class="big" type="button">+</button>
+    <button id="zoomOut" class="big" type="button">&minus;</button>
+    <button id="fit" type="button"></button>
+    <button id="follow" type="button" aria-pressed="false"></button>
+  </div>
+</header>
+<div id="msg"></div>
+<script>
+"use strict";
+const W = __WORDS__;
+const code = new URLSearchParams(location.search).get("code");
+const q = code ? "code=" + encodeURIComponent(code) : "";
+const $ = (id) => document.getElementById(id);
+const stage = $("stage"), map = $("map"), me = $("me"), arrow = me.querySelector("img");
+arrow.src = q ? "arrow.png?" + q : "arrow.png";
+$("zoomIn").title = W.zoomIn; $("zoomIn").setAttribute("aria-label", W.zoomIn);
+$("zoomOut").title = W.zoomOut; $("zoomOut").setAttribute("aria-label", W.zoomOut);
+$("fit").textContent = W.fit; $("follow").textContent = W.follow;
+
+// view: screen = picture * z + (ox, oy)
+let z = 1, ox = 0, oy = 0, iw = 0, ih = 0, fitted = false, follow = false;
+let version = null, target = null, shown = null, heading = null, shownHeading = null, fresh = true, live = false;
+
+const fitZoom = () => (iw && ih) ? Math.min(innerWidth / iw, innerHeight / ih) : 1;
+const clampZoom = (v) => Math.min(Math.max(v, fitZoom() * 0.5), Math.max(fitZoom() * 12, 3));
+function fit() {
+  if (!iw) return;
+  z = fitZoom(); ox = (innerWidth - iw * z) / 2; oy = (innerHeight - ih * z) / 2; fitted = true;
+}
+function zoomAt(factor, cx, cy) {
+  const nz = clampZoom(z * factor);
+  ox = cx - (cx - ox) * nz / z; oy = cy - (cy - oy) * nz / z; z = nz;
+}
+function setFollow(on) { follow = on; $("follow").setAttribute("aria-pressed", String(on)); }
+
+$("zoomIn").onclick = () => zoomAt(1.4, innerWidth / 2, innerHeight / 2);
+$("zoomOut").onclick = () => zoomAt(1 / 1.4, innerWidth / 2, innerHeight / 2);
+$("fit").onclick = () => { setFollow(false); fit(); };
+$("follow").onclick = () => setFollow(!follow);
+addEventListener("keydown", (e) => {
+  if (e.key === "+" || e.key === "=") zoomAt(1.25, innerWidth / 2, innerHeight / 2);
+  else if (e.key === "-" || e.key === "_") zoomAt(1 / 1.25, innerWidth / 2, innerHeight / 2);
+  else if (e.key === "0") { setFollow(false); fit(); }
+  else if (e.key === "f" || e.key === "F") setFollow(!follow);
+});
+stage.addEventListener("wheel", (e) => { e.preventDefault(); zoomAt(Math.exp(-e.deltaY * (e.deltaMode ? 0.05 : 0.0015)), e.clientX, e.clientY); }, { passive: false });
+stage.addEventListener("dblclick", (e) => zoomAt(1.6, e.clientX, e.clientY));
+
+// drag to pan, two fingers to pinch
+const pointers = new Map();
+let last = null;
+function gesture() {
+  const pts = [...pointers.values()];
+  const cx = pts.reduce((a, p) => a + p.x, 0) / pts.length, cy = pts.reduce((a, p) => a + p.y, 0) / pts.length;
+  const d = pts.length > 1 ? Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y) : 0;
+  return { cx, cy, d, n: pts.length };
+}
+stage.addEventListener("pointerdown", (e) => {
+  stage.setPointerCapture(e.pointerId); pointers.set(e.pointerId, { x: e.clientX, y: e.clientY }); last = gesture(); stage.classList.add("dragging");
+});
+stage.addEventListener("pointermove", (e) => {
+  if (!pointers.has(e.pointerId)) return;
+  pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  const g = gesture();
+  if (last && g.n === last.n) {
+    if (Math.abs(g.cx - last.cx) + Math.abs(g.cy - last.cy) > 0.5) setFollow(false);
+    ox += g.cx - last.cx; oy += g.cy - last.cy;
+    if (g.n > 1 && last.d > 0) zoomAt(g.d / last.d, g.cx, g.cy);
+  }
+  last = g;
+});
+function lift(e) { pointers.delete(e.pointerId); last = pointers.size ? gesture() : null; if (!pointers.size) stage.classList.remove("dragging"); }
+stage.addEventListener("pointerup", lift);
+stage.addEventListener("pointercancel", lift);
+let size = [innerWidth, innerHeight];
+addEventListener("resize", () => {
+  // keep the same middle
+  ox += (innerWidth - size[0]) / 2; oy += (innerHeight - size[1]) / 2; size = [innerWidth, innerHeight];
+});
+
+map.onload = () => {
+  const changed = map.naturalWidth !== iw || map.naturalHeight !== ih;
+  iw = map.naturalWidth; ih = map.naturalHeight; map.style.display = "block";
+  if (!fitted || changed) fit();
+};
+
+function show(s) {
+  live = !!s.live;
+  if (s.v && s.v !== version) { version = s.v; map.src = "map.png?v=" + encodeURIComponent(s.v) + (q ? "&" + q : ""); }
+  const title = $("title");
+  if (s.v) {
+    title.textContent = s.title || "";
+    const sub = document.createElement("div"); sub.className = "sub";
+    sub.textContent = live ? (s.difficulty || "") : W.notLive;
+    if (sub.textContent) title.appendChild(sub);
+    $("msg").textContent = "";
+  } else {
+    title.textContent = "";
+    $("msg").textContent = W.waiting;
+  }
+  target = s.player ? { x: s.player[0], y: s.player[1] } : null;
+  if (!target) shown = null;
+  heading = typeof s.heading === "number" ? s.heading : null;
+  fresh = s.fresh !== false;
+}
+
+async function poll() {
+  try {
+    const r = await fetch("state" + (q ? "?" + q : ""), { cache: "no-store" });
+    if (!r.ok) throw new Error(String(r.status));
+    show(await r.json());
+  } catch {
+    $("msg").textContent = W.offline;
+    target = null; shown = null;
+  }
+  setTimeout(poll, document.hidden ? 1000 : 100);
+}
+
+let t0 = performance.now();
+function frame(t) {
+  const dt = Math.min((t - t0) / 1000, 0.25); t0 = t;
+  const k = Math.min(1, dt * 12);
+  if (target) {
+    if (!shown) shown = { ...target };
+    else { shown.x += (target.x - shown.x) * k; shown.y += (target.y - shown.y) * k; }
+    if (follow) { const a = Math.min(1, dt * 6); ox += (innerWidth / 2 - (shown.x * z + ox)) * a; oy += (innerHeight / 2 - (shown.y * z + oy)) * a; }
+  }
+  if (heading === null) shownHeading = null;
+  else if (shownHeading === null) shownHeading = heading;
+  else { const d = ((heading - shownHeading + 540) % 360) - 180; shownHeading += d * k; }
+  map.style.transform = `translate(${ox}px, ${oy}px) scale(${z})`;
+  if (shown && iw) {
+    me.style.display = "block";
+    me.classList.toggle("nohead", shownHeading === null);
+    me.style.opacity = fresh ? "1" : "0.55";
+    me.style.transform = `translate(${shown.x * z + ox}px, ${shown.y * z + oy}px) rotate(${shownHeading || 0}deg)`;
+  } else me.style.display = "none";
+  requestAnimationFrame(frame);
+}
+$("title").textContent = "";
+$("msg").textContent = W.waiting;
+poll();
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
