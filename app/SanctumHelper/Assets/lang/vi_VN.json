@@ -234,5 +234,13 @@
  "D-pad up": "D-pad lên",
  "D-pad down": "D-pad xuống",
  "D-pad left": "D-pad trái",
- "D-pad right": "D-pad phải"
+ "D-pad right": "D-pad phải",
+ "Sanctum Helper live map": "Sanctum Helper: bản đồ trực tiếp",
+ "Zoom in": "Phóng to",
+ "Zoom out": "Thu nhỏ",
+ "Fit": "Vừa khung",
+ "Follow me": "Theo tôi",
+ "Waiting for a Sanctum…": "Đang chờ Thánh Điện…",
+ "Not in a Sanctum: this is the last map": "Không ở trong Thánh Điện: đây là bản đồ gần nhất",
+ "Sanctum Helper isn't running": "Sanctum Helper không chạy"
 }

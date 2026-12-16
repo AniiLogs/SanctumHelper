@@ -234,5 +234,13 @@
  "D-pad up": "D-pad atas",
  "D-pad down": "D-pad bawah",
  "D-pad left": "D-pad kiri",
- "D-pad right": "D-pad kanan"
+ "D-pad right": "D-pad kanan",
+ "Sanctum Helper live map": "Sanctum Helper: peta langsung",
+ "Zoom in": "Perbesar",
+ "Zoom out": "Perkecil",
+ "Fit": "Pas",
+ "Follow me": "Ikuti saya",
+ "Waiting for a Sanctum…": "Menunggu Suaka…",
+ "Not in a Sanctum: this is the last map": "Tidak di Suaka: ini peta terakhir",
+ "Sanctum Helper isn't running": "Sanctum Helper tidak berjalan"
 }

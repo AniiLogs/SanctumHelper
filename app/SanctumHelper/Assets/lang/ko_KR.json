@@ -234,5 +234,13 @@
  "D-pad up": "방향 패드 위",
  "D-pad down": "방향 패드 아래",
  "D-pad left": "방향 패드 왼쪽",
- "D-pad right": "방향 패드 오른쪽"
+ "D-pad right": "방향 패드 오른쪽",
+ "Sanctum Helper live map": "Sanctum Helper 실시간 지도",
+ "Zoom in": "확대",
+ "Zoom out": "축소",
+ "Fit": "전체 보기",
+ "Follow me": "나 따라가기",
+ "Waiting for a Sanctum…": "지하 궁전 대기 중…",
+ "Not in a Sanctum: this is the last map": "지하 궁전 밖: 마지막 지도입니다",
+ "Sanctum Helper isn't running": "Sanctum Helper가 실행 중이 아닙니다"
 }

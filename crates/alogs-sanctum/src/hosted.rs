@@ -359,6 +359,8 @@ impl Hosted {
             "windowCapture": st.using_window_capture,
             "sharedCapture": crate::shared_capture::in_use(),
             "lastMatch": st.last_match_info,
+            // the live map page's addresses (web_map.rs): {local, network}; network only with its switch on
+            "webMap": crate::web_map::urls_json(),
         })
     }
 

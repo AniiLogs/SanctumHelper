@@ -74,6 +74,13 @@ pub struct Settings {
     /// light-probe line though the island loaded), Some(false) on, None not known yet. Off, the log can't name the
     /// Sanctum, and the party screen shows a hint to turn it on (engine/baked_gi.rs).
     pub baked_gi_off: Option<bool>,
+    /// The live map page (web_map.rs) answers other devices on the network too, with `web_map_code` in its address.
+    /// Off: only this PC (localhost).
+    pub web_map_network: bool,
+    /// The live map page's port (the next free one of the 10 from here if it is taken).
+    pub web_map_port: i64,
+    /// The private code other devices need in the address; made when the network switch first goes on.
+    pub web_map_code: String,
 }
 
 impl Default for Settings {
@@ -89,6 +96,9 @@ impl Default for Settings {
             run_layout_time: "0001-01-01T00:00:00".into(), party_goal_region: RegionF { x: 740.0, y: 6.0, w: 400.0, h: 54.0 },
             minimap_region: RegionF { x: 75.0, y: 32.0, w: 210.0, h: 210.0 },
             baked_gi_off: None,
+            web_map_network: false,
+            web_map_port: 47615,
+            web_map_code: String::new(),
         }
     }
 }

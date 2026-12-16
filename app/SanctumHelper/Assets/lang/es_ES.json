@@ -234,5 +234,13 @@
  "D-pad up": "Cruceta arriba",
  "D-pad down": "Cruceta abajo",
  "D-pad left": "Cruceta izquierda",
- "D-pad right": "Cruceta derecha"
+ "D-pad right": "Cruceta derecha",
+ "Sanctum Helper live map": "Sanctum Helper: mapa en vivo",
+ "Zoom in": "Acercar",
+ "Zoom out": "Alejar",
+ "Fit": "Ajustar",
+ "Follow me": "Seguirme",
+ "Waiting for a Sanctum…": "Esperando un Santuario…",
+ "Not in a Sanctum: this is the last map": "No estás en un Santuario: este es el último mapa",
+ "Sanctum Helper isn't running": "Sanctum Helper no está en marcha"
 }

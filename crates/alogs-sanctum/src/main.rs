@@ -20,6 +20,7 @@ use alogs_sanctum::overlay::canvas::Rgba;
 use alogs_sanctum::overlay::view::difficulty_color;
 use alogs_sanctum::overlay::window::OverlayWindow;
 use alogs_sanctum::settings::{self, Settings};
+use alogs_sanctum::web_map::WebMap;
 use alogs_sanctum::{engine, lang, log, vision};
 use std::path::PathBuf;
 use std::sync::mpsc::channel;
@@ -136,6 +137,9 @@ fn main() {
         let _ = ltx.send(());
     });
     eng.start();
+    // the live map page for a browser (this PC; other devices with the network switch on)
+    let web = WebMap::start(db.clone(), settings.clone());
+    web.ensure_code();
     let mut host = if hosted_mode {
         let parent = arg_after(&args, "--parent").and_then(|p| p.parse::<u32>().ok());
         log::write("hosted by the aLogs app");
@@ -147,6 +151,7 @@ fn main() {
     loop {
         let t0 = Instant::now();
         for f in frames.try_iter() {
+            web.frame(&f);
             overlay.apply(f);
         }
         for (text, diff) in notes.try_iter() {
@@ -170,6 +175,7 @@ fn main() {
             }
             if asks.settings_changed {
                 overlay.apply_capture_mode(false);
+                web.ensure_code();
             }
             language |= asks.language_changed;
         }

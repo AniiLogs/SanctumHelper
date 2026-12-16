@@ -49,6 +49,10 @@ To uninstall, use Windows **Settings → Apps → Installed apps → Sanctum Hel
 - **Island:** outside the Sanctum the map switches to the island, with Sanctum entrances and
   the possible Egg Boat spots.
 - **Notifications** in the top-right corner when the difficulty or the Sanctum is found.
+- **Live map in a browser:** open `http://localhost:47615/` on the same PC (another monitor) to see
+  the whole map with you on it, with zoom, pan, fit and follow. With **Other devices on my network**
+  on (aLogs' Sanctum Helper page), a phone or tablet on the same network can open it too, with the
+  private code in its address. It draws nothing while no page is open.
 
 Everything is in the tray icon's **Settings** window, including a browser for every Lost
 Sanctum layout.
