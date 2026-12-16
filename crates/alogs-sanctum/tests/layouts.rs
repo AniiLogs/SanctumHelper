@@ -354,3 +354,22 @@ fn shipped_key_and_boss_rooms_follow_the_games_data() {
     }
     assert_eq!(bosses, 13);
 }
+
+#[test]
+fn twin_key_rooms_are_found() {
+    let assets = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../app/SanctumHelper/Assets");
+    if !assets.exists() { eprintln!("skipped: app/SanctumHelper/Assets missing"); return; }
+    let db = LayoutDb::load(&assets).unwrap();
+    // Layout 76: rooms 4 and 7 are the same key room, same turn, drawn apart
+    let l = db.by_number(76).unwrap();
+    let centre = |id: i64| { let r = l.rooms.iter().find(|r| r.id == id).unwrap(); (r.img[0], r.img[1]) };
+    let (a, b) = (centre(4), centre(7));
+    assert!(l.twin_rooms(a, b), "Layout 76's two key rooms");
+    assert!(!l.twin_rooms(a, a), "one room is not its own twin");
+    assert!(!l.twin_rooms(a, centre(1)), "a key room and the orange room");
+    for n in [73, 74] {
+        let l = db.by_number(n).unwrap();
+        let keys: Vec<_> = l.rooms.iter().filter(|r| r.prefab.ends_with("_Key")).map(|r| (r.img[0], r.img[1])).collect();
+        assert!(keys.len() >= 2 && l.twin_rooms(keys[0], keys[1]), "Layout {n}'s key rooms");
+    }
+}

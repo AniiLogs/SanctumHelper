@@ -27,6 +27,7 @@ pub struct Room {
     pub door: Option<Door>,
     pub world: Vec<f64>,
     pub img: Vec<f64>,
+    pub yaw: f64,
 }
 
 #[derive(Clone, Debug, Default, Deserialize)]
@@ -135,6 +136,20 @@ impl Layout {
         }
         let (x, z) = (r.world[0], r.world[1]);
         Some([w.ox + (x - h) * w.sx, w.oy - (z + h) * w.sz, w.ox + (x + h) * w.sx, w.oy - (z - h) * w.sz])
+    }
+
+    /// The room whose square on the map art holds a point.
+    pub fn room_at(&self, p: (f64, f64)) -> Option<&Room> {
+        self.rooms.iter().find(|r| self.room_rect(r).is_some_and(|q| p.0 >= q[0] && p.0 <= q[2] && p.1 >= q[1] && p.1 <= q[3]))
+    }
+
+    /// Two points in two different rooms built the same (same prefab, same turn): on the map art those rooms look
+    /// exactly alike (Layouts 73, 74 and 76 have two identical key rooms), so the minimap can't tell them apart.
+    pub fn twin_rooms(&self, a: (f64, f64), b: (f64, f64)) -> bool {
+        match (self.room_at(a), self.room_at(b)) {
+            (Some(x), Some(y)) => x.id != y.id && x.prefab == y.prefab && { let d = (x.yaw - y.yaw).rem_euclid(360.0); !(1.0..=359.0).contains(&d) },
+            _ => false,
+        }
     }
 
     pub fn nest_count(&self) -> usize {
