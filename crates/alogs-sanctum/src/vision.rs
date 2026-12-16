@@ -424,8 +424,8 @@ impl MinimapTracker {
         };
         let t = now();
         let floors = LayoutDb::floor_count(layout);
-        let mut best: Option<(P2, f64, f64, f64, usize)> = None;
-        let mut per_floor: HashMap<usize, (P2, f64, f64, f64, usize)> = HashMap::new();
+        let mut best: Option<(P2, f64, f64, f64, usize, P2)> = None;
+        let mut per_floor: HashMap<usize, (P2, f64, f64, f64, usize, P2)> = HashMap::new();
         let mut all_floors = true;
         let others_due = t - self.other_floors_at >= 0.045;
         let mut order: Vec<usize> = (0..floors).collect();
@@ -453,9 +453,12 @@ impl MinimapTracker {
                 cv2::clean_scores(&mut res);
                 let (max, loc, sx, sy) = peak(&res);
                 cv2::circle_f(&mut res, loc.0 as i64, loc.1 as i64, (50.0 * kk) as i64, -1.0);
-                let max2 = f64::from(res.min_max_loc().1);
+                let (_, m2, _, loc2) = res.min_max_loc();
+                let max2 = f64::from(m2);
+                // where the 2nd best is: two identical rooms (the twin key rooms) give two equal peaks
+                let p2 = ((roi.0 as f64 + loc2.0 as f64 + tpl.w as f64 / 2.0) / kk, (roi.1 as f64 + loc2.1 as f64 + tpl.h as f64 / 2.0) / kk);
                 let p = ((roi.0 as f64 + loc.0 as f64 + sx + tpl.w as f64 / 2.0) / kk, (roi.1 as f64 + loc.1 as f64 + sy + tpl.h as f64 / 2.0) / kk);
-                let cand = (p, f64::from(max), max2, s, fl);
+                let cand = (p, f64::from(max), max2, s, fl, p2);
                 if per_floor.get(&fl).is_none_or(|pf| cand.1 > pf.1) {
                     per_floor.insert(fl, cand);
                 }
@@ -481,6 +484,16 @@ impl MinimapTracker {
         } else if all_floors {
             self.floor_votes = 0;
         }
+        // the two best spots tie in two rooms built alike (twin key rooms): the minimap can't tell them apart, so the
+        // one nearer the last fix is where the player walked in (they are drawn apart, each with its own door)
+        let tie = b.2 >= b.1 * 0.85;
+        let twins = tie && layout.twin_rooms(b.0, b.5);
+        if twins && let Some(l) = self.last {
+            let d = |p: P2| (p.0 - l.0).abs() + (p.1 - l.1).abs();
+            if d(b.5) < d(b.0) {
+                b.0 = b.5;
+            }
+        }
         self.last_score = b.1;
         self.last_info = format!("minimap {:.2} (2nd {:.2}) at ({:.0},{:.0}) s{:.2} level {} floor {floor_px}", b.1, b.2, b.0.0, b.0.1, b.3, b.4);
         let dt = (t - self.filter_time).clamp(0.005, 0.5);
@@ -489,11 +502,18 @@ impl MinimapTracker {
         let near_pred = tracking && recent && (b.0.0 - pred.0).abs() + (b.0.1 - pred.1).abs() < 30.0;
         let lost_for = (t - self.last_ok.max(self.seeded_at)).min(10.0);
         let near_last = tracking && !recent && self.last.is_some_and(|l| (b.0.0 - l.0).abs() + (b.0.1 - l.1).abs() < 120.0 + 40.0 * lost_for) && b.2 < b.1 * 0.75;
-        let ok = if tracking { b.1 >= if near_pred { 0.35 } else if recent { 0.45 } else if near_last { 0.38 } else { 0.55 } } else { b.1 >= 0.6 && b.2 < b.1 * 0.85 };
+        // while tracking, a near tie elsewhere (two places fit as well) moves the dot only next to where it was heading,
+        // or between twin rooms (settled above by the last fix); never by guessing between two different places
+        let ok = if tracking {
+            b.1 >= if near_pred { 0.35 } else if recent { 0.45 } else if near_last { 0.38 } else { 0.55 } && (near_pred || twins || !tie)
+        } else {
+            b.1 >= 0.6 && !tie
+        };
         if !ok {
             self.filter_time = t;
             if tracking && recent && t - self.last_ok < 0.6 {
                 self.vel = (self.vel.0 * 0.7, self.vel.1 * 0.7);
+                self.last_info += " (held where it was heading)";
                 self.last = Some(pred);
                 return Some(pred);
             }
