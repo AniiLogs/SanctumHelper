@@ -495,7 +495,11 @@ impl MinimapTracker {
             }
         }
         self.last_score = b.1;
-        self.last_info = format!("minimap {:.2} (2nd {:.2}) at ({:.0},{:.0}) s{:.2} level {} floor {floor_px}", b.1, b.2, b.0.0, b.0.1, b.3, b.4);
+        // the second best's place too: where a near tie came from (another room built alike, or a look-alike corridor)
+        self.last_info = format!(
+            "minimap {:.2} (2nd {:.2}) at ({:.0},{:.0}) s{:.2} level {} floor {floor_px}, 2nd at ({:.0},{:.0}){}",
+            b.1, b.2, b.0.0, b.0.1, b.3, b.4, b.5.0, b.5.1, if twins { " (twin rooms)" } else { "" }
+        );
         let dt = (t - self.filter_time).clamp(0.005, 0.5);
         let recent = t - self.last_ok < 1.0;
         let pred = self.last.map_or(b.0, |l| (l.0 + self.vel.0 * dt, l.1 + self.vel.1 * dt));
