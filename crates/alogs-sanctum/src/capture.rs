@@ -54,6 +54,33 @@ mod native {
         unsafe { GetForegroundWindow() as usize }
     }
 
+    /// Whose window is in front, without its name or title: Sanctum Helper's own, the aLogs app's or meter's, or
+    /// another program's.
+    pub fn front_owner() -> &'static str {
+        use windows_sys::Win32::Foundation::CloseHandle;
+        use windows_sys::Win32::System::Threading::{OpenProcess, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION, QueryFullProcessImageNameW};
+        let fg = foreground();
+        if fg == 0 {
+            return "no window";
+        }
+        let mut pid = 0u32;
+        unsafe { GetWindowThreadProcessId(h(fg), &mut pid) };
+        if pid == std::process::id() {
+            return "a Sanctum Helper window";
+        }
+        let p = unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid) };
+        if p.is_null() {
+            return "another program";
+        }
+        let mut buf = [0u16; 520];
+        let mut n = buf.len() as u32;
+        let ok = unsafe { QueryFullProcessImageNameW(p, PROCESS_NAME_WIN32, buf.as_mut_ptr(), &mut n) } != 0;
+        unsafe { CloseHandle(p) };
+        let path = if ok { String::from_utf16_lossy(&buf[..n as usize]).to_lowercase() } else { String::new() };
+        let exe = path.rsplit(['\\', '/']).next().unwrap_or_default();
+        if matches!(exe, "alogs.exe" | "alogs-app.exe" | "alogs-meter.exe") { "an aLogs window" } else { "another program" }
+    }
+
     pub fn client(hwnd: usize) -> Option<(i32, i32, i32, i32)> {
         let mut r = RECT { left: 0, top: 0, right: 0, bottom: 0 };
         if unsafe { GetClientRect(h(hwnd), &mut r) } == 0 {
@@ -98,6 +125,11 @@ impl GameWindow {
         self.handle != 0 && native::is_window(self.handle) && !native::is_iconic(self.handle)
     }
 
+    /// Whose window is in front (for the log): Sanctum Helper's, aLogs', or another program's, never its name.
+    pub fn front_owner() -> &'static str {
+        native::front_owner()
+    }
+
     /// In front (not while minimized: nothing should be read or shown then).
     pub fn is_foreground(&self) -> bool {
         self.handle != 0 && native::foreground() == self.handle && !native::is_iconic(self.handle)
@@ -133,6 +165,9 @@ impl GameWindow {
     }
     pub fn is_foreground(&self) -> bool {
         false
+    }
+    pub fn front_owner() -> &'static str {
+        "another program"
     }
     pub fn is_minimized(&self) -> bool {
         false
