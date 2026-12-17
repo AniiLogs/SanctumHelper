@@ -190,8 +190,35 @@ fn intersect(a: (i64, i64, i64, i64), b: (i64, i64, i64, i64)) -> (i64, i64, i64
 
 /// The colored parts of map icons (blue/cyan doors and eggs, the orange door), dilated.
 pub fn icon_mask(hsv: &Mat, margin: usize) -> Mat {
-    let m = cv::bitwise_or(&cv::in_range(hsv, &[85, 56, 91], &[130, 255, 255]), &cv::in_range(hsv, &[0, 121, 91], &[22, 255, 255]));
-    cv2::dilate(&m, &Kernel::rect(margin, margin))
+    cv2::dilate(&icon_colours(hsv), &Kernel::rect(margin, margin))
+}
+
+/// The biggest icon on the minimap at its 1080p size, either way (the shrine and door icons are about 30 px).
+const ICON_MAX_SIDE: f64 = 40.0;
+
+fn icon_colours(hsv: &Mat) -> Mat {
+    cv::bitwise_or(&cv::in_range(hsv, &[85, 56, 91], &[130, 255, 255]), &cv::in_range(hsv, &[0, 121, 91], &[22, 255, 255]))
+}
+
+/// The minimap's icons only: icon-coloured blobs no bigger than `max_side` px either way, widened by `margin`. Since
+/// Season 2 (10 Dec 2026) the minimap shows a dark blue sea around the rooms, which has the blue icons' colours: taken
+/// as an icon it erased up to 80% of the minimap (no floor and no "not floor" left there), and two places then fit
+/// about as well (players' reports, 1.0.15, 17 Dec 2026). The sea (saturation over 80 or value under 140 in its
+/// pictures) stays as "not floor"; pale water inside a room (S 64-65, V 153-161 there) is left out as before, unwidened,
+/// since the art may draw it as floor.
+pub fn minimap_icon_mask(hsv: &Mat, margin: usize, max_side: usize) -> Mat {
+    let raw = icon_colours(hsv);
+    let (lab, comps) = cv2::components(&raw);
+    let small: Vec<bool> = std::iter::once(false).chain(comps.iter().skip(1).map(|c| c.width <= max_side && c.height <= max_side)).collect();
+    let is_small = |l: u32| small.get(l as usize).copied().unwrap_or(false);
+    let icons = Mat { data: lab.iter().map(|&l| if is_small(l) { 255 } else { 0 }).collect(), ..raw.clone() };
+    let mut out = cv2::dilate(&icons, &Kernel::rect(margin, margin));
+    for (i, &l) in lab.iter().enumerate() {
+        if l != 0 && !is_small(l) && hsv.data[i * 3 + 1] <= 80 && hsv.data[i * 3 + 2] >= 140 {
+            out.data[i] = 255;
+        }
+    }
+    out
 }
 
 /// The minimap's explored floor at its 1080p size, as the tracker reads it while following: floor (255 = floor) and
@@ -200,6 +227,69 @@ pub fn minimap_floor_1080(minimap: &Mat, ui: f64) -> (Mat, Mat) {
     let small = cv::resize(minimap, 0, 0, TRACK_WORK / ui, TRACK_WORK / ui, Interp::Area);
     let (floor, _, _, disc) = minimap_floor(&small, TRACK_WORK);
     (floor, disc)
+}
+
+/// The view cone on the minimap, as an arc around the arrow (start and width, degrees clockwise from north): the
+/// brightest 50-130 degree arc of the ring around the arrow, at least 45 brighter than the rest of the ring.
+fn view_cone_arc(v: &Mat, r: f64) -> Option<(f64, f64)> {
+    const BINS: usize = 72;
+    let (cx, cy) = (v.w as f64 / 2.0, v.h as f64 / 2.0);
+    let (mut sum, mut n) = ([0f64; BINS], [0f64; BINS]);
+    for y in 0..v.h {
+        for x in 0..v.w {
+            let (dx, dy) = (x as f64 + 0.5 - cx, y as f64 + 0.5 - cy);
+            let d = (dx * dx + dy * dy).sqrt();
+            if d < r * 0.25 || d > r * 0.75 {
+                continue;
+            }
+            let b = ((dx.atan2(-dy).to_degrees().rem_euclid(360.0) / 5.0) as usize).min(BINS - 1);
+            sum[b] += f64::from(v.data[y * v.w + x]);
+            n[b] += 1.0;
+        }
+    }
+    let prof: Vec<f64> = (0..BINS).map(|b| if n[b] > 0.0 { sum[b] / n[b] } else { 0.0 }).collect();
+    const WIN: usize = 16;
+    let best = (0..BINS).max_by(|&a, &b| {
+        let s = |i: usize| (0..WIN).map(|j| prof[(i + j) % BINS]).sum::<f64>();
+        s(a).total_cmp(&s(b))
+    })?;
+    let mut inside: Vec<f64> = (0..WIN).map(|j| prof[(best + j) % BINS]).collect();
+    inside.sort_by(f64::total_cmp);
+    let mut rest: Vec<f64> = (WIN..BINS).map(|j| prof[(best + j) % BINS]).collect();
+    rest.sort_by(f64::total_cmp);
+    let (plateau, out) = (inside[WIN * 3 / 4], rest[rest.len() / 2]);
+    if plateau - out < 45.0 {
+        return None;
+    }
+    let level = out + 0.5 * (plateau - out);
+    let mid = (best + WIN / 2) as i64;
+    let at = |i: i64| prof[i.rem_euclid(BINS as i64) as usize];
+    let (mut lo, mut hi) = (mid, mid);
+    while at(lo - 1) >= level && mid - lo < 36 {
+        lo -= 1;
+    }
+    while at(hi + 1) >= level && hi - mid < 36 {
+        hi += 1;
+    }
+    let width = ((hi - lo + 1) * 5) as f64;
+    (50.0..=130.0).contains(&width).then(|| (((lo * 5) as f64).rem_euclid(360.0), width))
+}
+
+/// The view cone lifts whatever lies under it: over the dark sea (Season 2) or an unlit room the lifted ground passes
+/// the floor cut, and the minimap's "floor" became a wedge in front of the arrow that fits many places alike (players'
+/// reports, 1.0.15, 17 Dec 2026: Layouts 61 and 75, 9-14% of the minimap read as floor, nearly all of it the cone). The
+/// cone fades with distance, so no one cut tells lifted ground from floor under it: the cone's wedge is left out of
+/// the comparison (neither floor nor "not floor"), and the rest of the minimap places the player.
+fn leave_out_cone(floor: &mut Mat, disc: &mut Mat, v: &Mat, r: f64) {
+    let Some((start, width)) = view_cone_arc(v, r) else { return };
+    let (cx, cy) = (v.w as f64 / 2.0, v.h as f64 / 2.0);
+    for i in 0..floor.data.len() {
+        let (dx, dy) = ((i % v.w) as f64 + 0.5 - cx, (i / v.w) as f64 + 0.5 - cy);
+        if (dx.atan2(-dy).to_degrees() - start).rem_euclid(360.0) <= width {
+            floor.data[i] = 0;
+            disc.data[i] = 0;
+        }
+    }
 }
 
 /// Floor shape pixels of the minimap (the Sanctum tracker's reading of it): floor, compare mask, how much floor, and
@@ -235,7 +325,8 @@ fn minimap_floor(small: &Mat, work: f64) -> (Mat, Mat, usize, Mat) {
         }
     }
     floor = cv::bitwise_and(&cv::bitwise_or(&floor, &tan), &disc);
-    let icons = icon_mask(&hsv, ((15.0 * work) as usize).max(5));
+    leave_out_cone(&mut floor, &mut disc, &v, r as f64);
+    let icons = minimap_icon_mask(&hsv, ((15.0 * work) as usize).max(5), ((ICON_MAX_SIDE * work) as usize).max(8));
     for i in 0..floor.data.len() {
         if icons.data[i] != 0 {
             floor.data[i] = 0;
@@ -342,6 +433,12 @@ impl MinimapTracker {
         self.vel = (0.0, 0.0);
         self.seeded_at = now();
         self.filter_time = self.seeded_at;
+    }
+
+    /// Start tracking from a known spot at a known scale (replays of saved minimap pictures, which log both).
+    pub fn seed_at_scale(&mut self, p: P2, s: f64) {
+        self.seed(p);
+        self.scale = Some(s);
     }
 
     /// The scale the tracker settled on (minimap px per map-art px), once it has had a fix.
@@ -505,7 +602,9 @@ impl MinimapTracker {
         let pred = self.last.map_or(b.0, |l| (l.0 + self.vel.0 * dt, l.1 + self.vel.1 * dt));
         let near_pred = tracking && recent && (b.0.0 - pred.0).abs() + (b.0.1 - pred.1).abs() < 30.0;
         let lost_for = (t - self.last_ok.max(self.seeded_at)).min(10.0);
-        let near_last = tracking && !recent && self.last.is_some_and(|l| (b.0.0 - l.0).abs() + (b.0.1 - l.1).abs() < 120.0 + 40.0 * lost_for) && b.2 < b.1 * 0.75;
+        // a tie between twin rooms is settled above (the one nearer the last fix), so it doesn't stop a fix near the
+        // last one: Layout 75 (1.0.15, 17 Dec 2026) refused 0.49 there, under the 0.55 asked of a fix far away
+        let near_last = tracking && !recent && self.last.is_some_and(|l| (b.0.0 - l.0).abs() + (b.0.1 - l.1).abs() < 120.0 + 40.0 * lost_for) && (b.2 < b.1 * 0.75 || twins);
         // while tracking, a near tie elsewhere (two places fit as well) moves the dot only next to where it was heading,
         // or between twin rooms (settled above by the last fix); never by guessing between two different places
         let ok = if tracking {
@@ -1514,6 +1613,50 @@ mod tests {
             prev = Some(c);
         }
         a
+    }
+
+    fn paint(m: &mut Mat, x0: usize, y0: usize, x1: usize, y1: usize, bgr: [u8; 3]) {
+        for y in y0..y1 {
+            for x in x0..x1 {
+                m.data[(y * m.w + x) * 3..(y * m.w + x) * 3 + 3].copy_from_slice(&bgr);
+            }
+        }
+    }
+
+    #[test]
+    fn the_sea_stays_not_floor_and_only_icons_are_cut() {
+        // Season 2's dark blue sea around a grey corridor, and one small bright blue icon on the corridor
+        let mut m = Mat::new(210, 210, 3);
+        paint(&mut m, 0, 0, 210, 210, [150, 100, 60]);
+        paint(&mut m, 95, 0, 115, 210, [180, 180, 180]);
+        paint(&mut m, 97, 150, 113, 166, [235, 160, 40]);
+        let (floor, _, _, disc) = minimap_floor(&m, 1.0);
+        let at = |m: &Mat, x: usize, y: usize| m.data[y * m.w + x] != 0;
+        assert!(at(&disc, 40, 105) && !at(&floor, 40, 105), "the sea is compared, as no floor");
+        assert!(at(&floor, 105, 40), "the corridor is floor");
+        assert!(!at(&disc, 105, 158), "the icon is left out");
+    }
+
+    #[test]
+    fn the_view_cone_is_left_out() {
+        // dark ground, a room south of the arrow, and the pale cone opening north over the ground
+        let mut m = Mat::new(210, 210, 3);
+        m.data.fill(40);
+        paint(&mut m, 60, 130, 150, 190, [180, 180, 180]);
+        let (c, n) = (105.0, 210);
+        for y in 0..n {
+            for x in 0..n {
+                let (dx, dy) = (x as f64 + 0.5 - c, y as f64 + 0.5 - c);
+                if dy < 0.0 && dx.abs() < -dy * 0.9 && (dx * dx + dy * dy).sqrt() < 92.0 {
+                    paint(&mut m, x, y, x + 1, y + 1, [175, 172, 170]);
+                }
+            }
+        }
+        let (floor, _, _, disc) = minimap_floor(&m, 1.0);
+        let at = |m: &Mat, x: usize, y: usize| m.data[y * m.w + x] != 0;
+        assert!(!at(&floor, 105, 50) && !at(&disc, 105, 50), "the cone is neither floor nor compared");
+        assert!(at(&floor, 105, 160), "the room is floor");
+        assert!(at(&disc, 30, 105), "the rest of the minimap is compared");
     }
 
     /// The minimap the game would draw around art spot p at `s` screen px per art px (dark ground, grey floor).

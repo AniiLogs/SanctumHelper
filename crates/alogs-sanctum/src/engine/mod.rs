@@ -883,7 +883,7 @@ impl Core {
             self.island_probation = 0;
             self.forget_island_searches = true;
             if self.was_in_front {
-                self.hide_all("the game left the front (alt-tab)");
+                self.hide_all(&format!("the game left the front (alt-tab, {} in front)", crate::capture::GameWindow::front_owner()));
             } else {
                 self.hide_mini();
             }
