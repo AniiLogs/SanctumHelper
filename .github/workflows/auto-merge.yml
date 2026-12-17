@@ -1,17 +1,30 @@
 name: Auto-merge
 
-# Turns on auto-merge (squash) for every pull request a team member opens, so it merges by itself once the required
-# checks pass, without anyone having to remember the button (docs/working-together.md in AniiLogs/aLogs).
+# Turns on auto-merge (squash) for every pull request a team member opens, so it merges by itself once its build
+# passes, without anyone having to remember the button (docs/working-together.md in AniiLogs/aLogs).
 # Only for branches in this repository (pushing one takes write access): a PR from a stranger's fork is never set to
 # merge itself. Draft PRs wait until they're marked ready. Nothing from the PR is checked out or run.
 
+# The trigger is pull_request (not pull_request_target, which GitHub blocks on public repositories by default since
+# Dec 2026: every run of this workflow failed to start from 13 to 17 Dec). A PR from a branch in this repository gets a
+# token with the permissions below, a fork's gets read only.
+
+# Merging into main publishes a release when plugin.json's version rose (build.yml, on main's push). A merge enabled
+# with the workflow's own GITHUB_TOKEN is pushed as github-actions, and GitHub starts no workflows for that push, so
+# the release would never be built. The merge is enabled with the AUTO_MERGE_TOKEN secret (a maintainer's fine-grained
+# token: Contents + Pull requests, read and write, on this repository) so it counts as theirs; without it the PR is
+# left for the merge button.
+
+# main has no required checks, so auto-merge would merge at once: the job first waits for this PR's Build to pass.
 on:
-  pull_request_target:
+  pull_request:
     types: [opened, reopened, ready_for_review]
 
 permissions:
-  contents: write
-  pull-requests: write
+  contents: read
+  pull-requests: read
+  checks: read
+  statuses: read
 
 jobs:
   enable:
@@ -19,10 +32,26 @@ jobs:
       !github.event.pull_request.draft &&
       github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 75
     steps:
-      - name: Enable auto-merge
+      - name: Wait for the build, then enable auto-merge
         env:
+          OWNER_TOKEN: ${{ secrets.AUTO_MERGE_TOKEN }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           PR: ${{ github.event.pull_request.html_url }}
-        run: gh pr merge --auto --squash "$PR" || echo "Auto-merge could not be turned on; use the PR's button."
+        run: |
+          if [ -z "$OWNER_TOKEN" ]; then
+            echo "No AUTO_MERGE_TOKEN secret: a merge by this workflow wouldn't publish the release. Use the PR's merge button."
+            exit 0
+          fi
+          # the build of the PR's newest commit (the check run is named after build.yml's job)
+          for i in $(seq 1 140); do
+            state=$(gh pr checks "$PR" --json name,bucket -q '[.[] | select(.name == "build")][0].bucket' 2>/dev/null || true)
+            case "$state" in
+              pass) break ;;
+              fail|cancel) echo "The build didn't pass: left for a look."; exit 0 ;;
+            esac
+            sleep 30
+          done
+          if [ "$state" != "pass" ]; then echo "The build didn't finish in time: use the PR's merge button."; exit 0; fi
+          GH_TOKEN="$OWNER_TOKEN" gh pr merge --auto --squash "$PR" || echo "Auto-merge could not be turned on (token missing access?); use the PR's button."
