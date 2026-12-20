@@ -271,9 +271,14 @@ impl Core {
             Some(cur) if self.on_island && since(self.island_time) < 3.0 => Some((cur.0 + step.map_or(0.0, |s| s.0), cur.1 + step.map_or(0.0, |s| s.1))),
             _ => None,
         };
+        if self.paths_step(now, *log_now) {
+            return;
+        }
         // a Sanctum portal icon in view pins the position exactly, even on open ground
         if self.island_search.is_none()
             && let Some(lm) = self.island_landmark(mm, &shrunk, ui, &isl)
+            // the orange door's icon is close enough to the blue one's to be taken for it: not against the paths
+            && !(since(self.paths_fix_at) < 5.0 && self.island_player.is_some_and(|p| manhattan(lm, p) > 80.0))
         {
             if self.sanctum_vetoes_island(mm, ui, now, sanctum, *log_now, "island: a portal icon") {
                 return;
@@ -323,11 +328,15 @@ impl Core {
             self.island_search = Some(std::thread::spawn(move || tracker.lock().unwrap().locate(&shot, &isl2, ui, true)));
             return;
         }
+        // the colours don't say it well: what the paths say is looked at beside it
+        if self.on_island && (ip.is_none() || self.island_tracker().last_score < WEAK_COLOUR) {
+            self.start_paths_search(mm, ui, &isl);
+        }
         if *log_now {
             let info = self.island_tracker().last_info.clone();
             crate::log::write(&format!("{info} -> {}{}", if ip.is_none() { "rejected" } else { "ok" }, if self.odo_still { " (standing still)" } else { "" }));
             // the island's weak spots (mostly by the Sanctum doors): their minimap pictures, to see what's there
-            let weak = ip.is_none() || self.island_tracker().last_score < 0.55;
+            let weak = ip.is_none() || self.island_tracker().last_score < WEAK_COLOUR;
             if weak && self.settings().save_debug_frames {
                 self.save_debug_with(mm, if ip.is_none() { "island_rejected" } else { "island_weak" }, &info);
             }
@@ -351,6 +360,15 @@ impl Core {
             let mut t = self.island_tracker();
             t.reset();
             t.seed(self.last_landmark);
+            return;
+        }
+        // the same beside a clear fix by the paths, until the colours match well again
+        if since(self.paths_fix_at) < 5.0
+            && self.island_tracker().last_score < 0.75
+            && let Some(cur) = dead.or(self.island_player)
+            && manhattan(ip, cur) > 60.0
+        {
+            self.move_on_island(cur, now);
             return;
         }
         // a whole-island hit confirmed by its local fixes (below) is the island for sure
@@ -427,6 +445,43 @@ impl Core {
         self.on_island = true;
         self.island_player = Some(ip);
         self.island_time = Some(grabbed_at);
+    }
+
+    /// Looks where the minimap's paths are on the whole island, in the background: about half a second of one core, at
+    /// most every 1.5 s, and only while the colour match is weak.
+    fn start_paths_search(&mut self, mm: &Mat, ui: f64, isl: &Layout) {
+        if self.paths_search.is_some() || self.last_paths_search.is_some_and(|t| t.elapsed() < Duration::from_millis(1500)) {
+            return;
+        }
+        self.last_paths_search = Some(Instant::now());
+        let (shot, arts, isl, paths) = (mm.clone(), self.arts.clone(), isl.clone(), self.island_paths.clone());
+        self.paths_search = Some(std::thread::spawn(move || {
+            let art = arts.get(&isl, 0)?.bgr();
+            paths.get_or_init(|| crate::island_paths::IslandPaths::new(&art)).find(&shot, ui, &art)
+        }));
+    }
+
+    /// Picks up a finished paths search: true when it moved the player. Only on the island already: the paths place the
+    /// player there, they don't decide between it and the Sanctum.
+    fn paths_step(&mut self, now: Instant, log_now: bool) -> bool {
+        if !self.paths_search.as_ref().is_some_and(|h| h.is_finished()) {
+            return false;
+        }
+        let found = self.paths_search.take().unwrap().join().ok().flatten();
+        let Some(f) = found.filter(|f| f.clear() && self.on_island) else { return false };
+        self.paths_fix_at = Some(now);
+        let off = self.island_player.map_or(f64::MAX, |p| manhattan(p, f.at));
+        // a search takes about half a second: the player moved on a little since its picture
+        if off <= 40.0 {
+            self.island_time = Some(now);
+            return false;
+        }
+        if log_now || off > 100.0 {
+            crate::log::write(&format!("island: placed by its paths at ({:.0},{:.0}), {:.2} (2nd {:.2})", f.at.0, f.at.1, f.score, f.second));
+        }
+        self.island_arrival = None;
+        self.move_on_island(f.at, now);
+        true
     }
 
     /// Just arrived on the island: try the known arrival spots (boat landings at a run's start; out of the Sanctum,
@@ -722,6 +777,9 @@ impl Core {
         Some(scored[0].0)
     }
 }
+
+/// Below this the island's colour match is weak: its spot may be a look-alike, so the paths are looked at too.
+const WEAK_COLOUR: f64 = 0.55;
 
 /// The minimap's middle stood still between two pictures: at most this share of its pixels (the cone and marker left
 /// out) changed by more than STILL_LEVELS grey levels. A path line scrolling by while walking changes its two edges,

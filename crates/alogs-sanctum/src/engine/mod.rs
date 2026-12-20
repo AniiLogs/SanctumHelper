@@ -341,6 +341,14 @@ pub struct Core {
     pub island_door: Option<P2>,
     pub island_door_kind: Option<String>,
     pub island_search: Option<JoinHandle<Option<P2>>>,
+    /// The island's art ready for the paths search (island_paths.rs): made by the first search of a run, let go with
+    /// the run's maps.
+    pub island_paths: Arc<std::sync::OnceLock<crate::island_paths::IslandPaths>>,
+    /// A paths search under way (started while the colour match is weak), and when the last one began.
+    pub paths_search: Option<JoinHandle<Option<crate::island_paths::Found>>>,
+    pub last_paths_search: Option<Instant>,
+    /// When the paths last said clearly where on the island the player is.
+    pub paths_fix_at: Option<Instant>,
     /// The game left the front: the island tracker forgets its last whole-island search before the next one.
     pub forget_island_searches: bool,
     pub island_search_run: Option<String>,
@@ -874,12 +882,14 @@ impl Core {
         // the run's maps go once you've left, whatever is in front
         if !self.in_egg_heist() && (self.current_layout.is_some() || self.arts.loaded() > 0) && !self.reset_requested && self.last_run_seen.is_none_or(|t| t.elapsed() > Duration::from_secs(90)) {
             crate::log::write("out of Egg Heist for 90 s: letting the run's maps go");
+            self.island_paths = Arc::default();
             self.reset_run();
         }
         if !self.game.is_foreground() {
             // alt-tabbed: a search or confirmation under way, and the last search's spot, belong to the old picture
             self.place_vote.game_left_front();
             self.island_search = None;
+            self.paths_search = None;
             self.island_probation = 0;
             self.forget_island_searches = true;
             if self.was_in_front {
@@ -1018,6 +1028,10 @@ impl Engine {
             island_door: None,
             island_door_kind: None,
             island_search: None,
+            island_paths: Arc::default(),
+            paths_search: None,
+            last_paths_search: None,
+            paths_fix_at: None,
             forget_island_searches: false,
             island_search_run: None,
             portal_icon: None,
