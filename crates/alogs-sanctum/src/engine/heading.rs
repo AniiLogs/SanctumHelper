@@ -5,6 +5,7 @@
 use super::Shared;
 use crate::cv::Mat;
 use crate::detectors::{self, Anchor};
+use crate::exact;
 use crate::vision::{self, HeadingDetector};
 use std::path::Path;
 use std::sync::Arc;
@@ -129,6 +130,8 @@ impl HeadingOut {
 pub struct HeadingState {
     detector: HeadingDetector,
     camera_filter: AngleFilter,
+    /// The way the camera looked in the last picture itself (exact.rs looks there first).
+    cone: Option<f64>,
     smoother: HeadingSmoother,
     heading: Option<f64>,
     heading_time: Option<Instant>,
@@ -157,6 +160,7 @@ impl HeadingState {
         HeadingState {
             detector: HeadingDetector::new(&icons.join("player_arrow.png"), icons),
             camera_filter: AngleFilter::default(),
+            cone: None,
             smoother: HeadingSmoother::default(),
             heading: None,
             heading_time: None,
@@ -208,9 +212,16 @@ impl HeadingState {
             self.last_arrow_seen = Some(now);
         }
         // The view cone: drawn on our maps like the game does, and the facing when the arrow is gone. Read only when
-        // drawn or the arrow is missing; a confidence of 0.2 keeps readings over walls.
-        let (cone, conf) = if show_view_cone || h.is_none() { vision::from_view_cone(mm, ui) } else { (None, 0.0) };
-        if let Some(c) = cone.filter(|_| conf >= 0.2) {
+        // drawn or the arrow is missing. By both its edges whatever lies under it (exact.rs): counting white pixels, as
+        // before 1.0.18, bright ground sliding under a cone held still pushed it up to 38 degrees about (owner, 20 Dec
+        // 2026). That way is only asked when no edges were seen for a second; a confidence of 0.2 keeps readings over walls.
+        let wanted = show_view_cone || h.is_none();
+        self.cone = if wanted { exact::camera(mm, self.cone) } else { None };
+        let cone = self.cone.or_else(|| {
+            let (c, conf) = if wanted && since(self.camera_time, now) >= 1.0 { vision::from_view_cone(mm, ui) } else { (None, 0.0) };
+            c.filter(|_| conf >= 0.2)
+        });
+        if let Some(c) = cone {
             let cam = if since(self.camera_time, now) < 1.0 { self.camera_filter.next(c, now) } else { self.camera_filter.reset(c, now) };
             self.camera = Some(cam);
             self.camera_time = Some(now);

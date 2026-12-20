@@ -250,6 +250,63 @@ fn measure() {
     }
 }
 
+/// The cone held north while the player runs through every Sanctum and rides over the island: how far off it is read,
+/// by its edges (exact.rs) and by its white pixels as before 1.0.18, and how it shakes once smoothed.
+#[test]
+#[ignore]
+fn cones() {
+    use crate::engine::heading::AngleFilter;
+    let Ok(dir) = std::env::var("ALOGS_SANCTUM_ASSETS") else { return };
+    let db = Arc::new(LayoutDb::load(std::path::Path::new(&dir)).unwrap());
+    let arts = Arc::new(MapArtCache::new(db.clone()));
+    let way = |a: f64, b: f64| (a - b + 540.0).rem_euclid(360.0) - 180.0;
+    let layouts: Vec<Layout> = db.candidates(None).into_iter().chain(db.island()).cloned().collect();
+    let island = db.island().map(|l| l.number);
+    let all = each(layouts.len(), |n| {
+        let (l, mut r) = (&layouts[n], Rnd::new(n + 9000));
+        let on_island = Some(l.number) == island;
+        let art = arts.get(l, 0).unwrap();
+        let (path, zoom) = if on_island {
+            let (mut p, mut d) = ((3072.0, 2048.0), 40.0f64);
+            ((0..3000).map(|_| { d += (r.f() - 0.5) * 10.0; p = (p.0 + d.to_radians().sin() * 1.2, p.1 - d.to_radians().cos() * 1.2); p }).collect(), exact::ISLAND)
+        } else {
+            let start = l.orange().map_or((1024.0, 1024.0), |d| (d.img[0], d.img[1]));
+            (walk(&art.floor_binary(), start, 450, 36.7 / 30.0, &mut r), exact::SANCTUM)
+        };
+        let icons = marks(&path, &mut r);
+        let (ui, bright, t0) = ([1.0, 4.0 / 3.0, 2.0][n % 3], 30.0 + 120.0 * r.f(), Instant::now());
+        let mut near = None;
+        let mut filters = [AngleFilter::default(), AngleFilter::default()];
+        let mut last = [None::<f64>; 2];
+        // off as read, steps once smoothed, not read: the edges, the white
+        let mut out: [(Vec<f64>, Vec<f64>, usize); 2] = Default::default();
+        for (k, &p) in path.iter().enumerate() {
+            let now = t0 + std::time::Duration::from_millis(33 * k as u64);
+            let mm = drawn(&art, p, &How { zoom, ui, cone: 0.0, icons: icons.clone(), behind: (bright, n as i64) });
+            near = exact::camera(&mm, near);
+            let old = crate::vision::from_view_cone(&mm, ui);
+            for (i, read) in [near, old.0.filter(|_| old.1 >= 0.2)].into_iter().enumerate() {
+                let Some(a) = read else { out[i].2 += 1; continue };
+                out[i].0.push(way(a, 0.0).abs());
+                let s = if last[i].is_some() { filters[i].next(a, now) } else { filters[i].reset(a, now) };
+                if let Some(b) = last[i] { out[i].1.push(way(s, b).abs()); }
+                last[i] = Some(s);
+            }
+        }
+        (on_island, out)
+    });
+    for (where_, isl) in [("the Sanctums", false), ("the island", true)] {
+        for (i, name) in ["by its edges", "by its white"].iter().enumerate() {
+            let mine: Vec<_> = all.iter().filter(|a| a.0 == isl).map(|a| &a.1[i]).collect();
+            let sorted = |f: &dyn Fn(&(Vec<f64>, Vec<f64>, usize)) -> Vec<f64>| { let mut v: Vec<f64> = mine.iter().flat_map(|m| f(m)).collect(); v.sort_by(f64::total_cmp); v };
+            let (off, step) = (sorted(&|m| m.0.clone()), sorted(&|m| m.1.clone()));
+            let at = |v: &[f64], p: f64| if v.is_empty() { f64::NAN } else { v[((v.len() - 1) as f64 * p) as usize] };
+            println!("  {where_}, {name}: {} looks, not read {}; off {:.2} usually, {:.2} for 1 of 20, {:.2} at most; a step of {:.2} usually, {:.2} for 1 of 20", off.len() + mine.iter().map(|m| m.2).sum::<usize>(), mine.iter().map(|m| m.2).sum::<usize>(),
+                at(&off, 0.5), at(&off, 0.95), at(&off, 1.0), at(&step, 0.5), at(&step, 0.95));
+        }
+    }
+}
+
 /// What the parts cost, one after another on one thread.
 #[test]
 #[ignore]
