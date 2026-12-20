@@ -303,7 +303,7 @@ fn the_minimap_guess_picks_the_season_2_scenes_without_an_entry_room() {
                     }
                 }
             }
-            let r = guess::play_round(&live, &ev, &minimap_at(&art, &small, &seen, p), 1.0);
+            let r = guess::play_round(&live, &[], &ev, &arts, &minimap_at(&art, &small, &seen, p), 1.0);
             live.retain(|x| !r.prune.contains(&x.0));
             if r.won != 0 {
                 won = Some((r.won, round + 1, r.ranked.iter().take(3).map(|x| format!("{}:{:.2}", x.0, x.1)).collect::<Vec<_>>()));

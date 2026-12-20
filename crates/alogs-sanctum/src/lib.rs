@@ -8,6 +8,7 @@ pub mod place_vote;
 pub mod layout_db;
 pub mod settings;
 pub mod vision;
+pub mod exact;
 pub mod features;
 pub mod lang;
 pub mod game_words;
@@ -24,3 +25,5 @@ pub mod overlay;
 pub mod notices;
 pub mod hosted;
 pub mod web_map;
+#[cfg(test)]
+mod measure;

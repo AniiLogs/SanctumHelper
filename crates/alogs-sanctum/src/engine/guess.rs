@@ -22,8 +22,9 @@
 use super::Core;
 use crate::cv::{Mat, MatF};
 use crate::cv2::{self, Kernel};
+use crate::exact;
 use crate::layout_db::Layout;
-use crate::vision::{self, MinimapTracker};
+use crate::vision::{self, MapArtCache, MinimapTracker, P2};
 use std::collections::{BTreeMap, VecDeque};
 use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
@@ -132,6 +133,17 @@ pub struct Evidence {
     pub fit: BTreeMap<i64, VecDeque<(u64, f64, f64)>>,
     /// Rounds weighed so far: what is older than STALE_ROUNDS no longer counts.
     pub round: u64,
+    /// By the maps' colours: where each candidate has the player (map-art px), the one that stands out and for
+    /// how many rounds in a row, and the way the camera looked.
+    pub colours: BTreeMap<i64, P2>,
+    pub ahead: (i64, u32),
+    pub cone: Option<f64>,
+    /// Rounds the colours were compared, and what the last one said: how far off the best one's map is where it has art
+    /// and in all, and the next one's.
+    pub colour_rounds: u32,
+    pub said: (f64, f64, f64),
+    /// The shapes alone, as before (measure.rs).
+    pub shapes_only: bool,
 }
 
 impl Evidence {
@@ -201,6 +213,9 @@ impl Evidence {
     pub fn clear(&mut self) {
         self.pairs.clear();
         self.fit.clear();
+        self.colours.clear();
+        self.ahead = (0, 0);
+        self.colour_rounds = 0;
     }
 }
 
@@ -307,8 +322,77 @@ pub fn decide(ranked: &[(i64, f64)], ev: &Evidence) -> (i64, bool) {
     (0, false)
 }
 
+/// How far off the colours of a layout's map may be to win by them, and how much further off the next candidate's must
+/// be: by this many times and levels (exact.rs Fit::off), three rounds in a row; or by less, six in a row.
+const COLOURS: (f64, f64, f64) = (7.0, 1.2, 0.5);
+const COLOURS_LESS: (f64, f64, f64) = (7.5, 1.1, 0.3);
+/// This many rounds the colours are asked alone: they mostly know by the third, and the shapes of every candidate take
+/// half a second of a core a round, and their art some 400 MB.
+const COLOURS_ALONE: u32 = 5;
+/// How far anyone gets between two rounds (map-art px), and from the door before the first.
+const ROUND_REACH: f64 = 130.0;
+
+/// The layout by the colours of its map: each candidate's is laid under the minimap near where the player would be on
+/// it, gone in by its door, and one must fit clearly better than all others. Layouts that look the same around there
+/// (shared entrances, the same room used twice) fit alike, so nothing is said until the player gets to where they
+/// differ. `others`: the layouts that are no candidates (another difficulty's) and where their doors are. They can't win,
+/// but one that fits as well says the difficulty was read wrong: then nobody wins by this, and the widening in
+/// guess_layout brings it in. None when there is nothing to compare, 0 when none stands out yet.
+pub fn colours_round(live: &[(i64, Layout, Guess)], others: &[(Layout, P2)], ev: &Mutex<Evidence>, arts: &MapArtCache, shot: &Mat, ui: f64) -> Option<i64> {
+    let mut ev = ev.lock().unwrap();
+    if ev.shapes_only {
+        return None;
+    }
+    ev.cone = exact::camera(shot, ev.cone);
+    let look = exact::Look::new(shot, ui, 1.0, Some(ev.cone?));
+    if !look.useful() || live.len() < 2 {
+        return None;
+    }
+    let mut fits: Vec<(i64, exact::Fit)> = vec![];
+    let candidates = live.iter().filter_map(|(_, l, g)| Some((l, g.lock().unwrap().0.seed_spot?)));
+    for (l, door) in candidates.chain(others.iter().map(|(l, d)| (l, *d))) {
+        let n = &l.number;
+        let near = ev.colours.get(n).copied().unwrap_or(door);
+        // the ground floor, where both doors are
+        let Some(sheet) = arts.sheet(l, 0) else { continue };
+        let at = (near.0 * sheet.size, near.1 * sheet.size);
+        if let Some(f) = look.places_around(&sheet, at, (ROUND_REACH * sheet.size) as i32).first() {
+            fits.push((*n, exact::Fit { at: (f.at.0 / sheet.size, f.at.1 / sheet.size), ..*f }));
+        }
+    }
+    fits.sort_by(|a, b| a.1.off.total_cmp(&b.1.off));
+    let &(n, best) = fits.first()?;
+    // the player went where the best one says; one that doesn't fit at all keeps its last place
+    for (n, f) in &fits {
+        if f.off <= best.off * 1.5 + 1.0 {
+            ev.colours.insert(*n, f.at);
+        }
+    }
+    let next = fits.get(1).map_or(f64::MAX, |f| f.1.off);
+    ev.said = (best.over, best.off, next);
+    let stands_out = |(over, times, more): (f64, f64, f64)| best.over <= over && best.followed() && next >= best.off * times && next >= best.off + more;
+    let (clear, less) = (stands_out(COLOURS), stands_out(COLOURS_LESS));
+    ev.colour_rounds += 1;
+    let (same, rounds) = ev.ahead;
+    // a clear round counts for two
+    let so_far = if same == n { rounds } else { 0 };
+    let rounds = if clear { so_far + 2 } else if less { so_far + 1 } else { 0 };
+    ev.ahead = (n, rounds);
+    if rounds < 6 {
+        return Some(0);
+    }
+    let Some(winner) = live.iter().find(|x| x.0 == n) else { return Some(0) };
+    winner.2.lock().unwrap().0.seed(best.at);
+    Some(n)
+}
+
 /// One round over the live candidates: each tracker looks at the minimap, then the scores and the evidence decide.
-pub fn play_round(live: &[(i64, Layout, Guess)], ev: &Mutex<Evidence>, shot: &Mat, ui: f64) -> Round {
+pub fn play_round(live: &[(i64, Layout, Guess)], others: &[(Layout, P2)], ev: &Mutex<Evidence>, arts: &MapArtCache, shot: &Mat, ui: f64) -> Round {
+    match colours_round(live, others, ev, arts, shot, ui) {
+        Some(0) if ev.lock().unwrap().colour_rounds <= COLOURS_ALONE => return Round::default(),
+        Some(0) | None => {}
+        Some(won) => return Round { won, by_evidence: true, ranked: vec![(won, 1.0)], ..Round::default() },
+    }
     let mut found: Vec<(i64, bool)> = Vec::with_capacity(live.len());
     for (n, l, g) in live {
         let mut g = g.lock().unwrap();
@@ -430,6 +514,8 @@ impl Core {
 
     fn new_guess(&self, l: &Layout) -> Guess {
         let mut t = MinimapTracker::new(self.arts.clone());
+        // their scores are compared by the shapes' measure; the colours have a round of their own (colours_round)
+        t.colours = false;
         if let Some(e) = self.entry_spot(l) {
             t.seed(e);
         }
@@ -585,7 +671,8 @@ impl Core {
             self.guesses.next = Some(Instant::now() + Duration::from_millis(2500));
         }
         let shot = mm.clone();
-        let ev = self.guesses.evidence.clone();
+        let others: Vec<(Layout, P2)> = self.db.candidates(None).into_iter().filter(|l| !self.guesses.map.contains_key(&l.number)).filter_map(|l| Some((l.clone(), self.entry_spot(l)?))).collect();
+        let (ev, arts) = (self.guesses.evidence.clone(), self.arts.clone());
         self.guesses.task = Some(std::thread::spawn(move || {
             if restart {
                 // the player had left the spawn room before tracking began: every tracker searches its whole layout
@@ -597,7 +684,7 @@ impl Core {
                 ev.lock().unwrap().clear();
                 crate::log::write("guess: no layout fits from the door gone in by, searching whole layouts");
             }
-            play_round(&live, &ev, &shot, ui)
+            play_round(&live, &others, &ev, &arts, &shot, ui)
         }));
     }
 }

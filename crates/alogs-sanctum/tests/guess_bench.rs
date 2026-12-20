@@ -216,7 +216,7 @@ fn guess_speed_and_sureness() {
                 })
                 .collect();
             let mut live = live;
-            let ev = Mutex::new(Evidence::default());
+            let ev = Mutex::new(Evidence { shapes_only: true, ..Evidence::default() });
             let (mut old_at, mut new_at) = (None::<(usize, i64)>, None::<(usize, i64, bool)>);
             let mut last_ranked = vec![];
             for (i, &p) in path.iter().enumerate() {
@@ -242,7 +242,7 @@ fn guess_speed_and_sureness() {
                     e.write_header().unwrap().write_image_data(&g).unwrap();
                 }
                 let t0 = Instant::now();
-                let r = guess::play_round(&live, &ev, &mm, 1.0);
+                let r = guess::play_round(&live, &[], &ev, &arts, &mm, 1.0);
                 round_time += t0.elapsed();
                 ev_time += r.evidence_time;
                 rounds_timed += 1;
