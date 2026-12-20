@@ -105624,7 +105624,8 @@
        454.9
       ],
       "color": "blue"
-     }
+     },
+     "portal": true
     }
    ],
    "markers": [
@@ -107111,6 +107112,86 @@
       416.3
      ],
      "group": "普通钥匙房"
+    },
+    {
+     "kind": "key_portal",
+     "name": "Key Room Entrance",
+     "room": 3,
+     "world": [
+      234.13,
+      -325.04
+     ],
+     "img": [
+      680.2,
+      1123.1
+     ],
+     "group": "",
+     "height": 4.44,
+     "underwater": false
+    },
+    {
+     "kind": "key_portal",
+     "name": "Key Room Entrance",
+     "room": 6,
+     "world": [
+      350.04,
+      -316.62
+     ],
+     "img": [
+      1856.3,
+      1037.9
+     ],
+     "group": "",
+     "height": 0.44,
+     "underwater": false
+    },
+    {
+     "kind": "key_portal",
+     "name": "Key Room Entrance",
+     "room": 16,
+     "world": [
+      322.88,
+      -307.79
+     ],
+     "img": [
+      1580.7,
+      948.5
+     ],
+     "group": "",
+     "height": 12.69,
+     "underwater": false
+    },
+    {
+     "kind": "key_exit",
+     "name": "Key Room Exit",
+     "room": 17,
+     "world": [
+      118.0,
+      -374.0
+     ],
+     "img": [
+      -498.0,
+      1618.6
+     ],
+     "group": "",
+     "height": 2,
+     "underwater": false
+    },
+    {
+     "kind": "key_exit",
+     "name": "Key Room Exit",
+     "room": 19,
+     "world": [
+      172.0,
+      -270.0
+     ],
+     "img": [
+      49.9,
+      566.0
+     ],
+     "group": "",
+     "height": 2,
+     "underwater": false
     }
    ]
   },
@@ -116957,7 +117038,8 @@
        1800.6
       ],
       "color": "golden"
-     }
+     },
+     "portal": true
     },
     {
      "id": 14,
@@ -116992,7 +117074,8 @@
        1598.0
       ],
       "color": "golden"
-     }
+     },
+     "portal": true
     },
     {
      "id": 15,
@@ -119389,11 +119472,11 @@
      "name": "Ornate Wooden Chest",
      "room": 31,
      "world": [
-      437.01,
+      438.7,
       -69.61
      ],
      "img": [
-      1529.7,
+      1541.1,
       535.5
      ],
      "group": "宝箱G60"
@@ -120545,6 +120628,166 @@
       404.4
      ],
      "group": "奖励G2"
+    },
+    {
+     "kind": "key_portal",
+     "name": "Key Room Entrance",
+     "room": 1,
+     "world": [
+      298.25,
+      -130.25
+     ],
+     "img": [
+      594.5,
+      944.9
+     ],
+     "group": "",
+     "height": 0.25,
+     "underwater": false
+    },
+    {
+     "kind": "key_portal",
+     "name": "Key Room Entrance",
+     "room": 5,
+     "world": [
+      489.29,
+      -151.93
+     ],
+     "img": [
+      1882.1,
+      1091.3
+     ],
+     "group": "",
+     "height": -5.42,
+     "underwater": false
+    },
+    {
+     "kind": "key_portal",
+     "name": "Key Room Entrance",
+     "room": 6,
+     "world": [
+      404.11,
+      -42.15
+     ],
+     "img": [
+      1308.0,
+      350.2
+     ],
+     "group": "",
+     "height": 0.89,
+     "underwater": false
+    },
+    {
+     "kind": "key_portal",
+     "name": "Key Room Entrance",
+     "room": 8,
+     "world": [
+      463.82,
+      -75.66
+     ],
+     "img": [
+      1710.4,
+      576.4
+     ],
+     "group": "",
+     "height": -5.91,
+     "underwater": true
+    },
+    {
+     "kind": "key_portal",
+     "name": "Key Room Entrance",
+     "room": 9,
+     "world": [
+      423.91,
+      -51.84
+     ],
+     "img": [
+      1441.4,
+      415.6
+     ],
+     "group": "",
+     "height": -11.78,
+     "underwater": true
+    },
+    {
+     "kind": "key_exit",
+     "name": "Key Room Exit",
+     "room": 10,
+     "world": [
+      388.0,
+      -258.0
+     ],
+     "img": [
+      1199.4,
+      1807.4
+     ],
+     "group": "",
+     "height": 2,
+     "underwater": false
+    },
+    {
+     "kind": "key_exit",
+     "name": "Key Room Exit",
+     "room": 11,
+     "world": [
+      378.0,
+      -228.0
+     ],
+     "img": [
+      1132.0,
+      1604.9
+     ],
+     "group": "",
+     "height": 2,
+     "underwater": false
+    },
+    {
+     "kind": "key_portal",
+     "name": "Key Room Entrance",
+     "room": 50,
+     "world": [
+      303.44,
+      -190.61
+     ],
+     "img": [
+      629.5,
+      1352.4
+     ],
+     "group": "",
+     "height": 7.68,
+     "underwater": false
+    },
+    {
+     "kind": "key_portal",
+     "name": "Key Room Entrance",
+     "room": 55,
+     "world": [
+      469.39,
+      -209.44
+     ],
+     "img": [
+      1748.0,
+      1479.6
+     ],
+     "group": "",
+     "height": 7.68,
+     "underwater": false
+    },
+    {
+     "kind": "key_portal",
+     "name": "Key Room Entrance",
+     "room": 66,
+     "world": [
+      396.0,
+      -156.0
+     ],
+     "img": [
+      1253.3,
+      1118.8
+     ],
+     "group": "",
+     "height": 0,
+     "underwater": false
     }
    ]
   },
@@ -120825,7 +121068,8 @@
        1142.8
       ],
       "color": "golden"
-     }
+     },
+     "portal": true
     },
     {
      "id": 14,
@@ -120860,7 +121104,8 @@
        465.7
       ],
       "color": "golden"
-     }
+     },
+     "portal": true
     },
     {
      "id": 15,
@@ -123365,11 +123610,11 @@
      "name": "Ornate Wooden Chest",
      "room": 31,
      "world": [
-      441.01,
+      442.7,
       -143.61
      ],
      "img": [
-      1591.2,
+      1601.5,
       666.4
      ],
      "group": "宝箱G60"
@@ -123905,6 +124150,150 @@
       531.5
      ],
      "group": "宝箱G3"
+    },
+    {
+     "kind": "key_portal",
+     "name": "Key Room Entrance",
+     "room": 1,
+     "world": [
+      292.25,
+      -214.25
+     ],
+     "img": [
+      681.8,
+      1101.1
+     ],
+     "group": "",
+     "height": 0.25,
+     "underwater": false
+    },
+    {
+     "kind": "key_portal",
+     "name": "Key Room Entrance",
+     "room": 5,
+     "world": [
+      473.29,
+      -265.93
+     ],
+     "img": [
+      1788.5,
+      1419.1
+     ],
+     "group": "",
+     "height": -5.42,
+     "underwater": false
+    },
+    {
+     "kind": "key_portal",
+     "name": "Key Room Entrance",
+     "room": 6,
+     "world": [
+      341.85,
+      -194.11
+     ],
+     "img": [
+      985.0,
+      977.1
+     ],
+     "group": "",
+     "height": 0.89,
+     "underwater": false
+    },
+    {
+     "kind": "key_portal",
+     "name": "Key Room Entrance",
+     "room": 8,
+     "world": [
+      463.66,
+      -140.18
+     ],
+     "img": [
+      1729.6,
+      645.3
+     ],
+     "group": "",
+     "height": -5.91,
+     "underwater": true
+    },
+    {
+     "kind": "key_portal",
+     "name": "Key Room Entrance",
+     "room": 9,
+     "world": [
+      460.66,
+      -215.06
+     ],
+     "img": [
+      1711.3,
+      1106.1
+     ],
+     "group": "",
+     "height": -12,
+     "underwater": false
+    },
+    {
+     "kind": "key_exit",
+     "name": "Key Room Exit",
+     "room": 10,
+     "world": [
+      418.0,
+      -232.0
+     ],
+     "img": [
+      1450.5,
+      1210.3
+     ],
+     "group": "",
+     "height": 2,
+     "underwater": false
+    },
+    {
+     "kind": "key_exit",
+     "name": "Key Room Exit",
+     "room": 11,
+     "world": [
+      252.0,
+      -112.0
+     ],
+     "img": [
+      435.8,
+      471.9
+     ],
+     "group": "",
+     "height": 2,
+     "underwater": false
+    },
+    {
+     "kind": "key_portal",
+     "name": "Key Room Entrance",
+     "room": 30,
+     "world": [
+      400.0,
+      -280.0
+     ],
+     "img": [
+      1340.5,
+      1505.7
+     ],
+     "group": "",
+     "height": 0,
+     "underwater": false
+    },
+    {
+     "kind": "key_portal",
+     "name": "Key Room Entrance",
+     "room": 50,
+     "world": [
+      308.61,
+      -290.56
+     ],
+     "img": [
+      781.8,
+      1570.6
+     ],
+     "group": "",
+     "height": 7.68,
+     "underwater": false
     }
    ]
   },
@@ -124134,7 +124523,8 @@
        645.8
       ],
       "color": "golden"
-     }
+     },
+     "portal": true
     },
     {
      "id": 10,
@@ -124186,7 +124576,8 @@
        831.6
       ],
       "color": "golden"
-     }
+     },
+     "portal": true
     },
     {
      "id": 12,
@@ -127053,6 +127444,166 @@
       552.7
      ],
      "group": "水下奖励G2"
+    },
+    {
+     "kind": "key_exit",
+     "name": "Key Room Exit",
+     "room": 2,
+     "world": [
+      290.0,
+      -100.0
+     ],
+     "img": [
+      375.5,
+      713.6
+     ],
+     "group": "",
+     "height": 2,
+     "underwater": false
+    },
+    {
+     "kind": "key_exit",
+     "name": "Key Room Exit",
+     "room": 5,
+     "world": [
+      512.0,
+      -130.0
+     ],
+     "img": [
+      1748.9,
+      899.4
+     ],
+     "group": "",
+     "height": 2,
+     "underwater": false
+    },
+    {
+     "kind": "key_portal",
+     "name": "Key Room Entrance",
+     "room": 6,
+     "world": [
+      412.71,
+      -196.07
+     ],
+     "img": [
+      1134.6,
+      1308.6
+     ],
+     "group": "",
+     "height": -5.42,
+     "underwater": false
+    },
+    {
+     "kind": "key_portal",
+     "name": "Key Room Entrance",
+     "room": 32,
+     "world": [
+      457.29,
+      -93.93
+     ],
+     "img": [
+      1410.4,
+      676.0
+     ],
+     "group": "",
+     "height": -5.42,
+     "underwater": false
+    },
+    {
+     "kind": "key_portal",
+     "name": "Key Room Entrance",
+     "room": 37,
+     "world": [
+      335.85,
+      -232.11
+     ],
+     "img": [
+      659.1,
+      1531.8
+     ],
+     "group": "",
+     "height": 0.89,
+     "underwater": false
+    },
+    {
+     "kind": "key_portal",
+     "name": "Key Room Entrance",
+     "room": 57,
+     "world": [
+      416.0,
+      -52.0
+     ],
+     "img": [
+      1155.0,
+      416.3
+     ],
+     "group": "",
+     "height": 0,
+     "underwater": false
+    },
+    {
+     "kind": "key_portal",
+     "name": "Key Room Entrance",
+     "room": 58,
+     "world": [
+      373.75,
+      -147.75
+     ],
+     "img": [
+      893.6,
+      1009.3
+     ],
+     "group": "",
+     "height": 0.25,
+     "underwater": false
+    },
+    {
+     "kind": "key_portal",
+     "name": "Key Room Entrance",
+     "room": 108,
+     "world": [
+      318.56,
+      -147.39
+     ],
+     "img": [
+      552.2,
+      1007.1
+     ],
+     "group": "",
+     "height": 7.68,
+     "underwater": false
+    },
+    {
+     "kind": "key_portal",
+     "name": "Key Room Entrance",
+     "room": 109,
+     "world": [
+      456.0,
+      -132.0
+     ],
+     "img": [
+      1402.4,
+      911.8
+     ],
+     "group": "",
+     "height": 0,
+     "underwater": false
+    },
+    {
+     "kind": "key_portal",
+     "name": "Key Room Entrance",
+     "room": 111,
+     "world": [
+      332.71,
+      -86.07
+     ],
+     "img": [
+      639.7,
+      627.3
+     ],
+     "group": "",
+     "height": -5.42,
+     "underwater": false
     }
    ]
   },
@@ -127282,7 +127833,8 @@
        1053.5
       ],
       "color": "golden"
-     }
+     },
+     "portal": true
     },
     {
      "id": 10,
@@ -127334,7 +127886,8 @@
        584.0
       ],
       "color": "golden"
-     }
+     },
+     "portal": true
     },
     {
      "id": 12,
@@ -130055,6 +130608,150 @@
       1317.3
      ],
      "group": "水下奖励G2"
+    },
+    {
+     "kind": "key_exit",
+     "name": "Key Room Exit",
+     "room": 2,
+     "world": [
+      270.0,
+      -150.0
+     ],
+     "img": [
+      314.2,
+      1117.7
+     ],
+     "group": "",
+     "height": 2,
+     "underwater": false
+    },
+    {
+     "kind": "key_exit",
+     "name": "Key Room Exit",
+     "room": 5,
+     "world": [
+      492.0,
+      -70.0
+     ],
+     "img": [
+      1638.0,
+      648.2
+     ],
+     "group": "",
+     "height": 2,
+     "underwater": false
+    },
+    {
+     "kind": "key_portal",
+     "name": "Key Room Entrance",
+     "room": 32,
+     "world": [
+      412.71,
+      -136.07
+     ],
+     "img": [
+      1165.2,
+      1035.9
+     ],
+     "group": "",
+     "height": -5.42,
+     "underwater": false
+    },
+    {
+     "kind": "key_portal",
+     "name": "Key Room Entrance",
+     "room": 37,
+     "world": [
+      335.85,
+      -232.11
+     ],
+     "img": [
+      706.9,
+      1599.5
+     ],
+     "group": "",
+     "height": 0.89,
+     "underwater": false
+    },
+    {
+     "kind": "key_portal",
+     "name": "Key Room Entrance",
+     "room": 38,
+     "world": [
+      416.16,
+      -201.91
+     ],
+     "img": [
+      1185.8,
+      1422.3
+     ],
+     "group": "",
+     "height": -11.78,
+     "underwater": true
+    },
+    {
+     "kind": "key_portal",
+     "name": "Key Room Entrance",
+     "room": 57,
+     "world": [
+      426.0,
+      -42.0
+     ],
+     "img": [
+      1244.4,
+      483.9
+     ],
+     "group": "",
+     "height": 0,
+     "underwater": false
+    },
+    {
+     "kind": "key_portal",
+     "name": "Key Room Entrance",
+     "room": 58,
+     "world": [
+      373.75,
+      -117.75
+     ],
+     "img": [
+      932.9,
+      928.4
+     ],
+     "group": "",
+     "height": 0.25,
+     "underwater": false
+    },
+    {
+     "kind": "key_portal",
+     "name": "Key Room Entrance",
+     "room": 108,
+     "world": [
+      301.44,
+      -82.61
+     ],
+     "img": [
+      501.7,
+      722.2
+     ],
+     "group": "",
+     "height": 7.68,
+     "underwater": false
+    },
+    {
+     "kind": "key_portal",
+     "name": "Key Room Entrance",
+     "room": 111,
+     "world": [
+      262.71,
+      -196.07
+     ],
+     "img": [
+      270.8,
+      1388.0
+     ],
+     "group": "",
+     "height": -5.42,
+     "underwater": false
     }
    ]
   },
@@ -131083,7 +131780,8 @@
        682.9
       ],
       "color": "golden"
-     }
+     },
+     "portal": true
     },
     {
      "id": 57,
@@ -131118,7 +131816,8 @@
        1414.0
       ],
       "color": "golden"
-     }
+     },
+     "portal": true
     },
     {
      "id": 58,
@@ -133474,6 +134173,166 @@
       1616.5
      ],
      "group": "奖励G2"
+    },
+    {
+     "kind": "key_portal",
+     "name": "Key Room Entrance",
+     "room": 11,
+     "world": [
+      31.44,
+      -252.61
+     ],
+     "img": [
+      265.4,
+      563.5
+     ],
+     "group": "",
+     "height": 7.68,
+     "underwater": false
+    },
+    {
+     "kind": "key_portal",
+     "name": "Key Room Entrance",
+     "room": 21,
+     "world": [
+      113.93,
+      -222.71
+     ],
+     "img": [
+      636.3,
+      428.4
+     ],
+     "group": "",
+     "height": -5.42,
+     "underwater": false
+    },
+    {
+     "kind": "key_portal",
+     "name": "Key Room Entrance",
+     "room": 33,
+     "world": [
+      175.34,
+      -246.94
+     ],
+     "img": [
+      912.4,
+      537.9
+     ],
+     "group": "",
+     "height": -12,
+     "underwater": false
+    },
+    {
+     "kind": "key_portal",
+     "name": "Key Room Entrance",
+     "room": 34,
+     "world": [
+      82.25,
+      -353.75
+     ],
+     "img": [
+      493.8,
+      1020.2
+     ],
+     "group": "",
+     "height": 0.25,
+     "underwater": false
+    },
+    {
+     "kind": "key_portal",
+     "name": "Key Room Entrance",
+     "room": 40,
+     "world": [
+      206.0,
+      -282.0
+     ],
+     "img": [
+      1050.2,
+      696.2
+     ],
+     "group": "",
+     "height": 0,
+     "underwater": false
+    },
+    {
+     "kind": "key_portal",
+     "name": "Key Room Entrance",
+     "room": 50,
+     "world": [
+      211.91,
+      -473.84
+     ],
+     "img": [
+      1076.8,
+      1562.5
+     ],
+     "group": "",
+     "height": -11.78,
+     "underwater": true
+    },
+    {
+     "kind": "key_portal",
+     "name": "Key Room Entrance",
+     "room": 52,
+     "world": [
+      143.06,
+      -335.34
+     ],
+     "img": [
+      767.3,
+      937.1
+     ],
+     "group": "",
+     "height": -12,
+     "underwater": false
+    },
+    {
+     "kind": "key_exit",
+     "name": "Key Room Exit",
+     "room": 58,
+     "world": [
+      390.0,
+      -290.0
+     ],
+     "img": [
+      1877.5,
+      732.3
+     ],
+     "group": "",
+     "height": 2,
+     "underwater": false
+    },
+    {
+     "kind": "key_exit",
+     "name": "Key Room Exit",
+     "room": 59,
+     "world": [
+      370.0,
+      -430.0
+     ],
+     "img": [
+      1787.6,
+      1364.6
+     ],
+     "group": "",
+     "height": 2,
+     "underwater": false
+    },
+    {
+     "kind": "key_portal",
+     "name": "Key Room Entrance",
+     "room": 60,
+     "world": [
+      222.11,
+      -434.15
+     ],
+     "img": [
+      1122.7,
+      1383.3
+     ],
+     "group": "",
+     "height": 0.89,
+     "underwater": false
     }
    ]
   },
@@ -133600,7 +134459,8 @@
        876.1
       ],
       "color": "golden"
-     }
+     },
+     "portal": true
     },
     {
      "id": 5,
@@ -133669,7 +134529,8 @@
        1344.2
       ],
       "color": "golden"
-     }
+     },
+     "portal": true
     },
     {
      "id": 8,
@@ -137332,11 +138193,11 @@
      "name": "Ornate Wooden Chest",
      "room": 14,
      "world": [
-      252.99,
+      251.3,
       -278.39
      ],
      "img": [
-      880.7,
+      872.9,
       629.7
      ],
      "group": "宝箱G60"
@@ -137486,11 +138347,11 @@
      "name": "Ornate Wooden Chest",
      "room": 15,
      "world": [
-      273.01,
+      274.7,
       -311.61
      ],
      "img": [
-      972.3,
+      980.1,
       785.3
      ],
      "group": "宝箱G60"
@@ -137690,6 +138551,134 @@
       1550.4
      ],
      "group": "噩梦钥匙房0"
+    },
+    {
+     "kind": "key_portal",
+     "name": "Key Room Entrance",
+     "room": 6,
+     "world": [
+      270.71,
+      -386.07
+     ],
+     "img": [
+      961.8,
+      1133.8
+     ],
+     "group": "",
+     "height": -5.42,
+     "underwater": false
+    },
+    {
+     "kind": "key_portal",
+     "name": "Key Room Entrance",
+     "room": 8,
+     "world": [
+      336.56,
+      -437.39
+     ],
+     "img": [
+      1263.4,
+      1374.1
+     ],
+     "group": "",
+     "height": 7.68,
+     "underwater": false
+    },
+    {
+     "kind": "key_portal",
+     "name": "Key Room Entrance",
+     "room": 9,
+     "world": [
+      102.0,
+      -418.0
+     ],
+     "img": [
+      189.1,
+      1283.3
+     ],
+     "group": "",
+     "height": 0,
+     "underwater": false
+    },
+    {
+     "kind": "key_portal",
+     "name": "Key Room Entrance",
+     "room": 10,
+     "world": [
+      244.25,
+      -412.25
+     ],
+     "img": [
+      840.6,
+      1256.4
+     ],
+     "group": "",
+     "height": 0.25,
+     "underwater": false
+    },
+    {
+     "kind": "key_portal",
+     "name": "Key Room Entrance",
+     "room": 11,
+     "world": [
+      171.06,
+      -435.34
+     ],
+     "img": [
+      505.4,
+      1364.5
+     ],
+     "group": "",
+     "height": -12,
+     "underwater": false
+    },
+    {
+     "kind": "key_portal",
+     "name": "Key Room Entrance",
+     "room": 12,
+     "world": [
+      225.66,
+      -268.18
+     ],
+     "img": [
+      755.5,
+      581.9
+     ],
+     "group": "",
+     "height": -5.91,
+     "underwater": true
+    },
+    {
+     "kind": "key_exit",
+     "name": "Key Room Exit",
+     "room": 95,
+     "world": [
+      430.0,
+      -332.0
+     ],
+     "img": [
+      1691.4,
+      880.7
+     ],
+     "group": "",
+     "height": 2,
+     "underwater": false
+    },
+    {
+     "kind": "key_exit",
+     "name": "Key Room Exit",
+     "room": 96,
+     "world": [
+      430.0,
+      -432.0
+     ],
+     "img": [
+      1691.4,
+      1348.9
+     ],
+     "group": "",
+     "height": 2,
+     "underwater": false
     }
    ]
   },
@@ -137919,7 +138908,8 @@
        1738.3
       ],
       "color": "golden"
-     }
+     },
+     "portal": true
     },
     {
      "id": 10,
@@ -137971,7 +138961,8 @@
        320.8
       ],
       "color": "golden"
-     }
+     },
+     "portal": true
     },
     {
      "id": 12,
@@ -141592,6 +142583,182 @@
       781.7
      ],
      "group": "奖励G3"
+    },
+    {
+     "kind": "key_exit",
+     "name": "Key Room Exit",
+     "room": 2,
+     "world": [
+      350.0,
+      -378.0
+     ],
+     "img": [
+      1161.9,
+      1743.6
+     ],
+     "group": "",
+     "height": 2,
+     "underwater": false
+    },
+    {
+     "kind": "key_exit",
+     "name": "Key Room Exit",
+     "room": 5,
+     "world": [
+      208.0,
+      -114.0
+     ],
+     "img": [
+      399.5,
+      326.2
+     ],
+     "group": "",
+     "height": 2,
+     "underwater": false
+    },
+    {
+     "kind": "key_portal",
+     "name": "Key Room Entrance",
+     "room": 7,
+     "world": [
+      261.82,
+      -337.66
+     ],
+     "img": [
+      688.5,
+      1527.0
+     ],
+     "group": "",
+     "height": -5.91,
+     "underwater": true
+    },
+    {
+     "kind": "key_portal",
+     "name": "Key Room Entrance",
+     "room": 10,
+     "world": [
+      416.0,
+      -202.0
+     ],
+     "img": [
+      1516.3,
+      798.7
+     ],
+     "group": "",
+     "height": 0,
+     "underwater": false
+    },
+    {
+     "kind": "key_portal",
+     "name": "Key Room Entrance",
+     "room": 16,
+     "world": [
+      293.75,
+      -287.75
+     ],
+     "img": [
+      859.9,
+      1259.1
+     ],
+     "group": "",
+     "height": 0.25,
+     "underwater": false
+    },
+    {
+     "kind": "key_portal",
+     "name": "Key Room Entrance",
+     "room": 19,
+     "world": [
+      392.11,
+      -284.15
+     ],
+     "img": [
+      1388.0,
+      1239.7
+     ],
+     "group": "",
+     "height": 0.89,
+     "underwater": false
+    },
+    {
+     "kind": "key_portal",
+     "name": "Key Room Entrance",
+     "room": 28,
+     "world": [
+      368.56,
+      -167.39
+     ],
+     "img": [
+      1261.6,
+      612.9
+     ],
+     "group": "",
+     "height": 7.68,
+     "underwater": false
+    },
+    {
+     "kind": "key_portal",
+     "name": "Key Room Entrance",
+     "room": 29,
+     "world": [
+      253.75,
+      -187.75
+     ],
+     "img": [
+      645.1,
+      722.2
+     ],
+     "group": "",
+     "height": 0.25,
+     "underwater": false
+    },
+    {
+     "kind": "key_portal",
+     "name": "Key Room Entrance",
+     "room": 32,
+     "world": [
+      383.93,
+      -132.71
+     ],
+     "img": [
+      1344.1,
+      426.7
+     ],
+     "group": "",
+     "height": -5.42,
+     "underwater": false
+    },
+    {
+     "kind": "key_portal",
+     "name": "Key Room Entrance",
+     "room": 108,
+     "world": [
+      212.61,
+      -228.56
+     ],
+     "img": [
+      424.3,
+      941.3
+     ],
+     "group": "",
+     "height": 7.68,
+     "underwater": false
+    },
+    {
+     "kind": "key_portal",
+     "name": "Key Room Entrance",
+     "room": 111,
+     "world": [
+      297.29,
+      -133.93
+     ],
+     "img": [
+      878.9,
+      433.2
+     ],
+     "group": "",
+     "height": -5.42,
+     "underwater": false
     }
    ]
   },
@@ -141821,7 +142988,8 @@
        1232.4
       ],
       "color": "golden"
-     }
+     },
+     "portal": true
     },
     {
      "id": 10,
@@ -141873,7 +143041,8 @@
        702.1
       ],
       "color": "golden"
-     }
+     },
+     "portal": true
     },
     {
      "id": 12,
@@ -145460,6 +146629,182 @@
       791.4
      ],
      "group": "奖励G3"
+    },
+    {
+     "kind": "key_exit",
+     "name": "Key Room Exit",
+     "room": 2,
+     "world": [
+      204.0,
+      -278.0
+     ],
+     "img": [
+      413.8,
+      1238.1
+     ],
+     "group": "",
+     "height": 2,
+     "underwater": false
+    },
+    {
+     "kind": "key_exit",
+     "name": "Key Room Exit",
+     "room": 5,
+     "world": [
+      420.0,
+      -184.0
+     ],
+     "img": [
+      1635.6,
+      707.7
+     ],
+     "group": "",
+     "height": 2,
+     "underwater": false
+    },
+    {
+     "kind": "key_portal",
+     "name": "Key Room Entrance",
+     "room": 7,
+     "world": [
+      261.82,
+      -337.66
+     ],
+     "img": [
+      740.9,
+      1574.7
+     ],
+     "group": "",
+     "height": -5.91,
+     "underwater": true
+    },
+    {
+     "kind": "key_portal",
+     "name": "Key Room Entrance",
+     "room": 10,
+     "world": [
+      204.0,
+      -248.0
+     ],
+     "img": [
+      413.8,
+      1068.8
+     ],
+     "group": "",
+     "height": 0,
+     "underwater": false
+    },
+    {
+     "kind": "key_portal",
+     "name": "Key Room Entrance",
+     "room": 16,
+     "world": [
+      293.75,
+      -287.75
+     ],
+     "img": [
+      921.5,
+      1293.1
+     ],
+     "group": "",
+     "height": 0.25,
+     "underwater": false
+    },
+    {
+     "kind": "key_portal",
+     "name": "Key Room Entrance",
+     "room": 19,
+     "world": [
+      392.11,
+      -284.15
+     ],
+     "img": [
+      1477.8,
+      1272.8
+     ],
+     "group": "",
+     "height": 0.89,
+     "underwater": false
+    },
+    {
+     "kind": "key_portal",
+     "name": "Key Room Entrance",
+     "room": 28,
+     "world": [
+      368.56,
+      -167.39
+     ],
+     "img": [
+      1344.6,
+      614.0
+     ],
+     "group": "",
+     "height": 7.68,
+     "underwater": false
+    },
+    {
+     "kind": "key_portal",
+     "name": "Key Room Entrance",
+     "room": 29,
+     "world": [
+      253.75,
+      -187.75
+     ],
+     "img": [
+      695.2,
+      728.9
+     ],
+     "group": "",
+     "height": 0.25,
+     "underwater": false
+    },
+    {
+     "kind": "key_portal",
+     "name": "Key Room Entrance",
+     "room": 32,
+     "world": [
+      212.71,
+      -356.07
+     ],
+     "img": [
+      463.1,
+      1678.6
+     ],
+     "group": "",
+     "height": -5.42,
+     "underwater": false
+    },
+    {
+     "kind": "key_portal",
+     "name": "Key Room Entrance",
+     "room": 108,
+     "world": [
+      402.61,
+      -328.56
+     ],
+     "img": [
+      1537.2,
+      1523.4
+     ],
+     "group": "",
+     "height": 7.68,
+     "underwater": false
+    },
+    {
+     "kind": "key_portal",
+     "name": "Key Room Entrance",
+     "room": 111,
+     "world": [
+      297.29,
+      -133.93
+     ],
+     "img": [
+      941.5,
+      425.2
+     ],
+     "group": "",
+     "height": -5.42,
+     "underwater": false
     }
    ]
   },
@@ -145689,7 +147034,8 @@
        302.7
       ],
       "color": "golden"
-     }
+     },
+     "portal": true
     },
     {
      "id": 10,
@@ -145741,7 +147087,8 @@
        358.8
       ],
       "color": "golden"
-     }
+     },
+     "portal": true
     },
     {
      "id": 12,
@@ -148948,6 +150295,182 @@
       314.7
      ],
      "group": "奖励G3"
+    },
+    {
+     "kind": "key_exit",
+     "name": "Key Room Exit",
+     "room": 2,
+     "world": [
+      350.0,
+      -90.0
+     ],
+     "img": [
+      1273.9,
+      308.3
+     ],
+     "group": "",
+     "height": 2,
+     "underwater": false
+    },
+    {
+     "kind": "key_exit",
+     "name": "Key Room Exit",
+     "room": 5,
+     "world": [
+      232.0,
+      -110.0
+     ],
+     "img": [
+      615.0,
+      419.7
+     ],
+     "group": "",
+     "height": 2,
+     "underwater": false
+    },
+    {
+     "kind": "key_portal",
+     "name": "Key Room Entrance",
+     "room": 7,
+     "world": [
+      261.82,
+      -337.66
+     ],
+     "img": [
+      781.5,
+      1688.9
+     ],
+     "group": "",
+     "height": -5.91,
+     "underwater": true
+    },
+    {
+     "kind": "key_portal",
+     "name": "Key Room Entrance",
+     "room": 10,
+     "world": [
+      366.0,
+      -162.0
+     ],
+     "img": [
+      1363.2,
+      709.6
+     ],
+     "group": "",
+     "height": 0,
+     "underwater": false
+    },
+    {
+     "kind": "key_portal",
+     "name": "Key Room Entrance",
+     "room": 16,
+     "world": [
+      302.25,
+      -123.75
+     ],
+     "img": [
+      1007.2,
+      496.4
+     ],
+     "group": "",
+     "height": 0.25,
+     "underwater": false
+    },
+    {
+     "kind": "key_portal",
+     "name": "Key Room Entrance",
+     "room": 19,
+     "world": [
+      392.11,
+      -284.15
+     ],
+     "img": [
+      1509.0,
+      1390.6
+     ],
+     "group": "",
+     "height": 0.89,
+     "underwater": false
+    },
+    {
+     "kind": "key_portal",
+     "name": "Key Room Entrance",
+     "room": 29,
+     "world": [
+      253.75,
+      -187.75
+     ],
+     "img": [
+      736.4,
+      853.2
+     ],
+     "group": "",
+     "height": 0.25,
+     "underwater": false
+    },
+    {
+     "kind": "key_portal",
+     "name": "Key Room Entrance",
+     "room": 32,
+     "world": [
+      383.93,
+      -182.71
+     ],
+     "img": [
+      1463.3,
+      825.1
+     ],
+     "group": "",
+     "height": -5.42,
+     "underwater": false
+    },
+    {
+     "kind": "key_portal",
+     "name": "Key Room Entrance",
+     "room": 37,
+     "world": [
+      235.85,
+      -302.11
+     ],
+     "img": [
+      636.5,
+      1490.7
+     ],
+     "group": "",
+     "height": 0.89,
+     "underwater": false
+    },
+    {
+     "kind": "key_portal",
+     "name": "Key Room Entrance",
+     "room": 108,
+     "world": [
+      212.61,
+      -228.56
+     ],
+     "img": [
+      506.7,
+      1080.7
+     ],
+     "group": "",
+     "height": 7.68,
+     "underwater": false
+    },
+    {
+     "kind": "key_portal",
+     "name": "Key Room Entrance",
+     "room": 111,
+     "world": [
+      212.71,
+      -156.07
+     ],
+     "img": [
+      507.2,
+      676.6
+     ],
+     "group": "",
+     "height": -5.42,
+     "underwater": false
     }
    ]
   },
@@ -149177,7 +150700,8 @@
        581.9
       ],
       "color": "golden"
-     }
+     },
+     "portal": true
     },
     {
      "id": 10,
@@ -149229,7 +150753,8 @@
        1346.5
       ],
       "color": "golden"
-     }
+     },
+     "portal": true
     },
     {
      "id": 12,
@@ -152737,6 +154262,214 @@
       500.0
      ],
      "group": "水下奖励G2"
+    },
+    {
+     "kind": "key_exit",
+     "name": "Key Room Exit",
+     "room": 2,
+     "world": [
+      430.0,
+      -150.0
+     ],
+     "img": [
+      1653.0,
+      587.3
+     ],
+     "group": "",
+     "height": 2,
+     "underwater": false
+    },
+    {
+     "kind": "key_exit",
+     "name": "Key Room Exit",
+     "room": 5,
+     "world": [
+      210.0,
+      -290.0
+     ],
+     "img": [
+      454.6,
+      1352.0
+     ],
+     "group": "",
+     "height": 2,
+     "underwater": false
+    },
+    {
+     "kind": "key_portal",
+     "name": "Key Room Entrance",
+     "room": 12,
+     "world": [
+      442.34,
+      -341.82
+     ],
+     "img": [
+      1720.2,
+      1635.1
+     ],
+     "group": "",
+     "height": -5.91,
+     "underwater": true
+    },
+    {
+     "kind": "key_portal",
+     "name": "Key Room Entrance",
+     "room": 15,
+     "world": [
+      413.93,
+      -202.71
+     ],
+     "img": [
+      1565.5,
+      875.2
+     ],
+     "group": "",
+     "height": -5.42,
+     "underwater": false
+    },
+    {
+     "kind": "key_portal",
+     "name": "Key Room Entrance",
+     "room": 16,
+     "world": [
+      243.75,
+      -127.75
+     ],
+     "img": [
+      638.5,
+      465.7
+     ],
+     "group": "",
+     "height": 0.25,
+     "underwater": false
+    },
+    {
+     "kind": "key_portal",
+     "name": "Key Room Entrance",
+     "room": 19,
+     "world": [
+      282.11,
+      -284.15
+     ],
+     "img": [
+      847.4,
+      1320.1
+     ],
+     "group": "",
+     "height": 0.89,
+     "underwater": false
+    },
+    {
+     "kind": "key_portal",
+     "name": "Key Room Entrance",
+     "room": 32,
+     "world": [
+      187.29,
+      -223.93
+     ],
+     "img": [
+      330.9,
+      991.1
+     ],
+     "group": "",
+     "height": -5.42,
+     "underwater": false
+    },
+    {
+     "kind": "key_portal",
+     "name": "Key Room Entrance",
+     "room": 37,
+     "world": [
+      405.85,
+      -312.11
+     ],
+     "img": [
+      1521.5,
+      1472.8
+     ],
+     "group": "",
+     "height": 0.89,
+     "underwater": false
+    },
+    {
+     "kind": "key_portal",
+     "name": "Key Room Entrance",
+     "room": 38,
+     "world": [
+      162.0,
+      -194.0
+     ],
+     "img": [
+      193.2,
+      827.6
+     ],
+     "group": "",
+     "height": 0,
+     "underwater": false
+    },
+    {
+     "kind": "key_portal",
+     "name": "Key Room Entrance",
+     "room": 39,
+     "world": [
+      278.56,
+      -197.39
+     ],
+     "img": [
+      828.1,
+      846.2
+     ],
+     "group": "",
+     "height": 7.68,
+     "underwater": false
+    },
+    {
+     "kind": "key_portal",
+     "name": "Key Room Entrance",
+     "room": 65,
+     "world": [
+      372.25,
+      -153.75
+     ],
+     "img": [
+      1338.4,
+      607.8
+     ],
+     "group": "",
+     "height": 0.25,
+     "underwater": false
+    },
+    {
+     "kind": "key_portal",
+     "name": "Key Room Entrance",
+     "room": 108,
+     "world": [
+      212.61,
+      -228.56
+     ],
+     "img": [
+      468.8,
+      1016.4
+     ],
+     "group": "",
+     "height": 7.68,
+     "underwater": false
+    },
+    {
+     "kind": "key_portal",
+     "name": "Key Room Entrance",
+     "room": 111,
+     "world": [
+      192.71,
+      -146.07
+     ],
+     "img": [
+      360.5,
+      565.8
+     ],
+     "group": "",
+     "height": -5.42,
+     "underwater": false
     }
    ]
   },

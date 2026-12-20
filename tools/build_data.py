@@ -25,6 +25,14 @@ Facts this relies on (checked against the game, 2026-10-24, data patch 3746914):
   entity, with positions local to the room prefab (rotated by the room's yaw).
 - scene_data[<id>] maps world (x, z) to the 2048x2048 map image with two
   reference points (PointA/B world <-> MapA/B image, image y is negative).
+- Key room portals (Season 2, build 4175311 on): sandboxes with sandBoxConfigType 9
+  (RandomMapBatchUtils.sandBoxConfigType.KeyRoomPortal). sandBoxLevel 1 is a spot where
+  the entrance portal (puppet 710048, "Key Room Entrance") can appear, 2 the exit portal
+  (710049) in the small room beside a key room that no corridor leads to. Their place
+  is the sandbox's own position (most have no spawner). sandBoxTag 1 = underwater.
+  Which of a layout's entrance spots get a portal in a run is not in the client's files.
+  Entrance sandboxes also sit in rooms of layouts that have no exit portal (20031,
+  20033, 20038, 20061, 20062): nothing to lead to there, so they are left out.
 """
 import argparse, glob, json, math, os, re, sys, zipfile
 from PIL import Image
@@ -41,6 +49,10 @@ MODE = "3005"
 ENTRANCE_PORTAL = "抢蛋关卡_入口传送门"
 # level_item_config subType of the key doors, and rob_egg_chest_data ids of the egg nests (KIND_BY_CHEST "nest")
 KEY_DOOR = "GrabEggDoor"
+# scene_sandbox_data: sandBoxConfigType of the key room portals, their sandBoxLevel, and the underwater sandBoxTag
+KEY_PORTAL = 9
+KEY_PORTAL_KIND = {1: "key_portal", 2: "key_exit"}
+UNDERWATER = 1
 NESTS = {10, 12}
 BOSS_MONSTER_TYPE = 2  # puppet_data.monsterType
 
@@ -216,6 +228,19 @@ def main():
                             out.append(("exit", "Lost Sanctum Exit", p[0], p[2], sb.get("name", "")))
         return out
 
+    def key_portals(sandbox_ids):
+        """[(kind, local x, y, z, underwater)] of the key room portal spots one room's sandboxes hold."""
+        out = []
+        for sid in sandbox_ids:
+            if sid not in sandboxes.keys():
+                continue
+            sb = py(sandboxes[sid])
+            kind = KEY_PORTAL_KIND.get(sb.get("sandBoxLevel")) if sb.get("sandBoxConfigType") == KEY_PORTAL else None
+            if kind:
+                p = sb.get("position") or [0, 0, 0]
+                out.append((kind, p[0], p[1], p[2], sb.get("sandBoxTag") == UNDERWATER))
+        return out
+
     # key doors by level_item_config id -> the door's colour, from its prefab (P_Item_Build_GrabEggs_LockedDoor_Golden)
     key_doors = {}
     for k, row in r["level_item_config_data"].items():
@@ -280,7 +305,7 @@ def main():
         def to_img(x, z):
             return round(ox + x * sx, 1), round(oy - z * sz, 1)
 
-        rooms, markers = [], []
+        rooms, markers, portals = [], [], []
         for rm in rows(r[name]):
             x, _, z = rm["position"]
             kind = {3: "orange", 4: "blue", 2: "corridor", 6: "challenge"}.get(rm["roomType"], "room")
@@ -314,6 +339,11 @@ def main():
                     dx, dz = rotate((lp[0], lp[2]), rm.get("yaw", 0))
                     rooms[-1]["door"] = {"world": [round(x + dx, 2), round(z + dz, 2)], "img": list(to_img(x + dx, z + dz)),
                                          "color": color}
+            for pk, lx, ly, lz, wet in key_portals(rm.get("sandboxIds") or []):
+                dx, dz = rotate((lx, lz), rm.get("yaw", 0))
+                portals.append({"kind": pk, "name": "Key Room Entrance" if pk == "key_portal" else "Key Room Exit", "room": rm["id"],
+                                "world": [round(x + dx, 2), round(z + dz, 2)], "img": list(to_img(x + dx, z + dz)),
+                                "group": "", "height": round(ly, 2), "underwater": wet})
             if kind == "corridor":
                 continue
             seen = []
@@ -329,6 +359,15 @@ def main():
                 markers.append({"kind": mk, "name": mname, "room": rm["id"], "world": [round(wx, 2), round(wz, 2)],
                                 "img": [px, py_], "group": sbname.split("_")[-1]})
 
+        # entrance spots only where there is an exit to come back by; the key rooms beside an exit are reached by portal
+        exits = [p for p in portals if p["kind"] == "key_exit"]
+        if exits:
+            markers += portals
+            for kr in rooms:
+                if kr["kind"] == "key" and kr.get("size"):
+                    reach = kr["size"] / 2 + 12
+                    if any(abs(e["world"][0] - kr["world"][0]) <= reach and abs(e["world"][1] - kr["world"][1]) <= reach for e in exits):
+                        kr["portal"] = True
         orange = next((x for x in rooms if x["kind"] == "orange"), None)
         blue = next((x for x in rooms if x["kind"] == "blue"), None)
         if orange is None or blue is None or sum(x["kind"] == "blue" for x in rooms) > 1:
