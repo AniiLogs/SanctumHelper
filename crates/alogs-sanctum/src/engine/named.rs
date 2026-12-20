@@ -7,7 +7,7 @@
 use super::{Core, GAME_LOG_SOURCE, Place};
 use crate::layout_db::Layout;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicI64, Ordering};
+use std::sync::atomic::{AtomicUsize, AtomicI64, Ordering};
 use std::time::{Duration, Instant};
 
 /// How long the candidates' maps wait for the log's name before they're loaded.
@@ -102,12 +102,14 @@ impl Core {
         let known = Arc::new(AtomicI64::new(0));
         self.preload_known = Some(known.clone());
         std::thread::spawn(move || {
-            for l in &cands {
-                if known.load(Ordering::SeqCst) != 0 {
-                    break;
-                }
-                arts.get(l, 0);
-            }
+            // their colours (guess.rs colours_round), a few at once: the player is through the door in a moment. Their
+            // whole art only follows when the colours can't tell
+            let next = AtomicUsize::new(0);
+            std::thread::scope(|s| (0..3).for_each(|_| {
+                s.spawn(|| while let Some(l) = cands.get(next.fetch_add(1, Ordering::SeqCst)).filter(|_| known.load(Ordering::SeqCst) == 0) {
+                    arts.sheet(l, 0);
+                });
+            }));
             // the layout became known while a map was loading: that map came after the others were let go
             let k = known.load(Ordering::SeqCst);
             if k != 0 {

@@ -39,8 +39,9 @@ To uninstall, use Windows **Settings → Apps → Installed apps → Sanctum Hel
 
 - **Difficulty:** open the Egg Heist party screen once. The difficulty is read from it
   automatically (or set it by hand).
-- **Layout:** recognised from your minimap as you explore the Sanctum, or straight away from
-  the door icons when you open the full map.
+- **Layout:** recognised from your minimap by its colours, usually within a few seconds of walking in (a little
+  longer while the rooms around you are the same in two layouts), or straight away from the door icons
+  when you open the full map.
 - **Full-map overlay:** with the map open (M), hold **Left Ctrl** (or a mouse side button, or a
   controller button) to line the whole layout up on the game's map.
 - **On-screen map:** with the map closed, a live map follows you. Choose a corner map, a round

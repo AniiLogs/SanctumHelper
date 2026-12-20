@@ -1,0 +1,864 @@
+//! The player's place on a map from the minimap's own colours.
+//!
+//! Inside its ring the minimap is the map's art, north up, drawn the same way at any hour and everywhere (the open worlds,
+//! the Egg Heist island, the Sanctums): 0.70 of the art's colour and an even veil (`Tone`; measured on 250 real pictures of
+//! the open worlds and checked on the island and in a Sanctum, 20 Dec 2026). On top lie the camera's white cone, a sprite
+//! of known shape (`sprite`), the player's arrow and icons; where a Sanctum's art has nothing the game shows through. So
+//! the art's own colours are worked back from the picture (`Look`), the cone taken off, and the place is where the art
+//! differs least, **in grey levels**: the right one is off by 2 to 5, others by 10 and more. (The likeness of shapes, as
+//! vision.rs compares them, says little on open ground, and the white cone looks like floor to it.)
+//!
+//! The fog of a Sanctum clears 160 art pixels around the player (dungeon_fog_data: 10 cells of 16), more than the 126 the
+//! compared part of the minimap reaches: all of it there is explored.
+//!
+//! Overworld Map (AniiLogs/OverworldMap, place.rs) follows the same way on the open worlds.
+
+use crate::cv::{self, Interp, Mat};
+use crate::vision::P2;
+use rustfft::num_complex::Complex32;
+use rustfft::{Fft, FftPlanner};
+use std::sync::Arc;
+
+/// How the minimap is drawn: screen pixels (at 1080p) per art pixel, on the island and in the Sanctums (scene_data's
+/// miniMapImageScale, 3 and 1.5, on the game's 2700-high interface).
+pub const ISLAND: f64 = 1.2;
+pub const SANCTUM: f64 = 0.6;
+
+/// A map's art to compare with. A Sanctum's is kept at the size the minimap draws it at 1080p, the island's as it is.
+pub struct Sheet {
+    w: usize,
+    h: usize,
+    art: Art,
+    /// Its pixels an art pixel.
+    pub size: f64,
+}
+
+enum Art {
+    /// Art everywhere (BGR), shared with who else has it.
+    Whole(Arc<Mat>),
+    /// Its colours and where it has any (BGRA).
+    Parts(Vec<u8>),
+}
+
+impl Sheet {
+    /// The island's.
+    pub fn whole(art: Arc<Mat>) -> Sheet {
+        Sheet { w: art.w, h: art.h, art: Art::Whole(art), size: 1.0 }
+    }
+
+    /// A Sanctum floor's, from its picture (BGRA).
+    pub fn sanctum(art: &Mat) -> Sheet {
+        let drawn = SANCTUM;
+        // each pixel the mean of what it covers, the art only: no dark of the empty parts at the rooms' edges
+        let (w, h) = ((art.w as f64 * drawn) as usize, (art.h as f64 * drawn) as usize);
+        let spans = |n: usize, most: usize| -> Vec<(usize, Vec<u32>)> {
+            (0..n).map(|i| {
+                let (from, to) = (i as f64 / drawn, (i + 1) as f64 / drawn);
+                let first = from as usize;
+                (first, (first..(to.ceil() as usize).min(most)).map(|k| (((k as f64 + 1.0).min(to) - (k as f64).max(from)) * 64.0).round() as u32).collect())
+            }).collect()
+        };
+        let (xs, ys) = (spans(w, art.w), spans(h, art.h));
+        let mut data = vec![0u8; w * h * 4];
+        let mut rows = vec![[0u32; 4]; w];
+        for (out, (y0, down)) in data.chunks_exact_mut(w * 4).zip(&ys) {
+            rows.fill([0; 4]);
+            let mut whole = 0;
+            for (y, wy) in (*y0..).zip(down) {
+                whole += wy;
+                let row = &art.data[y * art.w * 4..][..art.w * 4];
+                if row.chunks_exact(4).all(|p| p[3] == 0) {
+                    continue;
+                }
+                for (sum, (x0, across)) in rows.iter_mut().zip(&xs) {
+                    for (x, wx) in (*x0..).zip(across) {
+                        let p = &row[x * 4..][..4];
+                        let part = wy * wx * u32::from(p[3] >= 128);
+                        (0..3).for_each(|c| sum[c] += part * u32::from(p[c]));
+                        sum[3] += part;
+                    }
+                }
+            }
+            for ((o, sum), (_, across)) in out.chunks_exact_mut(4).zip(&rows).zip(&xs) {
+                if sum[3] > 0 {
+                    (0..3).for_each(|c| o[c] = (sum[c] / sum[3]) as u8);
+                    // a pixel counts as the art's when nearly all of it is: the rest is a mix with what shows through
+                    let share = f64::from(sum[3]) / f64::from(whole * across.iter().sum::<u32>());
+                    o[3] = if share > 0.92 { 255 } else if share < 0.08 { 0 } else { 128 };
+                }
+            }
+        }
+        Sheet { w, h, art: Art::Parts(data), size: drawn }
+    }
+}
+
+/// How the art's colours (BGR) look on the minimap: `gain` of them and a veil over them. A screen or a capture that
+/// changes colours changes these a little: learned as the player is followed.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Tone {
+    pub gain: f32,
+    pub veil: [f32; 3],
+}
+
+impl Default for Tone {
+    fn default() -> Tone {
+        Tone { gain: 0.70, veil: [54.5, 50.5, 50.5] }
+    }
+}
+
+/// The ring of the minimap compared, in shares of its radius: off the player's arrow, and off the rim, where it fades.
+const IN: f64 = 0.17;
+const OUT: f64 = 0.72;
+
+/// The camera's cone: how white it is (percent) by distance (from 0.15, every 0.05 of the radius) and direction off its
+/// middle (from -56 degrees, every 8), and half its width in degrees by distance. Measured as Tone.
+mod sprite {
+    pub const FROM: f64 = 0.15;
+    pub const STEP: f64 = 0.05;
+    pub const WIDE: [f64; 12] = [58.5, 56.5, 54.0, 52.5, 50.5, 48.8, 47.2, 45.3, 43.0, 41.8, 40.5, 38.0];
+    pub const WHITE: [[f32; 15]; 12] = [
+        [70.0, 70.0, 70.0, 70.0, 70.0, 70.0, 70.0, 70.0, 69.0, 69.0, 69.0, 69.0, 69.0, 69.0, 69.0],
+        [68.5, 68.5, 68.5, 68.5, 68.5, 68.5, 68.5, 68.5, 68.0, 67.5, 67.0, 66.5, 66.0, 66.0, 66.0],
+        [65.5, 65.5, 65.0, 65.0, 65.0, 65.0, 65.0, 65.0, 64.5, 64.0, 63.0, 62.5, 62.0, 62.0, 62.0],
+        [59.5, 59.5, 60.0, 60.0, 60.0, 60.0, 60.0, 59.5, 59.0, 58.0, 57.0, 56.0, 55.5, 55.0, 55.0],
+        [53.0, 53.0, 53.0, 53.0, 52.5, 53.0, 53.0, 52.5, 52.0, 51.0, 49.5, 48.5, 47.5, 47.0, 47.0],
+        [44.0, 44.0, 44.0, 44.0, 44.0, 44.0, 44.0, 43.5, 43.0, 42.0, 41.0, 39.5, 38.5, 38.0, 38.0],
+        [34.5, 34.5, 34.5, 35.0, 35.5, 35.5, 35.5, 35.0, 34.5, 33.5, 32.0, 31.0, 29.5, 29.0, 29.0],
+        [25.5, 25.5, 25.5, 26.0, 26.5, 27.5, 27.5, 27.5, 27.0, 25.5, 24.5, 23.0, 21.5, 21.0, 21.0],
+        [17.0, 17.0, 17.0, 17.5, 19.0, 19.5, 20.0, 20.0, 19.5, 18.5, 17.5, 16.0, 14.5, 13.0, 13.0],
+        [10.0, 10.0, 10.0, 11.0, 12.5, 13.5, 14.0, 14.5, 14.0, 13.0, 12.0, 10.5, 9.0, 8.0, 8.0],
+        [5.5, 5.5, 6.0, 7.0, 8.0, 9.0, 9.5, 9.5, 9.0, 8.5, 8.0, 7.0, 5.0, 3.0, 3.0],
+        [2.0, 2.0, 2.5, 3.5, 4.5, 5.0, 6.0, 6.0, 5.5, 5.0, 4.5, 3.5, 2.0, 1.0, 1.0],
+    ];
+
+    /// Where a distance lies in the tables: a row and how far to the next.
+    fn row(d: f64) -> (usize, f64) {
+        let at = ((d - FROM) / STEP).clamp(0.0, 10.999);
+        (at as usize, at.fract())
+    }
+
+    pub fn wide(d: f64) -> f64 {
+        let (r, f) = row(d);
+        WIDE[r] * (1.0 - f) + WIDE[r + 1] * f
+    }
+
+    /// 0 to 1, for a direction inside the cone.
+    pub fn white(d: f64, off: f64) -> f32 {
+        let (r, f) = row(d);
+        let at = ((off + 56.0) / 8.0).clamp(0.0, 13.999);
+        let (c, g) = (at as usize, at.fract() as f32);
+        let on = |r: usize| WHITE[r][c] * (1.0 - g) + WHITE[r][c + 1] * g;
+        (on(r) * (1.0 - f as f32) + on(r + 1) * f as f32) / 100.0
+    }
+}
+
+/// Degrees from `to` to `from`, -180 to 180.
+fn turned(from: f64, to: f64) -> f64 {
+    (from - to + 540.0).rem_euclid(360.0) - 180.0
+}
+
+/// The mean colour of a square of the picture `side` wide around (x, y).
+fn boxed(m: &Mat, x: f64, y: f64, side: f64) -> Option<[f32; 3]> {
+    let edge = |v: f64| v.round() as i64;
+    let (x0, y0) = (edge(x - side / 2.0), edge(y - side / 2.0));
+    let (x1, y1) = (edge(x + side / 2.0).max(x0 + 1), edge(y + side / 2.0).max(y0 + 1));
+    if x0 < 0 || y0 < 0 || x1 > m.w as i64 || y1 > m.h as i64 {
+        return None;
+    }
+    let mut s = [0u32; 3];
+    for y in y0..y1 {
+        for p in m.data[(y as usize * m.w + x0 as usize) * 3..(y as usize * m.w + x1 as usize) * 3].chunks_exact(3) {
+            (0..3).for_each(|c| s[c] += u32::from(p[c]));
+        }
+    }
+    let n = ((x1 - x0) * (y1 - y0)) as f32;
+    Some(s.map(|v| v as f32 / n))
+}
+
+/// The way the camera looks, from the white cone: both its edges must be there, as bright a step as the cone makes at
+/// each distance, whatever the map under it. Degrees clockwise from north, or None when no cone shows. `near`: the way it
+/// looked a moment ago, where it is looked for first.
+pub fn camera(minimap: &Mat, near: Option<f64>) -> Option<f64> {
+    const RINGS: [f64; 9] = [0.21, 0.24, 0.27, 0.30, 0.33, 0.36, 0.40, 0.44, 0.48];
+    const OFF: f64 = 4.0;
+    const MOST: f32 = 45.0;
+    let r = minimap.w.min(minimap.h) as f64 / 2.0;
+    let (cx, cy) = (minimap.w as f64 / 2.0, minimap.h as f64 / 2.0);
+    let side = (r / 60.0).max(1.0);
+    let around: Vec<[f32; 3]> = RINGS.iter().flat_map(|d| (0..360).map(move |a| {
+        let (s, c) = f64::from(a).to_radians().sin_cos();
+        (cx + s * d * r, cy - c * d * r)
+    })).map(|(x, y)| boxed(minimap, x, y, side).unwrap_or([0.0; 3])).collect();
+    let ring: Vec<(f64, f32, f32)> = RINGS.iter().map(|&d| (sprite::wide(d), sprite::white(d, -50.0), sprite::white(d, 50.0))).collect();
+    let off = |th: f64| -> f32 {
+        let mut sum = 0.0;
+        for (i, &(wide, left, right)) in ring.iter().enumerate() {
+            for (edge, out, white) in [(th - wide, -OFF, left), (th + wide, OFF, right)] {
+                let at = |a: f64| &around[i * 360 + (a.round() as i64).rem_euclid(360) as usize];
+                let (o, n) = (at(edge + out), at(edge - out));
+                let e = (0..3).map(|c| (n[c] - (o[c] * (1.0 - white) + 255.0 * white)).abs()).sum::<f32>() / 3.0;
+                // white on white is no edge
+                let step = (0..3).map(|c| n[c] - o[c]).sum::<f32>() / 3.0;
+                sum += if step < 8.0 { MOST } else { e.min(MOST) };
+            }
+        }
+        sum / (RINGS.len() * 2) as f32
+    };
+    let least = |ways: &mut dyn Iterator<Item = i64>| ways.map(|a| (a, off(a as f64))).min_by(|a, b| a.1.total_cmp(&b.1)).filter(|b| b.1 <= SEEN);
+    const SEEN: f32 = 17.0;
+    // every third way first: the dip is wider than that
+    let rough = near.and_then(|n| least(&mut (-8..=8).map(|d| n.round() as i64 + d * 3))).or_else(|| {
+        (0..120).map(|a| (a * 3, off((a * 3) as f64))).min_by(|a, b| a.1.total_cmp(&b.1)).filter(|b| b.1 <= SEEN + 10.0)
+    })?;
+    let best = least(&mut (rough.0 - 3..=rough.0 + 3))?;
+    // the middle of the dip: it is as wide as the gap at the edges
+    let (mut sum, mut by) = (0.0, 0.0);
+    for d in -8i64..=8 {
+        let w = f64::from((best.1 + 12.0 - off((best.0 + d) as f64)).max(0.0));
+        (sum, by) = (sum + w * d as f64, by + w);
+    }
+    Some((best.0 as f64 + sum / by).rem_euclid(360.0))
+}
+
+/// Surely drawn over the map: darker than the veil lets anything be, as white as no art under it, or a colour stronger
+/// than any of the art's through it (icons, their frames, the player's arrow). What is missed here is off by more than
+/// MOST and counts little.
+fn drawn_on(p: &[u8]) -> bool {
+    let (most, least) = (p[0].max(p[1]).max(p[2]), p[0].min(p[1]).min(p[2]));
+    least < 40 || least >= 248 || (most >= 150 && u32::from(most - least) * 100 >= u32::from(most) * 72)
+}
+
+/// A point further off than this many grey levels counts as this: something is drawn there.
+const MOST: f32 = 12.0;
+/// ...but where only a tint lies over the map (a quest's circle), a point still differs from its neighbour as the art
+/// does: it counts as off by that and this much more.
+const TINTED: f32 = 6.0;
+/// Where the art has nothing a point counts as this far off: it could be anything. Less when it is surely no art.
+const NOTHING: f32 = 8.0;
+const NOTHING_SEEN: f32 = 3.0;
+/// Points are this many art pixels apart, and never more than ROOM of them.
+const EVERY: i32 = 3;
+const ROOM: usize = 1536;
+
+/// A point of the minimap: where it is from the middle in art pixels, the art's colour worked back from it, and how
+/// much of that colour the picture holds (less under the cone).
+#[derive(Clone, Copy)]
+struct Point {
+    x: i32,
+    y: i32,
+    art: [f32; 3],
+    part: f32,
+    /// No colour of the art looks like this: what shows through where it has nothing, or something drawn over it.
+    not_art: bool,
+}
+
+/// The minimap's points, ready to compare.
+pub struct Look {
+    points: Vec<Point>,
+    /// For each point one two steps on, or itself.
+    beside: Vec<u32>,
+    /// The furthest one, in art pixels.
+    half: i32,
+    /// The same at a quarter of the size, for the whole map.
+    quarter: Vec<Point>,
+}
+
+impl Look {
+    /// From the minimap as captured (BGR), `ui` screen pixels a 1080p pixel, drawn at `zoom`. `cone`: the way the camera
+    /// looks (`camera`).
+    pub fn new(minimap: &Mat, ui: f64, zoom: f64, cone: Option<f64>) -> Look {
+        Look::with(minimap, ui, zoom, cone, &Tone::default(), false)
+    }
+
+    /// As `new`, ready for `places` too.
+    pub fn whole(minimap: &Mat, ui: f64, zoom: f64, cone: Option<f64>) -> Look {
+        Look::with(minimap, ui, zoom, cone, &Tone::default(), true)
+    }
+
+    fn with(m: &Mat, ui: f64, zoom: f64, cone: Option<f64>, tone: &Tone, search: bool) -> Look {
+        const CELL: usize = 4;
+        let by = zoom * ui;
+        let (gw, gh) = (m.w.div_ceil(CELL), m.h.div_ceil(CELL));
+        let mut marked = vec![false; gw * gh];
+        for (y, row) in m.data.chunks_exact(m.w * 3).enumerate() {
+            for (x, p) in row.chunks_exact(3).enumerate() {
+                if drawn_on(p) {
+                    marked[y / CELL * gw + x / CELL] = true;
+                }
+            }
+        }
+        // an icon's soft rim goes with it
+        let wide = (3.0 * ui / CELL as f64).ceil() as i32;
+        let near = |x: f64, y: f64| {
+            let (x, y) = (x as i32 / CELL as i32, y as i32 / CELL as i32);
+            (y - wide..=y + wide).any(|y| (x - wide..=x + wide).any(|x| x >= 0 && y >= 0 && (x as usize) < gw && (y as usize) < gh && marked[y as usize * gw + x as usize]))
+        };
+        let (cx, cy) = (m.w as f64 / 2.0, m.h as f64 / 2.0);
+        let r = cx.min(cy);
+        // points `step` screen pixels apart, each the mean of a square as wide as `side`
+        let points = |every: i32, art: f64, gap: f64| -> Vec<Point> {
+            let n = (r * OUT / art) as i32 / every;
+            let mut out = Vec::with_capacity((4 * n * n) as usize);
+            for y in -n..=n {
+                for x in -n..=n {
+                    let (dx, dy) = (f64::from(x * every) * art, f64::from(y * every) * art);
+                    let d = dx.hypot(dy) / r;
+                    if !(IN..OUT).contains(&d) {
+                        continue;
+                    }
+                    let mut white = 0.0;
+                    if let Some(c) = cone {
+                        let off = turned(dx.atan2(-dy).to_degrees(), c);
+                        let edge = off.abs() - sprite::wide(d);
+                        // the edge itself: as wide as the point and what the direction may be off by
+                        if edge.abs() < gap + (art / 2.0 / (d * r)).to_degrees() {
+                            continue;
+                        }
+                        if edge < 0.0 {
+                            white = sprite::white(d, off);
+                        }
+                    }
+                    let Some(p) = boxed(m, cx + dx, cy + dy, art) else { continue };
+                    if near(cx + dx, cy + dy) {
+                        continue;
+                    }
+                    let part = (1.0 - white) * tone.gain;
+                    let art = [0, 1, 2].map(|c| (p[c] - 255.0 * white - (1.0 - white) * tone.veil[c]) / part);
+                    let not_art = art.iter().any(|v| *v < -25.0 || *v > 280.0);
+                    out.push(Point { x: x * every, y: y * every, art, part, not_art });
+                }
+            }
+            out
+        };
+        let mut fine = points(EVERY, by, 2.0);
+        fine.shrink_to_fit();
+        let side = 2 * (r * OUT / by) as i32 / EVERY + 5;
+        let mut index = vec![u32::MAX; (side * side) as usize];
+        let spot = |x: i32, y: i32| ((y / EVERY + side / 2) * side + x / EVERY + side / 2) as usize;
+        for (i, p) in fine.iter().enumerate() {
+            index[spot(p.x, p.y)] = i as u32;
+        }
+        let beside = fine.iter().enumerate().map(|(i, p)| {
+            // across and down by turns, so lines of every way count
+            let ways = if i % 2 == 0 { [(2, 0), (0, 2)] } else { [(0, 2), (2, 0)] };
+            ways.iter().map(|(x, y)| index[spot(p.x + x * EVERY, p.y + y * EVERY)]).find(|i| *i != u32::MAX).unwrap_or(i as u32)
+        }).collect();
+        Look { half: (r * OUT / by) as i32 + 1, quarter: if search { points(1, by * QUARTER as f64, 2.0) } else { vec![] }, points: fine, beside }
+    }
+
+    /// Enough of the map shows to compare.
+    pub fn useful(&self) -> bool {
+        self.points.iter().filter(|p| !p.not_art).count() >= 250
+    }
+
+    /// The art around a place, close together in memory, for comparing with it many times: `reach` pixels each way.
+    fn patch(&self, sheet: &Sheet, (cx, cy): (i32, i32), reach: i32) -> Patch {
+        let half = self.half + 1 + reach;
+        let side = (2 * half + 1) as usize;
+        let mut data = vec![0u8; side * side * 4];      // past the art's edges there is nothing
+        let (x0, y0) = (cx - half, cy - half);
+        let (from, to) = (x0.max(0), (x0 + side as i32).min(sheet.w as i32));
+        if from < to {
+            for y in y0.max(0)..(y0 + side as i32).min(sheet.h as i32) {
+                let (a, b) = (y as usize * sheet.w + from as usize, y as usize * sheet.w + to as usize);
+                let into = &mut data[((y - y0) as usize * side + (from - x0) as usize) * 4..][..(b - a) * 4];
+                match &sheet.art {
+                    Art::Parts(p) => into.copy_from_slice(&p[a * 4..b * 4]),
+                    Art::Whole(m) => for (o, p) in into.chunks_exact_mut(4).zip(m.data[a * 3..b * 3].chunks_exact(3)) {
+                        o[..3].copy_from_slice(p);
+                        o[3] = 255;
+                    },
+                }
+            }
+        }
+        let at = self.points.iter().map(|p| ((p.y + half) * side as i32 + p.x + half) * 4).collect();
+        Patch { data, side: side as i32, at }
+    }
+
+    /// How far off the art is with the minimap's middle at (x, y) of the patch's: the mean square in grey levels of the
+    /// minimap, a point at most MOST.
+    fn off(&self, p: &Patch, x: i32, y: i32) -> f32 {
+        self.off_and_share(p, x, y).0
+    }
+
+    /// `off`, and how it is over the points where the map has art, and what share of all those are.
+    fn off_and_share(&self, p: &Patch, x: i32, y: i32) -> (f32, f32, f32) {
+        let shift = (y * p.side + x) * 4;
+        // each point's difference, then all of them with their neighbours'
+        let mut buffer = [[0.0f32; 4]; ROOM];
+        let n = self.points.len().min(ROOM);
+        for ((out, &i), v) in buffer.iter_mut().zip(&p.at).zip(&self.points) {
+            let c = &p.data[(i + shift) as usize..][..4];
+            for k in 0..3 {
+                out[k] = (f32::from(c[k]) - v.art[k]) * v.part;
+            }
+            out[3] = f32::from(c[3]);
+        }
+        let (mut on, mut nothing, mut covered) = (0.0f32, 0.0f32, 0usize);
+        for ((d, &j), v) in buffer[..n].iter().zip(&self.beside).zip(&self.points) {
+            if d[3] < 200.0 {
+                // the seam of the art is neither
+                nothing += 3.0 * if v.not_art && d[3] < 1.0 { NOTHING_SEEN * NOTHING_SEEN } else { NOTHING * NOTHING };
+                continue;
+            }
+            covered += 1;
+            if v.not_art {
+                on += 3.0 * MOST * MOST;
+                continue;
+            }
+            let other = &buffer[(j as usize).min(ROOM - 1)];
+            let own = d[0] * d[0] + d[1] * d[1] + d[2] * d[2];
+            let (a, b, c) = (d[0] - other[0], d[1] - other[1], d[2] - other[2]);
+            let tinted = (a * a + b * b + c * c) * 0.5 + 3.0 * TINTED * TINTED;
+            on += own.min(tinted).min(3.0 * MOST * MOST);
+        }
+        ((on + nothing) / (3 * n.max(1)) as f32, on / (3 * covered.max(1)) as f32, covered as f32 / n.max(1) as f32)
+    }
+
+    /// As `off`, from every third point and by colour alone: enough to choose where to look closely.
+    fn roughly_off(&self, p: &Patch, x: i32, y: i32) -> f32 {
+        let shift = (y * p.side + x) * 4;
+        let mut sum = 0.0f32;
+        for (&i, v) in p.at.iter().zip(&self.points).step_by(3) {
+            let c = &p.data[(i + shift) as usize..][..4];
+            let d = [0, 1, 2].map(|k| f32::from(c[k]) - v.art[k]);
+            sum += if c[3] < 200 {
+                3.0 * if v.not_art { NOTHING_SEEN * NOTHING_SEEN } else { NOTHING * NOTHING }
+            } else if v.not_art {
+                3.0 * MOST * MOST
+            } else {
+                ((d[0] * d[0] + d[1] * d[1] + d[2] * d[2]) * v.part * v.part).min(3.0 * MOST * MOST)
+            };
+        }
+        sum / self.points.len().max(1) as f32
+    }
+
+    /// The best place within `reach` art pixels of `near`, to a fraction of a pixel.
+    pub fn around(&self, art: &Sheet, near: P2, reach: i32) -> Fit {
+        self.near(art, near, reach, 0.0)
+    }
+
+    /// As `around`, for a player expected at `near` (HOLD).
+    pub fn expected(&self, art: &Sheet, near: P2, reach: i32) -> Fit {
+        self.near(art, near, reach, HOLD)
+    }
+
+    fn near(&self, art: &Sheet, near: P2, reach: i32, hold: f32) -> Fit {
+        // a place is in the art's pixels from its corner: the middle of the first one is 0.5
+        let (cx, cy) = ((near.0 - 0.5).round() as i32, (near.1 - 0.5).round() as i32);
+        // the coarse look goes `reach` far, the closer ones at most a few pixels further
+        let patch = &self.patch(art, (cx, cy), reach + 14);
+        let (ox, oy) = ((near.0 - 0.5 - f64::from(cx)) as f32, (near.1 - 0.5 - f64::from(cy)) as f32);
+        let like = |x: i32, y: i32| self.off(patch, x, y) + hold * (x as f32 - ox).hypot(y as f32 - oy);
+        let roughly = |x: i32, y: i32| self.roughly_off(patch, x, y) + hold * (x as f32 - ox).hypot(y as f32 - oy);
+        let mut best = (0, 0, roughly(0, 0));
+        let mut step = if reach >= 12 { 4 } else { 2 };
+        let mut y = -reach;
+        while y <= reach {
+            let mut x = -reach;
+            while x <= reach {
+                let s = roughly(x, y);
+                if s < best.2 {
+                    best = (x, y, s);
+                }
+                x += step;
+            }
+            y += step;
+        }
+        // from here on with every point, and never worse than where the player is expected
+        let expected = like(0, 0);
+        best.2 = like(best.0, best.1);
+        if expected <= best.2 {
+            best = (0, 0, expected);
+        }
+        while step > 1 {
+            step /= 2;
+            let (bx, by, _) = best;
+            for (dx, dy) in [(-1, -1), (0, -1), (1, -1), (-1, 0), (1, 0), (-1, 1), (0, 1), (1, 1)] {
+                let (x, y) = (bx + dx * step, by + dy * step);
+                let s = like(x, y);
+                if s < best.2 {
+                    best = (x, y, s);
+                }
+            }
+        }
+        // downhill to the very bottom, then between the pixels (a parabola through the neighbours)
+        for _ in 0..6 {
+            let (bx, by, b) = best;
+            for (dx, dy) in [(0, -1), (-1, 0), (1, 0), (0, 1)] {
+                let s = like(bx + dx, by + dy);
+                if s < best.2 {
+                    best = (bx + dx, by + dy, s);
+                }
+            }
+            if best.2 >= b {
+                break;
+            }
+        }
+        let (x, y, s) = best;
+        let part = |a: f32, b: f32| {
+            let d = a - 2.0 * s + b;
+            if d.abs() < 1e-6 { 0.0 } else { f64::from(((a - b) / (2.0 * d)).clamp(-0.5, 0.5)) }
+        };
+        let fx = part(like(x - 1, y), like(x + 1, y));
+        let fy = part(like(x, y - 1), like(x, y + 1));
+        // how much worse a few pixels off: the least of all ways (along a straight edge it is no worse)
+        let (off, over, share) = self.off_and_share(patch, x, y);
+        let held = [(-6, 0), (6, 0), (0, -6), (0, 6), (-4, -4), (4, -4), (-4, 4), (4, 4), (-6, -2), (6, 2), (-2, -6), (2, 6), (-6, 2), (6, -2), (-2, 6), (2, -6)].map(|(dx, dy)| self.off(patch, x + dx, y + dy).sqrt()).into_iter().fold(f32::MAX, f32::min) - off.sqrt();
+        Fit { at: (f64::from(cx + x) + 0.5 + fx, f64::from(cy + y) + 0.5 + fy), off: f64::from(off).sqrt(), held: f64::from(held), over: f64::from(over).sqrt(), share: f64::from(share) }
+    }
+}
+
+/// While following, a place is worth this much less a pixel away from where the player is expected: on bare ground,
+/// where everything looks alike, the map then keeps still instead of jumping about.
+const HOLD: f32 = 0.03;
+
+struct Patch {
+    data: Vec<u8>,
+    side: i32,
+    /// Where each of the look's points is with the minimap's middle on the patch's.
+    at: Vec<i32>,
+}
+
+/// A place and how well it fits.
+#[derive(Clone, Copy, Debug)]
+pub struct Fit {
+    pub at: P2,
+    /// How far off the art is there, in grey levels of the minimap (0 to MOST): 2 to 5 at the right place.
+    pub off: f64,
+    /// How much more a few pixels away: near 0 the ground looks alike all around.
+    pub held: f64,
+    /// `off` where the map has art, and the share of the minimap that is.
+    pub over: f64,
+    pub share: f64,
+}
+
+impl Fit {
+    /// Still the player's place: enough of the map's art shows there, and it looks like it.
+    pub fn followed(&self) -> bool {
+        self.over <= FOLLOWED && self.share >= SHOWS
+    }
+
+    /// The ground differs a few pixels away: the place is held by what shows, not only by where it was.
+    pub fn firm(&self) -> bool {
+        self.held >= 0.2
+    }
+
+    /// As the scores of vision.rs' trackers go: 1 the same, about 0.8 the usual right place, 0.4 nothing alike.
+    pub fn score(&self) -> f64 {
+        1.0 - self.over / 20.0
+    }
+}
+
+/// Followed while the art is no further off than this: half the minimap may be covered (fog over land not yet explored).
+const FOLLOWED: f64 = 8.5;
+/// The least of the minimap that must show the map's art.
+const SHOWS: f64 = 0.2;
+
+/// A place found by a whole search is taken when the art is no further off than this, and the next best place further by
+/// this many times and levels.
+const FOUND: (f64, f64, f64) = (8.5, 1.42, 1.1);
+/// The small copy for a whole search is this many times smaller.
+const QUARTER: usize = 4;
+
+/// A world's art as a whole search goes over it: a quarter of its size, transformed once.
+pub struct Small {
+    w: usize,
+    h: usize,
+    grid: Grid,
+    /// Blue and green as one complex picture; red, and the colours' squares.
+    bg: Vec<Complex32>,
+    rs: Vec<Complex32>,
+}
+
+/// Two-dimensional Fourier transforms of one size.
+struct Grid {
+    w: usize,
+    h: usize,
+    rows: [Arc<dyn Fft<f32>>; 2],
+    columns: [Arc<dyn Fft<f32>>; 2],
+}
+
+impl Grid {
+    /// At least this large: sizes of small factors, which go fast.
+    fn new(w: usize, h: usize) -> Grid {
+        let fast = |n: usize| (n..).find(|m| [2, 3, 5].iter().fold(*m, |mut m, p| { while m % p == 0 { m /= p; } m }) == 1).unwrap();
+        let (w, h) = (fast(w), fast(h));
+        let mut p = FftPlanner::new();
+        Grid { w, h, rows: [p.plan_fft_forward(w), p.plan_fft_inverse(w)], columns: [p.plan_fft_forward(h), p.plan_fft_inverse(h)] }
+    }
+
+    /// Rows and columns changed over, in blocks that stay in the cache.
+    fn over(a: &[Complex32], w: usize, h: usize) -> Vec<Complex32> {
+        const B: usize = 16;
+        let mut out = vec![Complex32::default(); w * h];
+        for (y0, x0) in (0..h).step_by(B).flat_map(|y| (0..w).step_by(B).map(move |x| (y, x))) {
+            for y in y0..(y0 + B).min(h) {
+                for x in x0..(x0 + B).min(w) {
+                    out[x * h + y] = a[y * w + x];
+                }
+            }
+        }
+        out
+    }
+
+    fn forward(&self, mut a: Vec<Complex32>) -> Vec<Complex32> {
+        self.rows[0].process(&mut a);
+        let mut t = Grid::over(&a, self.w, self.h);
+        self.columns[0].process(&mut t);
+        t
+    }
+
+    fn back(&self, mut t: Vec<Complex32>) -> Vec<Complex32> {
+        self.columns[1].process(&mut t);
+        let mut a = Grid::over(&t, self.h, self.w);
+        self.rows[1].process(&mut a);
+        a
+    }
+}
+
+/// Colours in the small copy are kept around 0 and 1: single numbers stay exact enough.
+const MIDDLE: f32 = 110.0;
+const SCALE: f32 = 64.0;
+
+impl Small {
+    /// Of a map whose art is everywhere (the island).
+    pub fn new(art: &Mat) -> Small {
+        let s = cv::resize(art, (art.w / QUARTER).max(1), (art.h / QUARTER).max(1), 0.0, 0.0, Interp::Area);
+        // room around it for half a minimap to hang over the edges, where the sea goes on
+        let grid = Grid::new(s.w + 2 * PAD, s.h + 2 * PAD);
+        let (mut bg, mut rs) = (vec![Complex32::default(); grid.w * grid.h], vec![Complex32::default(); grid.w * grid.h]);
+        for y in 0..grid.h {
+            for x in 0..grid.w {
+                let within = |v: usize, n: usize| v.saturating_sub(PAD).min(n - 1);
+                let p = &s.data[(within(y, s.h) * s.w + within(x, s.w)) * 3..][..3];
+                let v = [0, 1, 2].map(|c| (f32::from(p[c]) - MIDDLE) / SCALE);
+                bg[y * grid.w + x] = Complex32::new(v[0], v[1]);
+                rs[y * grid.w + x] = Complex32::new(v[2], v.iter().map(|v| v * v).sum());
+            }
+        }
+        Small { w: s.w, h: s.h, bg: grid.forward(bg), rs: grid.forward(rs), grid }
+    }
+}
+
+const PAD: usize = 20;
+
+/// What a whole search found: the best place, and how far off the next best one is.
+#[derive(Clone, Copy, Debug)]
+pub struct Found {
+    pub at: P2,
+    pub off: f64,
+    pub next: f64,
+}
+
+impl Found {
+    pub fn sure(&self) -> bool {
+        self.off <= FOUND.0 && self.next >= self.off * FOUND.1 && self.next >= self.off + FOUND.2
+    }
+
+}
+
+impl Look {
+    /// The places within `reach` pixels of `near` that fit best, a minimap's width of look-alikes apart, the best first.
+    pub fn places_around(&self, art: &Sheet, near: P2, reach: i32) -> Vec<Fit> {
+        let (cx, cy) = ((near.0 - 0.5).round() as i32, (near.1 - 0.5).round() as i32);
+        let patch = &self.patch(art, (cx, cy), reach);
+        let n = reach / 4;
+        let mut rough: Vec<(f32, i32, i32)> = (-n..=n).flat_map(|y| (-n..=n).map(move |x| (x * 4, y * 4))).map(|(x, y)| (self.roughly_off(patch, x, y), x, y)).collect();
+        rough.sort_by(|a, b| a.0.total_cmp(&b.0));
+        let mut kept: Vec<(i32, i32)> = vec![];
+        for &(_, x, y) in &rough {
+            if kept.iter().all(|k| (k.0 - x).abs().max((k.1 - y).abs()) >= 10) {
+                kept.push((x, y));
+                if kept.len() >= 5 {
+                    break;
+                }
+            }
+        }
+        let mut out: Vec<Fit> = kept.into_iter().map(|(x, y)| self.around(art, (near.0 + f64::from(x), near.1 + f64::from(y)), 5)).collect();
+        out.sort_by(|a, b| a.off.total_cmp(&b.off));
+        out
+    }
+}
+
+/// Checks a place followed where it can slide off unnoticed: along a straight corridor, over a bare floor or water, or
+/// when it fits only so so. About once a second all around is looked at, and a place that fits clearly better than it
+/// and than all others is the right one.
+#[derive(Default)]
+pub struct Doubts(f64);
+
+impl Doubts {
+    const EVERY: f64 = 0.7;
+
+    pub fn better(&mut self, look: &Look, sheet: &Sheet, fit: &Fit, reach: i32, t: f64) -> Option<Fit> {
+        if (fit.held >= 0.5 && fit.over < 5.0) || t - self.0 < Self::EVERY {
+            return None;
+        }
+        self.0 = t;
+        let all = look.places_around(sheet, fit.at, reach);
+        let best = *all.first()?;
+        let elsewhere = (best.at.0 - fit.at.0).hypot(best.at.1 - fit.at.1) > 8.0;
+        let clear = |than: f64| than >= best.off * 1.2 + 0.2;
+        (elsewhere && best.followed() && best.firm() && clear(fit.off) && clear(next_best(&all))).then_some(best)
+    }
+}
+
+/// How far off the next best place is (a different one): far off when there is none.
+pub fn next_best(all: &[Fit]) -> f64 {
+    let Some(best) = all.first() else { return f64::from(MOST) };
+    all.iter().find(|s| (s.at.0 - best.at.0).hypot(s.at.1 - best.at.1) > 16.0).map_or(f64::from(MOST), |n| n.off)
+}
+
+/// Over the whole map: the places that fit best, the best first (`look` from Look::whole).
+pub fn places(look: &Look, art: &Sheet, small: &Small) -> Vec<Fit> {
+    let g = &small.grid;
+    if look.quarter.len() < 60 || !look.useful() {
+        return vec![];
+    }
+    // off(place) = sum of part² (seen - art - shift)², the shift of the colours free but dear: what is needed of the art
+    // at every place are sums of it under the look's points, which are correlations
+    let (mut a, mut b, mut m) = (vec![Complex32::default(); g.w * g.h], vec![Complex32::default(); g.w * g.h], vec![Complex32::default(); g.w * g.h]);
+    let (mut n, mut sum, mut power) = (0.0f32, [0.0f32; 3], 0.0f32);
+    for p in &look.quarter {
+        let w = p.part * p.part;
+        let v = p.art.map(|v| (v - MIDDLE) / SCALE);
+        let i = p.y.rem_euclid(g.h as i32) as usize * g.w + p.x.rem_euclid(g.w as i32) as usize;
+        a[i] = Complex32::new(v[0], v[1]) * w;
+        // red with red, and the squares with the points alone
+        b[i] = Complex32::new(v[2], -0.5) * w;
+        m[i] = Complex32::new(w, 0.0);
+        n += w;
+        (0..3).for_each(|c| sum[c] += w * v[c]);
+        power += w * v.iter().map(|v| v * v).sum::<f32>();
+    }
+    let (a, b, m) = (g.forward(a), g.forward(b), g.forward(m));
+    let k = 1.0 / (g.w * g.h) as f32;
+    let cross = g.back(small.bg.iter().zip(&a).zip(small.rs.iter().zip(&b)).map(|((x, a), (y, b))| (x * a.conj() + y * b.conj()) * k).collect());
+    let bg = g.back(small.bg.iter().zip(&m).map(|(x, m)| x * m.conj() * k).collect());
+    let r = g.back(small.rs.iter().zip(&m).map(|(x, m)| x * m.conj() * k).collect());
+    let mut off = vec![0.0f32; small.w * small.h];
+    for y in 0..small.h {
+        for x in 0..small.w {
+            let i = (y + PAD) * g.w + x + PAD;
+            let by = [bg[i].re, bg[i].im, r[i].re];
+            let shifted = (0..3).map(|c| (sum[c] - by[c]).powi(2)).sum::<f32>() / n;
+            off[y * small.w + x] = power - 2.0 * cross[i].re - shifted * SHIFTED;
+        }
+    }
+    let mut out: Vec<Fit> = vec![];
+    for _ in 0..KEPT {
+        let Some((i, _)) = off.iter().enumerate().filter(|v| *v.1 < f32::MAX).min_by(|a, b| a.1.total_cmp(b.1)) else { break };
+        let (x, y) = (i % small.w, i / small.w);
+        let q = QUARTER as f64;
+        out.push(look.around(art, ((x as f64 + 0.5) * q, (y as f64 + 0.5) * q), 5));
+        // the next one from another part of the map
+        for y in y.saturating_sub(5)..(y + 6).min(small.h) {
+            off[y * small.w + x.saturating_sub(5)..y * small.w + (x + 6).min(small.w)].fill(f32::MAX);
+        }
+    }
+    out.sort_by(|a, b| a.off.total_cmp(&b.off));
+    out
+}
+
+/// Places looked at closely.
+const KEPT: usize = 24;
+/// How much of a shift of all the colours (Tone off) is forgiven.
+const SHIFTED: f32 = 0.5;
+
+/// Over the whole map: the best place and how it stands against the others.
+pub fn search(look: &Look, art: &Sheet, small: &Small) -> Option<Found> {
+    let all = places(look, art, small);
+    let best = all.first()?;
+    let next = all.iter().find(|s| (s.at.0 - best.at.0).hypot(s.at.1 - best.at.1) > 24.0);
+    Some(Found { at: best.at, off: best.off, next: next.map_or(f64::from(MOST), |n| n.off) })
+}
+
+/// The cone's shape, for drawing minimaps as the game does (measure.rs): how white it is there.
+#[cfg(test)]
+pub fn cone_white(d: f64, off: f64) -> f64 {
+    let edge = sprite::wide(d) + 1.0 - off.abs();
+    if d > 0.74 { 0.0 } else { f64::from(sprite::white(d, off)) * (edge / 2.0).clamp(0.0, 1.0) }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A made-up Sanctum at the art's size: rooms of their own look with nothing between them.
+    fn rooms(seed: u32) -> Mat {
+        let (w, h) = (900usize, 900usize);
+        let mut m = Mat::new(w, h, 4);
+        let pick = |x: usize, y: usize, k: u32| ((x as u32 * 7919) ^ (y as u32 * 104_729) ^ (k * 1_299_709) ^ (seed * 15_485_863)).wrapping_mul(2_654_435_761) >> 24;
+        for y in 0..h {
+            for x in 0..w {
+                // rooms of 260 px with walls, 300 apart, a door's width of corridor between them
+                let (rx, ry) = (x % 300, y % 300);
+                let room = (20..280).contains(&rx) && (20..280).contains(&ry);
+                let corridor = (130..170).contains(&rx) || (130..170).contains(&ry);
+                if !room && !corridor {
+                    continue;
+                }
+                let wall = room && !corridor && !(32..268).contains(&rx) || room && !corridor && !(32..268).contains(&ry);
+                let block = room && pick(x / 30, y / 30, 1) < 60;
+                let c = if wall || block { [105, 95, 95] } else { [200 - (pick(x / 12, y / 12, 2) / 16) as u8, 195, 205] };
+                m.data[(y * w + x) * 4..][..4].copy_from_slice(&[c[0], c[1], c[2], 255]);
+            }
+        }
+        m
+    }
+
+    /// The minimap the game draws of it, the scene showing where the art has nothing.
+    fn minimap(art: &Mat, at: P2, ui: f64, cone: f64) -> Mat {
+        let side = (210.0 * ui) as usize;
+        let half = side as f64 / 2.0;
+        let mut m = Mat::new(side, side, 3);
+        for (i, out) in m.data.chunks_exact_mut(3).enumerate() {
+            let (dx, dy) = ((i % side) as f64 + 0.5 - half, (i / side) as f64 + 0.5 - half);
+            let (x, y) = (at.0 + dx / (SANCTUM * ui), at.1 + dy / (SANCTUM * ui));
+            let p = if x >= 0.0 && y >= 0.0 && (x as usize) < art.w && (y as usize) < art.h { &art.data[(y as usize * art.w + x as usize) * 4..][..4] } else { &[0; 4][..] };
+            let white = cone_white(dx.hypot(dy) / half, turned(dx.atan2(-dy).to_degrees(), cone)) as f32;
+            for (c, o) in out.iter_mut().enumerate() {
+                let v = if p[3] > 0 { f32::from(p[c]) * 0.7 + Tone::default().veil[c] } else { 40.0 + 25.0 * ((i % 37) as f32 / 37.0) };
+                *o = (v * (1.0 - white) + 255.0 * white).round() as u8;
+            }
+        }
+        m
+    }
+
+    #[test]
+    fn a_player_in_a_sanctum_is_followed_by_the_colours() {
+        let art = rooms(1);
+        let sheet = Sheet::sanctum(&art);
+        for (ui, cone) in [(1.0, 20.0), (4.0 / 3.0, 140.0), (2.0, 250.0)] {
+            let at = (452.0, 389.0);
+            let mm = minimap(&art, at, ui, cone);
+            let seen = camera(&mm, None).unwrap();
+            assert!(turned(seen, cone).abs() < 3.0, "{ui}: looks {seen}, not {cone}");
+            let look = Look::new(&mm, ui, 1.0, Some(seen));
+            let near = (at.0 * SANCTUM + 5.0, at.1 * SANCTUM - 4.0);
+            let fit = look.expected(&sheet, near, 12);
+            assert!(fit.followed() && fit.firm() && (fit.at.0 / SANCTUM - at.0).hypot(fit.at.1 / SANCTUM - at.1) < 2.5, "{ui}: {fit:?}");
+            // and stands out against everywhere around
+            let all = look.places_around(&sheet, near, 70);
+            assert!((all[0].at.0 / SANCTUM - at.0).hypot(all[0].at.1 / SANCTUM - at.1) < 2.5 && next_best(&all) > all[0].off * 1.25, "{ui}: {all:?}");
+        }
+    }
+
+    #[test]
+    fn another_sanctum_does_not_fit() {
+        let (here, other) = (rooms(1), Sheet::sanctum(&rooms(2)));
+        let mm = minimap(&here, (452.0, 389.0), 1.0, 20.0);
+        let look = Look::new(&mm, 1.0, 1.0, camera(&mm, None));
+        let right = look.places_around(&Sheet::sanctum(&here), (452.0 * SANCTUM, 389.0 * SANCTUM), 70)[0];
+        let wrong = look.places_around(&other, (452.0 * SANCTUM, 389.0 * SANCTUM), 70)[0];
+        assert!(wrong.off > right.off * 1.3, "{wrong:?} against {right:?}");
+    }
+
+    /// A menu or the bare scene shows no cone, and without one nothing is compared (vision.rs, guess.rs).
+    #[test]
+    fn what_is_no_minimap_says_nothing() {
+        for flat in [0, 40, 120, 250] {
+            assert_eq!(camera(&Mat::filled(420, 420, 3, flat), None), None);
+        }
+    }
+}
