@@ -368,6 +368,7 @@ pub struct Core {
     pub last_map_page_look: Option<Instant>,
     pub last_minimap_log: Option<Instant>,
     pub misfit_since: Option<Instant>,
+    pub nowhere_since: Option<Instant>,
     pub guesses: guess::Guesses,
     pub guess_task: Option<()>,
     /// When the candidates' maps are loaded, unless the log names the Sanctum first (named.rs).
@@ -546,7 +547,7 @@ impl Core {
         }
         self.current_layout = Some(l.clone());
         self.layout_source = source.to_string();
-        self.misfit_since = None;
+        (self.misfit_since, self.nowhere_since) = (None, None);
         self.end_preload(Some(l.number));
         // the layout says the difficulty when it belongs to just one: corrects a stale reading
         if self.settings().difficulty == "Auto" && l.difficulties.len() == 1 && Some(&l.difficulties[0]) != self.detected_difficulty.as_ref() {
@@ -1048,6 +1049,7 @@ impl Engine {
             last_map_page_look: None,
             last_minimap_log: None,
             misfit_since: None,
+            nowhere_since: None,
             guesses: guess::Guesses::default(),
             guess_task: None,
             preload_due: None,

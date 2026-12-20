@@ -137,6 +137,9 @@ pub struct Evidence {
     /// how many rounds in a row, and the way the camera looked.
     pub colours: BTreeMap<i64, P2>,
     pub ahead: (i64, u32),
+    /// Where the layout ahead had the player when it took the lead, and whether every round of its lead was a clear one.
+    pub ahead_from: P2,
+    pub ahead_clear: bool,
     pub cone: Option<f64>,
     /// Rounds the colours were compared, and what the last one said: how far off the best one's map is where it has art
     /// and in all, and the next one's.
@@ -326,6 +329,8 @@ pub fn decide(ranked: &[(i64, f64)], ev: &Evidence) -> (i64, bool) {
 /// be: by this many times and levels (exact.rs Fit::off), three rounds in a row; or by less, six in a row.
 const COLOURS: (f64, f64, f64) = (7.0, 1.2, 0.5);
 const COLOURS_LESS: (f64, f64, f64) = (7.5, 1.1, 0.3);
+/// ...and then over this much of the player's way (map-art px; 20 m).
+const LESS_FAR: f64 = 120.0;
 /// This many rounds the colours are asked alone: they mostly know by the third, and the shapes of every candidate take
 /// half a second of a core a round, and their art some 400 MB.
 const COLOURS_ALONE: u32 = 5;
@@ -377,8 +382,15 @@ pub fn colours_round(live: &[(i64, Layout, Guess)], others: &[(Layout, P2)], ev:
     // a clear round counts for two
     let so_far = if same == n { rounds } else { 0 };
     let rounds = if clear { so_far + 2 } else if less { so_far + 1 } else { 0 };
+    if so_far == 0 {
+        (ev.ahead_from, ev.ahead_clear) = (best.at, true);
+    }
+    ev.ahead_clear &= clear;
     ev.ahead = (n, rounds);
-    if rounds < 6 {
+    // ahead by less: it must stay so over LESS_FAR of the player's way. A layout that only has a room like this one
+    // (the right one may be none of the candidates: a Sanctum newer than the maps here) falls behind on the way out
+    let gone = (best.at.0 - ev.ahead_from.0).hypot(best.at.1 - ev.ahead_from.1);
+    if rounds < 6 || (!ev.ahead_clear && gone < LESS_FAR) {
         return Some(0);
     }
     let Some(winner) = live.iter().find(|x| x.0 == n) else { return Some(0) };

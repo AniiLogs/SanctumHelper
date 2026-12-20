@@ -783,10 +783,6 @@ impl Found {
     pub fn likely(&self) -> bool {
         self.passes(LIKELY)
     }
-
-    pub fn fit(&self) -> Fit {
-        Fit { at: self.at, off: self.off, held: self.held, over: self.over, share: self.share }
-    }
 }
 
 /// Two searches that count as two: this many pixels apart.
@@ -1167,6 +1163,70 @@ mod tests {
         let right = look.places_around(&Sheet::sanctum(&here), (452.0 * SANCTUM, 389.0 * SANCTUM), 70)[0];
         let wrong = look.places_around(&other, (452.0 * SANCTUM, 389.0 * SANCTUM), 70)[0];
         assert!(wrong.off > right.off * 1.3, "{wrong:?} against {right:?}");
+    }
+
+    /// A corridor 700 px long with nothing beside it: all the minimap shows in its middle.
+    fn corridor() -> Mat {
+        let mut m = Mat::new(900, 900, 4);
+        for y in 410..490 {
+            for x in 100..800 {
+                m.data[(y * 900 + x) * 4..][..4].copy_from_slice(&[190, 195, 205, 255]);
+            }
+        }
+        m
+    }
+
+    #[test]
+    fn a_place_counts_only_where_the_ground_pins_it() {
+        // in a room: found over the whole level, sure, and pinned while followed
+        let art = rooms(1);
+        let sheet = Sheet::sanctum(&art);
+        let at = (452.0, 389.0);
+        let mm = minimap(&art, at, 1.0, 20.0);
+        let look = Look::new(&mm, 1.0, 1.0, camera(&mm, None));
+        let (middle, reach) = sheet.middle();
+        let found = look.search_around(&sheet, middle, reach).unwrap();
+        assert!(found.sure() && (found.at.0 / SANCTUM - at.0).hypot(found.at.1 / SANCTUM - at.1) < 2.5, "{found:?}");
+        let near = (at.0 * SANCTUM + 2.0, at.1 * SANCTUM - 1.0);
+        let fit = look.expected(&sheet, near, 12);
+        let mut pins = Pins::default();
+        assert!(pins.follows(&look, &sheet, &fit, near, 0.0) && !pins.sought, "{fit:?}");
+        // half way down a long corridor the map fits as well a few steps on: nothing holds the place, and after a
+        // moment of that the player is looked for anew
+        let art = corridor();
+        let sheet = Sheet::sanctum(&art);
+        let mm = minimap(&art, (450.0, 450.0), 1.0, 20.0);
+        let look = Look::new(&mm, 1.0, 1.0, camera(&mm, None));
+        let near = (450.0 * SANCTUM, 450.0 * SANCTUM);
+        let fit = look.expected(&sheet, near, 12);
+        assert!(fit.followed() && !(fit.holds() && look.alone(&sheet, &fit)), "{fit:?}");
+        let mut pins = Pins::default();
+        assert!(!pins.follows(&look, &sheet, &fit, near, 0.0) && !pins.sought);
+        assert!(!pins.follows(&look, &sheet, &fit, near, 0.5) && pins.sought);
+        let found = look.search_around(&sheet, near, 200).unwrap();
+        assert!(!found.sure(), "{found:?}");
+        assert!(!pins.found(&found, found.sure(), 0, 1.0, 60.0));
+    }
+
+    #[test]
+    fn a_place_is_found_with_a_quarter_of_the_minimap_covered() {
+        let art = rooms(1);
+        let sheet = Sheet::sanctum(&art);
+        let at = (452.0, 389.0);
+        let mut mm = minimap(&art, at, 1.0, 200.0);
+        // a panel over the quarter to the east
+        let side = mm.w;
+        let half = side as f64 / 2.0;
+        for (i, p) in mm.data.chunks_exact_mut(3).enumerate() {
+            let (dx, dy) = ((i % side) as f64 - half, (i / side) as f64 - half);
+            if dx.hypot(dy) > 0.2 * half && turned(dx.atan2(-dy).to_degrees(), 90.0).abs() < 45.0 {
+                p.copy_from_slice(&[118, 104, 96]);
+            }
+        }
+        let look = Look::new(&mm, 1.0, 1.0, camera(&mm, None));
+        let (middle, reach) = sheet.middle();
+        let found = look.search_around(&sheet, middle, reach).unwrap();
+        assert!(found.sure() && (found.at.0 / SANCTUM - at.0).hypot(found.at.1 / SANCTUM - at.1) < 2.5, "{found:?}");
     }
 
     /// A menu or the bare scene shows no cone, and without one nothing is compared (vision.rs, guess.rs).

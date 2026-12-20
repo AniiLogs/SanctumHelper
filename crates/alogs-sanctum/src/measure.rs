@@ -682,6 +682,7 @@ fn island(db: &Arc<LayoutDb>, arts: &Arc<MapArtCache>) {
         let mut trackers = [true, false].map(|colours| { let mut t = IslandTracker::new(arts.clone()); t.colours = colours; t });
         let mut tallies = [Tally::default(), Tally::default()];
         let mut counts = [Count::default(); 2];
+        let mut why: Vec<String> = vec![];
         for k in 0..seconds * 15 {
             way += (r.f() - 0.5) * 16.0;
             turn += (r.f() - 0.5) * 24.0;
@@ -698,7 +699,11 @@ fn island(db: &Arc<LayoutDb>, arts: &Arc<MapArtCache>) {
                     t.seed(p);
                 }
                 let begun = Instant::now();
-                let said = t.locate(&mm, &isl, ui, false);
+                // lost for a while, all of the island is searched every 1.2 s, as the engine does
+                let said = t.locate(&mm, &isl, ui, !t.tracking() && k % 18 == 0);
+                if said.is_none() && i == 0 {
+                    why.push(t.last_info.split(['(', ',']).next().unwrap_or("").trim().to_string());
+                }
                 if t.colours && number("MEASURE_TELL", 0) == n + 1 && (k % 5 == 0 || said.is_none_or(|s| (s.0 - p.0).hypot(s.1 - p.1) > 12.0)) {
                     println!("walk {n} look {k} at ({:.0},{:.0}) said {:.0?}: {}", p.0, p.1, said.unwrap_or((0.0, 0.0)), t.last_info);
                 }
@@ -706,8 +711,14 @@ fn island(db: &Arc<LayoutDb>, arts: &Arc<MapArtCache>) {
                 counts[i].add(said.map(|s| (s.0 - p.0).hypot(s.1 - p.1) / 3.98));
             }
         }
-        (n % 2, tallies, counts)
+        (n % 2, tallies, counts, why)
     });
+    let mut whys: std::collections::HashMap<&str, usize> = Default::default();
+    all.iter().flat_map(|a| &a.3).for_each(|w| *whys.entry(w.as_str()).or_default() += 1);
+    let mut whys: Vec<_> = whys.into_iter().collect();
+    whys.sort_by_key(|w| std::cmp::Reverse(w.1));
+    println!("  nothing said: {}", whys.iter().map(|(w, n)| format!("{n} x {w}")).collect::<Vec<_>>().join("; "));
+    println!("  walks said least (MEASURE_TELL = the walk + 1): {}", all.iter().enumerate().filter(|(_, a)| a.2[0].said * 10 < a.2[0].looks * 9).map(|(n, a)| format!("{n}: {:.0}%", 100.0 * a.2[0].said as f64 / a.2[0].looks.max(1) as f64)).collect::<Vec<_>>().join(", "));
     for (i, name) in ["colours", "likeness"].iter().enumerate().take(if shapes { 2 } else { 1 }) {
         for (fast, pace) in ["running", "riding"].iter().enumerate() {
             let mut whole = Tally::default();
@@ -798,7 +809,7 @@ fn guesses(db: &Arc<LayoutDb>, arts: &Arc<MapArtCache>) {
             let l = &candidates[n % candidates.len()];
             let mut r = Rnd::new(n + 20_000);
             let art = arts.get(l, 0).unwrap();
-            let Some(start) = l.orange().map(|d| (d.img[0], d.img[1])) else { return (l.number, [(0, 0), (0, 0)], [0.0; 2]) };
+            let Some(start) = l.orange().map(|d| (d.img[0], d.img[1])) else { return (l.number, [(0, 0), (0, 0)], [0.0; 2], [0; 2]) };
             // 5 m a second, with stops to open chests
             let path = walk(&art.floor_binary(), start, ROUNDS, 5.0 * 6.12 * 0.6, &mut r);
             let icons = marks(&path, &mut r);
@@ -806,6 +817,7 @@ fn guesses(db: &Arc<LayoutDb>, arts: &Arc<MapArtCache>) {
             let pictures: Vec<Mat> = path.iter().enumerate().map(|(k, p)| drawn(&art, *p, &How { zoom: exact::SANCTUM, ui: 1.0, cone: r.f() * 360.0, icons: icons.clone(), behind: (bright, (n * 100 + k) as i64), cover: None })).collect();
             let mut out = [(0usize, 0i64); 2];
             let mut ms = [0.0; 2];
+            let mut after = [0usize; 2];
             for (i, shapes_only) in [false, true].into_iter().enumerate().take(if number("MEASURE_QUICK", 0) > 0 { 1 } else { 2 }) {
                 // MEASURE_WITHOUT=1: the right layout is none of the candidates, as in a Sanctum newer than the maps here
                 let without = number("MEASURE_WITHOUT", 0) > 0;
@@ -822,14 +834,28 @@ fn guesses(db: &Arc<LayoutDb>, arts: &Arc<MapArtCache>) {
                 let ev = Mutex::new(Evidence { shapes_only, ..Evidence::default() });
                 let begun = Instant::now();
                 let mut rounds = 0;
+                let after = &mut after;
                 for (k, mm) in pictures.iter().enumerate() {
                     CLOCK.set(Some(1000.0 + 0.6 * k as f64));
                     let round = guess::play_round(&live, &others, &ev, arts, mm, 1.0);
                     rounds += 1;
                     live.retain(|x| !round.prune.contains(&x.0));
                     if round.won != 0 {
-                        if without {
-                            println!("  {} without itself: {} after {} rounds, {:?}", l.number, round.won, k + 1, ev.lock().unwrap().said);
+                        // a wrong layout taken: what its map then says of where the player is, to the end of the walk
+                        if round.won != l.number && let Some((_, wrong, g)) = live.iter().find(|x| x.0 == round.won) {
+                            let mut t = MinimapTracker::new(arts.clone());
+                            if let Some(p) = g.lock().unwrap().0.last_position() {
+                                t.seed(p);
+                            }
+                            for (j, mm) in pictures.iter().enumerate().skip(k + 1) {
+                                CLOCK.set(Some(1000.0 + 0.6 * j as f64));
+                                after[0] += 1;
+                                after[1] += usize::from(t.locate(mm, wrong, 1.0).is_some());
+                            }
+                        }
+                        if without || number("MEASURE_WINS", 0) > 0 {
+                            let s = ev.lock().unwrap().said;
+                            println!("  win,{},{},{},{:.2},{:.2},{:.2}", l.number, round.won, k + 1, s.0, s.1, s.2);
                         }
                         out[i] = (k + 1, round.won);
                         break;
@@ -837,9 +863,13 @@ fn guesses(db: &Arc<LayoutDb>, arts: &Arc<MapArtCache>) {
                 }
                 ms[i] = begun.elapsed().as_secs_f64() * 1000.0 / f64::from(rounds.max(1));
             }
-            (l.number, out, ms)
+            (l.number, out, ms, after)
         });
         println!("the layout, {difficulty}: {} candidates, {} walks", candidates.len(), all.len());
+        let (looks, said) = all.iter().fold((0, 0), |s, a| (s.0 + a.3[0], s.1 + a.3[1]));
+        if looks > 0 {
+            println!("  on a wrong layout once taken: a place said at {said} of {looks} looks ({:.0}%)", 100.0 * said as f64 / looks as f64);
+        }
         for (i, name) in ["colours", "shapes"].iter().enumerate().rev() {
             let mut took: Vec<f64> = all.iter().filter(|a| a.1[i].1 == a.0).map(|a| a.1[i].0 as f64 * 0.6).collect();
             took.sort_by(f64::total_cmp);

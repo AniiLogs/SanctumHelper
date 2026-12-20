@@ -46,6 +46,8 @@ static PROVEN: AtomicBool = AtomicBool::new(false);
 /// far in a Sanctum goes over all of it.
 const LOST: f64 = 3.0;
 const WHOLE: f64 = 1100.0;
+/// A pinned place this many art pixels from where the player was expected is taken as it is.
+const TURNED: f64 = 5.0;
 const SEEDED: f64 = 40.0;
 const I_SEEDED: f64 = 60.0;
 const FASTEST: f64 = 100.0;
@@ -604,9 +606,10 @@ impl MinimapTracker {
                 let at = (fit.at.0 / size, fit.at.1 / size);
                 let miss = (at.0 - pred.0, at.1 - pred.1);
                 if moved.is_none() && miss.0.hypot(miss.1) < 60.0 {
-                    let trust = (0.15 + fit.held * 0.6).clamp(0.15, 0.75);
+                    // a pinned place well off where the player was expected is where they are: they turned or stopped
+                    let trust = if miss.0.hypot(miss.1) > TURNED { 1.0 } else { (0.15 + fit.held * 0.6).clamp(0.15, 0.75) };
                     let to = (pred.0 + trust * miss.0, pred.1 + trust * miss.1);
-                    let ease = (gap / 0.2 * trust / 0.75).min(1.0);
+                    let ease = (gap / 0.2 * trust / 0.75).min(1.0).max(if trust >= 1.0 { 0.6 } else { 0.0 });
                     for (v, (n, o)) in [(&mut self.vel.0, (to.0, last.0)), (&mut self.vel.1, (to.1, last.1))] {
                         *v = (*v + ((n - o) / gap - *v) * ease).clamp(-200.0, 200.0);
                     }
@@ -624,7 +627,7 @@ impl MinimapTracker {
             if fit.followed() {
                 // carried on unseen as the player was going
                 (self.last, self.filter_time, self.last_score) = (Some(pred), t, fit.score());
-                self.last_info = format!("minimap: too little to tell the place by (off {:.1}, holds by {:.2}, at ({:.0},{:.0}) level {})", fit.over, fit.held, fit.at.0 / size, fit.at.1 / size, self.floor);
+                self.last_info = format!("minimap: fits, but the place is not told apart (off {:.1}, holds by {:.2}, at ({:.0},{:.0}) level {})", fit.over, fit.held, fit.at.0 / size, fit.at.1 / size, self.floor);
                 return Colours::Unpinned;
             }
         }
@@ -685,7 +688,7 @@ impl MinimapTracker {
         }
         // something fits, but not surely: nothing is said. Nothing fits at all: the colours can't tell here
         self.sought = if found.over <= exact::FOLLOWED { Colours::Unpinned } else { Colours::Blind };
-        self.last_info = if found.over <= exact::FOLLOWED { format!("minimap: too little to tell the place by ({told})") } else { format!("minimap: its colours fit nowhere ({told})") };
+        self.last_info = if found.over <= exact::FOLLOWED { format!("minimap: fits, but the place is not told apart ({told})") } else { format!("minimap: its colours fit nowhere ({told})") };
         self.sought
     }
 
@@ -1335,7 +1338,7 @@ impl IslandTracker {
                 return Colours::Pinned(found.at);
             }
             let fits = found.over <= exact::FOLLOWED;
-            me.last_info = if fits { format!("island: too little to tell the place by ({told})") } else { format!("island: its colours fit nowhere ({told})") };
+            me.last_info = if fits { format!("island: fits, but the place is not told apart ({told})") } else { format!("island: its colours fit nowhere ({told})") };
             if fits { Colours::Unpinned } else { Colours::Blind }
         };
         if !tracking {
@@ -1365,9 +1368,10 @@ impl IslandTracker {
                 }
                 let miss = (fit.at.0 - pred.0, fit.at.1 - pred.1);
                 if moved.is_none() && miss.0.hypot(miss.1) < 60.0 {
-                    let trust = (0.15 + fit.held * 0.6).clamp(0.15, 0.75);
+                    // a pinned place well off where the player was expected is where they are: they turned or stopped
+                    let trust = if miss.0.hypot(miss.1) > TURNED { 1.0 } else { (0.15 + fit.held * 0.6).clamp(0.15, 0.75) };
                     let to = (pred.0 + trust * miss.0, pred.1 + trust * miss.1);
-                    let ease = (gap / 0.2 * trust / 0.75).min(1.0);
+                    let ease = (gap / 0.2 * trust / 0.75).min(1.0).max(if trust >= 1.0 { 0.6 } else { 0.0 });
                     for (v, (n, o)) in [(&mut self.vel.0, (to.0, last.0)), (&mut self.vel.1, (to.1, last.1))] {
                         *v = (*v + ((n - o) / gap - *v) * ease).clamp(-200.0, 200.0);
                     }
@@ -1384,7 +1388,7 @@ impl IslandTracker {
             if fit.followed() {
                 // carried on unseen as the player was going
                 (self.last, self.filter_time, self.last_score) = (Some(pred), t, fit.score());
-                self.last_info = format!("island: too little to tell the place by (off {:.1}, holds by {:.2}, at ({:.0},{:.0}))", fit.over, fit.held, fit.at.0, fit.at.1);
+                self.last_info = format!("island: fits, but the place is not told apart (off {:.1}, holds by {:.2}, at ({:.0},{:.0}))", fit.over, fit.held, fit.at.0, fit.at.1);
                 return Colours::Unpinned;
             }
         }
