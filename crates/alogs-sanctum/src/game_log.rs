@@ -39,6 +39,9 @@ static SANCTUM_MENTION: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"Level_FB
 static SCENE_BUNDLE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"cached scene paths name='(mres_level_[a-z]+_exunity_\d+)\.uab' count=\d+").unwrap());
 // The level bundle that holds the Egg Heist island (RuntimeLevel_BW_GrabEggs, with other levels; build 4175311).
 const ISLAND_BUNDLE: &str = "mres_level_runtime_exunity_1";
+/// A level's own light-probe line (`Config='Level_BW_Ark_BakingConfig'`); a Sanctum's has no config (`Config=''`).
+static LEVEL: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"Config='Level_\w+_BakingConfig'").unwrap());
+const STALE_LEVEL_FOR: f64 = 0.5;
 static HOMELAND_ID: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^\d+-\d+-550$").unwrap());
 
 pub struct GameLog {
@@ -80,8 +83,11 @@ pub struct GameLog {
     /// else (a PC on build 4157649 that logs neither, 11 Dec 2026: no area server, no light-probe level lines), and
     /// the screen decides as with the log switched off.
     tells_areas: bool,
-    /// The scene made last, for the level line that follows it.
+    /// The scene made last, for the level line that follows it, and the game's clock then (seconds since it started).
     last_scene: Option<String>,
+    last_scene_up: Option<f64>,
+    /// That scene was made as the player left this run's island.
+    left_island: bool,
     island_id: Option<String>,
     sanctum_id: Option<String>,
     catching_up: bool,
@@ -90,6 +96,11 @@ pub struct GameLog {
 
 fn now() -> f64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0.0, |d| d.as_secs_f64())
+}
+
+/// The game's clock at the head of a log line ("[6767.0467][Log]|..."): seconds since it started.
+fn up_time(line: &str) -> Option<f64> {
+    line.strip_prefix('[')?.split_once(']')?.0.parse().ok()
 }
 
 /// A scene's name in a line with the few words on either side of it: plain letters, digits and marks only, and of a
@@ -110,7 +121,7 @@ impl GameLog {
         GameLog {
             place: Place::Unknown, available: false, sanctum_scene: None, sanctum_named_at: 0.0, sanctum_mention: None, visit: 0, changes: vec![], scene_bundles: vec![],
             probes_seen: false, island_bundle_at: None, interlink: false, pending_id: None, pending_at: 0.0, outside: HashSet::new(),
-            path, pos: 0, partial: vec![], server: None, egg_level: false, tells_areas: false, last_scene: None, island_id: None, sanctum_id: None, catching_up: true, clock: Box::new(now),
+            path, pos: 0, partial: vec![], server: None, egg_level: false, tells_areas: false, last_scene: None, last_scene_up: None, left_island: false, island_id: None, sanctum_id: None, catching_up: true, clock: Box::new(now),
         }
     }
 
@@ -159,6 +170,8 @@ impl GameLog {
             self.egg_level = false;
             self.tells_areas = false;
             self.last_scene = None;
+            self.last_scene_up = None;
+            self.left_island = false;
             self.interlink = false;
             self.island_id = None;
             self.sanctum_id = None;
@@ -248,8 +261,14 @@ impl GameLog {
             self.tells_areas = true;
             // The island's level, loaded for the scene made just before it. With no dungeon server named (every
             // region since the 10 Dec 2026 update) this is what says that scene is an Egg Heist island.
+            // The island left can still write its line (its light changing with the time of day) just after the next
+            // place's scene was made: that place isn't an island. Seen 18 Dec 2026, 0.14 s after the lobby's scene; a
+            // scene's own line comes 0.8 to 2.1 s after it. Taken for the lobby's, the lobby was the "island" of a run,
+            // the next match's island its "Sanctum", and the match's Sanctum was followed nowhere.
+            let stale = self.left_island && self.last_scene_up.zip(up_time(line)).is_some_and(|(made, t)| t - made < STALE_LEVEL_FOR);
             if self.server.as_deref() != Some("dungeon")
                 && !self.egg_level
+                && !stale
                 && let Some(id) = self.last_scene.clone()
             {
                 self.egg_level = true;
@@ -257,6 +276,18 @@ impl GameLog {
                 self.outside.remove(&id);
                 self.scene(id, t);
             }
+            return;
+        }
+        // Another level's line for the scene taken for this run's island or Sanctum: it is neither (a Sanctum's line has no
+        // config, and the island left before any Sanctum makes the next place look like one).
+        if self.egg_level
+            && self.server.as_deref() != Some("dungeon")
+            && LEVEL.is_match(line)
+            && let Some(id) = self.last_scene.clone()
+            && (self.pending_id.as_ref() == Some(&id) || self.sanctum_id.as_ref() == Some(&id) || (self.sanctum_id.is_none() && self.island_id.as_ref() == Some(&id)))
+        {
+            self.egg_level = false;
+            self.scene(id, t);
             return;
         }
         if line.contains("fb_bossrush") || line.contains("fb_roguelike") {
@@ -278,7 +309,9 @@ impl GameLog {
         if self.pending_id.as_ref() != Some(&id) {
             self.visit += 1;
         }
+        self.left_island = self.island_id.is_some() && self.island_id == self.last_scene && self.last_scene.as_ref() != Some(&id);
         self.last_scene = Some(id.clone());
+        self.last_scene_up = up_time(line);
         self.scene(id, t);
     }
 

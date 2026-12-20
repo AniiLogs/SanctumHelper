@@ -348,3 +348,76 @@ fn a_log_that_names_no_area_leaves_it_to_the_screen() {
     g.poll();
     assert!(g.tells_areas(), "an area's server named");
 }
+
+/// Order, wording and times (the game's clock) as in a report of 18 Dec 2026, ids made up: back in the lobby after a
+/// run, the island left still wrote its line 0.14 s after the lobby's scene. The lobby was then this "run's" island, the
+/// next match's island its Sanctum, and the match's own Sanctum was followed nowhere.
+#[test]
+fn the_old_islands_late_line_doesnt_make_the_lobby_an_island() {
+    for lobby_names_its_level in [true, false] {
+        let p = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(format!("sanctum-player-late-line-{lobby_names_its_level}.log"));
+        std::fs::write(&p, "start\n").unwrap();
+        let t = Arc::new(Mutex::new(100.0));
+        let t2 = t.clone();
+        let mut g = GameLog::new(Some(p.clone())).with_clock(Box::new(move || *t2.lock().unwrap()));
+        g.poll();
+        let add = |s: &str| { let mut f = std::fs::OpenOptions::new().append(true).open(&p).unwrap(); writeln!(f, "{s}").unwrap(); };
+        let scene = |up: &str, id: &str| format!("[{up}][Log]|[info]\t[PHONESTCORE_HOOK]\t[createVoxelScene new>>>id:{id} 0x1\tref:1]");
+        let level = |up: &str, config: &str, reason: &str| format!("[{up}][Error]|[XGIProbe.Load] GI Probe load failed. Scene='1', Config='{config}', Platform='PC'{reason}");
+        let island = "Level_BW_GrabEggs_BakingConfig";
+        let wait = |g: &mut GameLog| { g.poll(); *t.lock().unwrap() += 4.0; g.poll(); };
+        add("[127.8960][Log]|[client 0x1 connect to worldx-us-prod-shared-gate.example.com 21000]");
+        add(&scene("5897.9167", "ayIsland1"));
+        add(&level("5899.4074", island, ""));
+        wait(&mut g);
+        assert_eq!(g.place, Place::Island);
+        add(&scene("5928.2835", "aySanctum1"));
+        wait(&mut g);
+        assert_eq!(g.place, Place::Sanctum);
+        add(&scene("6725.2173", "ayIsland1"));
+        wait(&mut g);
+        assert_eq!(g.place, Place::Island);
+        add(&scene("6767.0467", "axLobby"));
+        add(&level("6767.1834", island, ""));
+        if lobby_names_its_level {
+            add(&level("6768.3534", "Level_BW_Ark_BakingConfig", ""));
+        }
+        wait(&mut g);
+        assert_eq!(g.place, Place::Elsewhere, "the lobby");
+        add(&scene("6977.6996", "ayIsland2"));
+        add(&level("6979.6140", island, ""));
+        wait(&mut g);
+        assert_eq!(g.place, Place::Island);
+        assert_eq!(g.run_id(), Some("ayIsland2"));
+        add(&scene("7006.6559", "aySanctum2"));
+        add(&level("7007.7639", "", ", Reason=missing baking config. scene='Level_FB_Random_Map_20031'"));
+        wait(&mut g);
+        assert_eq!(g.place, Place::Sanctum);
+        assert_eq!(g.sanctum_scene, Some(20031));
+    }
+}
+
+/// The island left before any Sanctum: the next place isn't the Sanctum when it names a level of its own.
+#[test]
+fn the_lobby_after_only_the_island_is_no_sanctum() {
+    let p = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("sanctum-player-island-only.log");
+    std::fs::write(&p, "start\n").unwrap();
+    let t = Arc::new(Mutex::new(100.0));
+    let t2 = t.clone();
+    let mut g = GameLog::new(Some(p.clone())).with_clock(Box::new(move || *t2.lock().unwrap()));
+    g.poll();
+    let add = |s: &str| { let mut f = std::fs::OpenOptions::new().append(true).open(&p).unwrap(); writeln!(f, "{s}").unwrap(); };
+    add("[10.0][Log]|[createVoxelScene new>>>id:ayIsland1 0x1]");
+    add("[12.0][Error]|[XGIProbe.Load] failed. Config='Level_BW_GrabEggs_BakingConfig'");
+    g.poll();
+    *t.lock().unwrap() += 4.0;
+    g.poll();
+    assert_eq!(g.place, Place::Island);
+    add("[60.0][Log]|[createVoxelScene new>>>id:axLobby 0x1]");
+    add("[61.3][Error]|[XGIProbe.Load] failed. Config='Level_BW_Ark_BakingConfig'");
+    g.poll();
+    assert_eq!(g.place, Place::Elsewhere);
+    *t.lock().unwrap() += 4.0;
+    g.poll();
+    assert_eq!(g.place, Place::Elsewhere);
+}
