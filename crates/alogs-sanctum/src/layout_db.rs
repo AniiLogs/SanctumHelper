@@ -25,6 +25,8 @@ pub struct Room {
     #[serde(rename = "imgRect")]
     pub img_rect: Option<Vec<f64>>,
     pub door: Option<Door>,
+    /// A key room no corridor leads to: reached only by a key room portal (`Marker::kind` "key_portal").
+    pub portal: bool,
     pub world: Vec<f64>,
     pub img: Vec<f64>,
     pub yaw: f64,
@@ -39,6 +41,8 @@ pub struct Marker {
     pub group: String,
     pub world: Vec<f64>,
     pub img: Vec<f64>,
+    /// A key room portal's spot is under water (the game's own tag on it).
+    pub underwater: bool,
 }
 
 #[derive(Clone, Debug, Default, Deserialize)]

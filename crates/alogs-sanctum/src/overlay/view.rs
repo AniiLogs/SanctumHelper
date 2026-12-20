@@ -41,6 +41,8 @@ const DISC: Rgba = Rgba(24, 27, 40, 225);
 const DISC_RING: Rgba = Rgba(255, 255, 255, 150);
 const BOAT: Rgba = Rgba::rgb(0xB8, 0xF5, 0x6E);
 const PALE: Rgba = Rgba::rgb(0xE9, 0xEA, 0xF2);
+/// A key room portal's spot under water.
+const WATER: Rgba = Rgba::rgb(0x4F, 0xC3, 0xF7);
 /// Boss rooms (their frame, label and mark), as Sanctum Helper's OverlayWindow.cs draws them.
 const BOSS: Rgba = Rgba::rgb(0xFF, 0x7A, 0x6B);
 
@@ -857,6 +859,7 @@ impl OverlayView {
             for r in l.key_rooms() {
                 let kc = key_color(r);
                 let key_name = lang::t(match r.door.as_ref().map(|d| d.color.as_str()) {
+                    _ if r.portal => "Key room, by portal only",
                     Some("purple") => "Purple key door",
                     Some("blue") => "Blue key door",
                     _ => "Gold key door",
@@ -930,6 +933,23 @@ impl OverlayView {
                     "exquisite" => self.icon(cv, "chest_blue", q, icon * 0.62, 1.0),
                     "simple" => self.icon(cv, "chest_white", q, icon * 0.52, 1.0),
                     _ => self.icon(cv, "chest", q, icon * 0.45, 0.85),
+                }
+            }
+        }
+        // (over the loot, so a spot beside a nest still shows)
+        // Season 2: where a portal to a key room off the corridors can appear, and where that room's exit portal stands.
+        // Which of the spots get a portal the game decides for each run (not in its files): every one is only possible
+        if s.layer("key") {
+            for m in l.markers.iter().filter(|m| m.kind == "key_portal" || m.kind == "key_exit") {
+                let q = p(&m.img);
+                let exit = m.kind == "key_exit";
+                let c = if m.underwater { WATER } else { color("key") };
+                let r = icon * if exit { 0.45 } else { 0.62 };
+                cv.draw(ellipse(q.0, q.1, r, r), Some(&Fill::Solid(c.with_alpha(46))), Some(Pen::new(c.with_alpha(235), (2.0 * ms).max(1.5)).dashed()));
+                self.icon(cv, "key", q, r * 1.3, if exit { 0.6 } else { 0.95 });
+                if labels {
+                    let name = if exit { "Key room exit" } else if m.underwater { "Possible key room portal (underwater)" } else { "Possible key room portal" };
+                    self.label(cv, &lang::t(name), (q.0, q.1 + r + 6.0 * ms), c, 11.0 * ms, false);
                 }
             }
         }
