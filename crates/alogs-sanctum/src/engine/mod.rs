@@ -93,6 +93,19 @@ struct Corner {
 
 /// A corner copy counts as fresh this long: the heading loop copies one every 33 ms, so two periods and a little.
 /// A copy that came a turn late is still used, not copied a second time here.
+/// A thread of long work (a round of choosing the layout, a whole-map search, maps read ahead) steps behind the
+/// program's other threads: two steps under the program's own priority, which aLogs sets (General › Priority, below
+/// normal unless the player chose otherwise). With Priority on High the program runs above the game; these threads
+/// then run level with the game and never above it. They are the only work here that takes several processors for
+/// tenths of a second at a time. Called by the thread itself as it starts; what it works out is the same.
+pub(crate) fn steps_behind() {
+    #[cfg(windows)]
+    unsafe {
+        use windows_sys::Win32::System::Threading::{GetCurrentThread, SetThreadPriority, THREAD_PRIORITY_LOWEST};
+        SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_LOWEST);
+    }
+}
+
 const CORNER_FRESH: Duration = Duration::from_millis(2 * heading::PERIOD_MS + 14);
 
 /// A position fix on every second corner copy while the map follows the player: 15 a second, the pace they had
@@ -334,6 +347,11 @@ pub struct Core {
     pub island_sure: Option<Instant>,
     /// Since when looks at the minimap have come to no place (in the Sanctum, on the island): None while pinned.
     pub unpinned_since: Option<Instant>,
+    /// The places looks pinned in the last moments, as the on-screen map drew them (map.rs carried_near): where and
+    /// when (seconds from `pins_from`), and the layout they are on.
+    pub pins: Vec<(P2, f64)>,
+    pub pins_on: Option<i64>,
+    pub pins_from: Instant,
     pub island_unpinned_since: Option<Instant>,
     /// The Sanctum just became known and no look has pinned a place in it yet: where the player is expected (the door
     /// gone in by, or where the minimap had them as it told the layout), and since when the map is up on that.
@@ -571,7 +589,10 @@ impl Core {
 
     fn prepare_features(&self, l: &Layout) {
         let (f, l) = (self.features.clone(), l.clone());
-        std::thread::spawn(move || f.prepare([&l]));
+        std::thread::spawn(move || {
+            steps_behind();
+            f.prepare([&l])
+        });
     }
 
     pub fn lock_layout(&mut self, l: &Layout, source: &str) {
@@ -1067,6 +1088,9 @@ impl Engine {
             island_time: None,
             island_sure: None,
             unpinned_since: None,
+            pins: Vec::new(),
+            pins_on: None,
+            pins_from: Instant::now(),
             island_unpinned_since: None,
             expected: None,
             expected_shown: None,
@@ -1250,6 +1274,17 @@ impl Drop for Engine {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(windows)]
+    #[test]
+    fn a_thread_of_long_work_steps_behind_and_only_that_thread() {
+        use windows_sys::Win32::System::Threading::{GetCurrentThread, GetThreadPriority, THREAD_PRIORITY_LOWEST};
+        let mine = || unsafe { GetThreadPriority(GetCurrentThread()) };
+        let before = mine();
+        let (worker, other) = std::thread::scope(|s| (s.spawn(|| { steps_behind(); mine() }).join().unwrap(), s.spawn(mine).join().unwrap()));
+        assert_eq!(worker, THREAD_PRIORITY_LOWEST);
+        assert_eq!((other, mine()), (0, before), "a thread started beside it, and the one that started it, stay as they were");
+    }
 
     #[test]
     fn saved_times_and_party_visits() {

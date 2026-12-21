@@ -254,12 +254,16 @@ impl Core {
         let known = Arc::new(AtomicI64::new(0));
         self.preload_known = Some(known.clone());
         std::thread::spawn(move || {
+            super::steps_behind();
             // their colours (guess.rs colours_round), a few at once: the player is through the door in a moment. Their
             // whole art only follows when the colours can't tell
             let next = AtomicUsize::new(0);
             std::thread::scope(|s| (0..3).for_each(|_| {
-                s.spawn(|| while let Some(l) = cands.get(next.fetch_add(1, Ordering::SeqCst)).filter(|_| known.load(Ordering::SeqCst) == 0) {
-                    arts.sheet(l, 0);
+                s.spawn(|| {
+                    super::steps_behind();
+                    while let Some(l) = cands.get(next.fetch_add(1, Ordering::SeqCst)).filter(|_| known.load(Ordering::SeqCst) == 0) {
+                        arts.sheet(l, 0);
+                    }
                 });
             }));
             // the layout became known while a map was loading: that map came after the others were let go

@@ -66,10 +66,10 @@ impl Core {
             self.last_slow_tick = Some(Instant::now());
         }
         {
-            let small = cv::resize(&top, 0, 0, 1.0 / ui, 1.0 / ui, Interp::Area);
+            let small = super::run::Small::of(&top, ui);
             self.update_in_run(&small);
             // the HUD is up if either the Esc button or the run timer shows; gone only after half a second of neither
-            if self.last_timer_seen || self.hud_visible_in(&small) {
+            if self.last_timer_seen || self.hud_visible_in(small.whole()) {
                 self.hud_last_seen = Some(Instant::now());
                 // (for the helper's log: when the game's screen came back after going into the Sanctum)
                 if !self.hud_visible && self.sanctum_entered.is_some() && self.sanctum_screen.is_none() && self.game_log_place() == Place::Sanctum {
@@ -402,7 +402,10 @@ impl Core {
             self.last_island_search = Some(Instant::now());
             let (shot, tracker, isl2) = (mm.clone(), self.island_tracker.clone(), isl.clone());
             self.island_search_run = self.game_log.run_id().map(str::to_string);
-            self.island_search = Some(std::thread::spawn(move || tracker.lock().unwrap().locate(&shot, &isl2, ui, true)));
+            self.island_search = Some(std::thread::spawn(move || {
+                super::steps_behind();
+                tracker.lock().unwrap().locate(&shot, &isl2, ui, true)
+            }));
             return;
         }
         // the colours don't say it well: what the paths say is looked at beside it
@@ -539,6 +542,7 @@ impl Core {
         self.last_paths_search = Some(Instant::now());
         let (shot, arts, isl, paths) = (mm.clone(), self.arts.clone(), isl.clone(), self.island_paths.clone());
         self.paths_search = Some(std::thread::spawn(move || {
+            super::steps_behind();
             let art = arts.get(&isl, 0)?.bgr();
             paths.get_or_init(|| crate::island_paths::IslandPaths::new(&art)).find(&shot, ui, &art)
         }));

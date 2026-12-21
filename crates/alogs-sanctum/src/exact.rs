@@ -31,7 +31,12 @@ pub struct Sheet {
     art: Art,
     /// Its pixels an art pixel.
     pub size: f64,
+    /// Where it has art, by blocks of BLOCK pixels and summed from the corner, worked out when first asked (`bare`).
+    blocks: std::sync::OnceLock<(usize, usize, Vec<u32>)>,
 }
+
+/// The side of the blocks `Sheet::bare` knows the art by.
+const BLOCK: usize = 8;
 
 enum Art {
     /// Art everywhere (BGR), shared with who else has it.
@@ -48,7 +53,37 @@ impl Sheet {
 
     /// The island's.
     pub fn whole(art: Arc<Mat>) -> Sheet {
-        Sheet { w: art.w, h: art.h, art: Art::Whole(art), size: 1.0 }
+        Sheet { w: art.w, h: art.h, art: Art::Whole(art), size: 1.0, blocks: std::sync::OnceLock::new() }
+    }
+
+    /// Is there no art at all from (x0, y0) to (x1, y1), the ends in? (Never said of a place that has any: the answer
+    /// is by whole blocks, and yes only when every block the box touches is bare. An island's art is everywhere.)
+    pub fn bare(&self, x0: i32, y0: i32, x1: i32, y1: i32) -> bool {
+        let Art::Parts(data) = &self.art else { return false };
+        let (bw, bh, sums) = self.blocks.get_or_init(|| {
+            let (bw, bh) = (self.w.div_ceil(BLOCK), self.h.div_ceil(BLOCK));
+            let mut has = vec![0u32; bw * bh];
+            for (i, p) in data.chunks_exact(4).enumerate() {
+                if p[3] >= 200 {
+                    has[i / self.w / BLOCK * bw + i % self.w / BLOCK] = 1;
+                }
+            }
+            // summed from the corner, a row and a column of nothing first
+            let mut sums = vec![0u32; (bw + 1) * (bh + 1)];
+            for y in 0..bh {
+                for x in 0..bw {
+                    sums[(y + 1) * (bw + 1) + x + 1] = has[y * bw + x] + sums[y * (bw + 1) + x + 1] + sums[(y + 1) * (bw + 1) + x] - sums[y * (bw + 1) + x];
+                }
+            }
+            (bw, bh, sums)
+        });
+        let block = |v: i32, most: usize| (v.max(0) as usize / BLOCK).min(most);
+        if x1 < 0 || y1 < 0 || x0 >= self.w as i32 || y0 >= self.h as i32 {
+            return true;
+        }
+        let (a, b, c, d) = (block(x0, *bw - 1), block(y0, *bh - 1), block(x1, *bw - 1) + 1, block(y1, *bh - 1) + 1);
+        let at = |x: usize, y: usize| sums[y * (bw + 1) + x];
+        at(c, d) + at(a, b) - at(c, b) - at(a, d) == 0
     }
 
     /// A Sanctum floor's, from its picture (BGRA).
@@ -93,7 +128,7 @@ impl Sheet {
                 }
             }
         }
-        Sheet { w, h, art: Art::Parts(data), size: drawn }
+        Sheet { w, h, art: Art::Parts(data), size: drawn, blocks: std::sync::OnceLock::new() }
     }
 }
 
@@ -835,8 +870,8 @@ impl Look {
     /// hundred pixels off that fits worse, and a layout that is not the Sanctum then fits better than the one that is
     /// (measure.rs `rounds`, under a panel and thirty marks).
     pub fn best_place(&self, art: &Sheet, near: P2, reach: i32) -> Option<Fit> {
-        let mut all = self.best_around(art, near, reach, 5, false);
-        all.extend(self.best_around(art, near, reach, 5, true));
+        let (mut all, sliced) = self.best_both(art, near, reach, 5);
+        all.extend(sliced);
         all.into_iter().min_by(|a, b| a.off.total_cmp(&b.off))
     }
 
@@ -861,6 +896,73 @@ impl Look {
         let mut out: Vec<Fit> = kept.into_iter().map(|(x, y)| self.around(art, (near.0 + f64::from(x), near.1 + f64::from(y)), 5)).collect();
         out.sort_by(|a, b| a.off.total_cmp(&b.off));
         out
+    }
+
+    /// `best_around` both ways (plainly, and in slices) from one going over the places: a point's part in how far off
+    /// the art is is the same both ways, and was worked out twice. A place with no art anywhere under the minimap is
+    /// not gone over point by point: every point there counts for "nothing here", which comes to the same sums for
+    /// every such place. The places chosen, and so what a search finds, are those of `best_around` called twice (a
+    /// whole level searched took 0.44 s of the processor that way, 1.1 s at most).
+    fn best_both(&self, art: &Sheet, near: P2, reach: i32, most: usize) -> (Vec<Fit>, Vec<Fit>) {
+        let (cx, cy) = ((near.0 - 0.5).round() as i32, (near.1 - 0.5).round() as i32);
+        let patch = &self.patch(art, (cx, cy), reach);
+        let n = reach / 4;
+        // (what a bare place comes to: the sums over a patch of nothing)
+        let nothing = {
+            let half = self.half + 1;
+            let side = 2 * half + 1;
+            let bare = Patch { data: vec![0u8; (side * side * 4) as usize], side, at: self.points.iter().map(|p| ((p.y + half) * side + p.x + half) * 4).collect() };
+            self.roughly_both(&bare, 0, 0)
+        };
+        let around = self.half + 2;
+        let mut rough: Vec<(f32, f32, i32, i32)> = Vec::with_capacity(((2 * n + 1) * (2 * n + 1)) as usize);
+        for y in (-n..=n).map(|y| y * 4) {
+            for x in (-n..=n).map(|x| x * 4) {
+                let (plain, sliced) = if art.bare(cx + x - around, cy + y - around, cx + x + around, cy + y + around) { nothing } else { self.roughly_both(patch, x, y) };
+                rough.push((plain, sliced, x, y));
+            }
+        }
+        let choose = |sliced: bool| -> Vec<Fit> {
+            let mut order: Vec<&(f32, f32, i32, i32)> = rough.iter().collect();
+            order.sort_by(|a, b| if sliced { a.1.total_cmp(&b.1) } else { a.0.total_cmp(&b.0) });
+            let mut kept: Vec<(i32, i32)> = vec![];
+            for &&(_, _, x, y) in &order {
+                if kept.iter().all(|k| (k.0 - x).abs().max((k.1 - y).abs()) >= 10) {
+                    kept.push((x, y));
+                    if kept.len() >= most {
+                        break;
+                    }
+                }
+            }
+            let mut out: Vec<Fit> = kept.into_iter().map(|(x, y)| self.around(art, (near.0 + f64::from(x), near.1 + f64::from(y)), 5)).collect();
+            out.sort_by(|a, b| a.off.total_cmp(&b.off));
+            out
+        };
+        (choose(false), choose(true))
+    }
+
+    /// `roughly_off` and `roughly_sliced` at once.
+    fn roughly_both(&self, p: &Patch, x: i32, y: i32) -> (f32, f32) {
+        let shift = (y * p.side + x) * 4;
+        let mut sums = [(0.0f32, 0.0f32); PARTS];
+        let mut sum = 0.0f32;
+        for ((&i, v), &part) in p.at.iter().zip(&self.points).zip(&self.slice).step_by(3) {
+            let c = &p.data[(i + shift) as usize..][..4];
+            let d = [0, 1, 2].map(|k| f32::from(c[k]) - v.art[k]);
+            let one = if c[3] < 200 {
+                3.0 * if v.not_art { NOTHING_SEEN * NOTHING_SEEN } else { NOTHING * NOTHING }
+            } else if v.not_art {
+                3.0 * MOST * MOST
+            } else {
+                ((d[0] * d[0] + d[1] * d[1] + d[2] * d[2]) * v.part * v.part).min(3.0 * MOST * MOST)
+            };
+            sum += one;
+            let s = &mut sums[part as usize];
+            s.0 += one;
+            s.1 += 1.0;
+        }
+        let points = self.points.len().max(1) as f32;
+        (sum / points, sums.iter().map(|s| s.0.min(3.0 * CAPPED * CAPPED * s.1)).sum::<f32>() * 3.0 / points)
     }
 
     /// As `roughly_off`, the minimap in slices (`best_around`).
@@ -891,8 +993,8 @@ impl Look {
         }
         // both ways, always: with something over part of the minimap the plain look can miss the right place and
         // be sure of another (2 of 1,270 looks under a panel and thirty marks, measure.rs `margins`, hard)
-        let mut all = self.best_around(art, near, reach, AROUND, false);
-        all.extend(self.best_around(art, near, reach, AROUND, true));
+        let (mut all, sliced) = self.best_both(art, near, reach, AROUND);
+        all.extend(sliced);
         all.sort_by(|a, b| a.off.total_cmp(&b.off));
         let slices3 = all.iter().map(|f| self.slices(art, f.at)[2]).fold(f64::MAX, f64::min);
         let least_over = all.iter().filter(|f| f.share >= SHOWS).map(|f| f.over).fold(f64::MAX, f64::min);
@@ -1142,6 +1244,37 @@ pub fn cone_white(d: f64, off: f64) -> f64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn both_ways_at_once_choose_the_places_each_way_chose() {
+        // art in two rooms and nothing elsewhere; any picture does for the minimap: the places chosen and how far
+        // off they are must be the very same, to the last bit
+        let mut art = Mat::new(400, 300, 4);
+        for (i, p) in art.data.chunks_exact_mut(4).enumerate() {
+            let (x, y) = (i % 400, i / 400);
+            if ((40..160).contains(&x) && (50..150).contains(&y)) || ((250..330).contains(&x) && (180..260).contains(&y)) {
+                p.copy_from_slice(&[(x * 3 % 200) as u8 + 30, (y * 5 % 180) as u8 + 40, ((x + y) % 150) as u8 + 60, 255]);
+            }
+        }
+        let sheet = Sheet::sanctum(&art);
+        let mut mm = Mat::new(210, 210, 3);
+        for (i, p) in mm.data.chunks_exact_mut(3).enumerate() {
+            p.copy_from_slice(&[(i * 7 % 200) as u8 + 20, (i * 13 % 190) as u8 + 30, (i * 3 % 170) as u8 + 50]);
+        }
+        let same = |a: &[Fit], b: &[Fit]| a.len() == b.len() && !a.is_empty() && a.iter().zip(b).all(|(x, y)| x.at == y.at && x.off == y.off && x.held == y.held);
+        for cone in [None, Some(40.0)] {
+            let look = Look::new(&mm, 1.0, 1.0, cone);
+            let (middle, reach) = sheet.middle();
+            for (near, reach) in [(middle, reach), ((60.0, 60.0), 40), ((230.0, 20.0), 30)] {
+                let (plain, sliced) = look.best_both(&sheet, near, reach, 5);
+                assert!(same(&plain, &look.best_around(&sheet, near, reach, 5, false)), "plainly, near {near:?}");
+                assert!(same(&sliced, &look.best_around(&sheet, near, reach, 5, true)), "in slices, near {near:?}");
+            }
+        }
+        // (the rooms are at 24..96 x 30..90 and 150..198 x 108..156 of the sheet)
+        assert!(sheet.bare(104, 0, 140, 20) && sheet.bare(-50, -50, -1, 400) && sheet.bare(0, 200, 120, 400));
+        assert!(!sheet.bare(90, 80, 104, 95) && !sheet.bare(0, 0, 240, 180) && !sheet.bare(197, 155, 300, 300));
+    }
 
     /// A made-up Sanctum at the art's size: rooms of their own look with nothing between them.
     fn rooms(seed: u32) -> Mat {

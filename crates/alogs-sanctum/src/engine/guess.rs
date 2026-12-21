@@ -499,7 +499,7 @@ pub fn colours_round(live: &[(i64, Layout, Guess)], others: &[(Layout, P2)], ev:
             }
             mine
         };
-        let helpers: Vec<_> = (1..ROUND_THREADS.min(asked.len())).map(|_| s.spawn(work)).collect();
+        let helpers: Vec<_> = (1..ROUND_THREADS.min(asked.len())).map(|_| s.spawn(move || { super::steps_behind(); work() })).collect();
         let mut all = work();
         helpers.into_iter().for_each(|h| all.extend(h.join().unwrap_or_default()));
         all
@@ -896,6 +896,7 @@ impl Core {
         let others: Vec<(Layout, P2)> = beside.into_iter().filter(|l| !self.guesses.map.contains_key(&l.number)).filter_map(|l| Some((l.clone(), self.entry_spot(l)?))).collect();
         let (ev, arts) = (self.guesses.evidence.clone(), self.arts.clone());
         self.guesses.task = Some(std::thread::spawn(move || {
+            super::steps_behind();
             if restart {
                 // the player had left the spawn room before tracking began: every tracker searches its whole layout
                 for g in &live {

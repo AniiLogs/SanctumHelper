@@ -152,9 +152,29 @@ pub fn resize(src: &Mat, dw: usize, dh: usize, fx: f64, fy: f64, interp: Interp)
         interp = Interp::Area;
     }
     if interp == Interp::Area && scale_x >= 1.0 && scale_y >= 1.0 {
-        return if area_fast { resize_area_fast(src, dw, dh, isx as usize, isy as usize) } else { resize_area(src, dw, dh, scale_x, scale_y) };
+        let all = (0, 0, dw, dh);
+        return if area_fast { resize_area_fast(src, dw, dh, isx as usize, isy as usize, all) } else { resize_area(src, dw, dh, scale_x, scale_y, all) };
     }
     resize_generic(src, dw, dh, scale_x, scale_y, inv_x, inv_y, interp)
+}
+
+/// The part (x, y, w, h) of what `resize(src, 0, 0, fx, fy, interp)` gives, to the last bit, with only that part
+/// worked out where that can be done: shrinking by area, where every pixel comes from its own cells of the source
+/// and no other. (The engine reads a small part of the HUD corner on every look; the corner was shrunk whole for it,
+/// 4 ms at 4K, fifteen times a second.) Any other way, the whole is made and the part cut out of it.
+pub fn resize_part(src: &Mat, fx: f64, fy: f64, interp: Interp, part: (usize, usize, usize, usize)) -> Mat {
+    let (dw, dh) = scaled_size(src.w, src.h, fx, fy);
+    let (x, y, w, h) = part;
+    let (scale_x, scale_y) = (1.0 / fx, 1.0 / fy);
+    if interp != Interp::Area || dw == 0 || dh == 0 || (dw == src.w && dh == src.h) || scale_x < 1.0 || scale_y < 1.0 || w == 0 || h == 0 || x + w > dw || y + h > dh {
+        return resize(src, 0, 0, fx, fy, interp).roi(x, y, w, h);
+    }
+    let (isx, isy) = (round_i(scale_x), round_i(scale_y));
+    if (scale_x - isx as f64).abs() < f64::EPSILON && (scale_y - isy as f64).abs() < f64::EPSILON {
+        resize_area_fast(src, dw, dh, isx as usize, isy as usize, part)
+    } else {
+        resize_area(src, dw, dh, scale_x, scale_y, part)
+    }
 }
 
 fn resize_nn(src: &Mat, dw: usize, dh: usize, inv_x: f64, inv_y: f64) -> Mat {
@@ -172,22 +192,24 @@ fn resize_nn(src: &Mat, dw: usize, dh: usize, inv_x: f64, inv_y: f64) -> Mat {
     o
 }
 
-fn resize_area_fast(src: &Mat, dw: usize, dh: usize, sx: usize, sy: usize) -> Mat {
+/// (`part`: the part (x, y, w, h) of the (dw, dh) picture to work out and give; all of it for the whole.)
+fn resize_area_fast(src: &Mat, dw: usize, dh: usize, sx: usize, sy: usize, part: (usize, usize, usize, usize)) -> Mat {
     let c = src.c;
+    let (px, py, dw, dh) = (part.0, part.1, part.2.min(dw - part.0.min(dw)), part.3.min(dh - part.1.min(dh)));
     let mut o = Mat::new(dw, dh, c);
     let full_w = src.w / sx;
     let area = (sx * sy) as f32;
     let scale = 1.0f32 / area;
     for dy in 0..dh {
-        let y0 = dy * sy;
+        let y0 = (dy + py) * sy;
         if y0 >= src.h {
             continue;
         }
         let full_row = y0 + sy <= src.h;
         for dx in 0..dw {
-            let x0 = dx * sx;
+            let x0 = (dx + px) * sx;
             for ch in 0..c {
-                let v = if full_row && dx < full_w {
+                let v = if full_row && dx + px < full_w {
                     let mut sum = 0i64;
                     for yy in 0..sy {
                         for xx in 0..sx {
@@ -242,12 +264,20 @@ fn area_tab(ssize: usize, dsize: usize, scale: f64) -> Vec<(usize, usize, f32)> 
     tab
 }
 
-fn resize_area(src: &Mat, dw: usize, dh: usize, scale_x: f64, scale_y: f64) -> Mat {
+/// (`part`: as for `resize_area_fast`. A pixel's cells and their weights are those of the whole picture's, taken in
+/// the same order, so the part is the whole's to the last bit.)
+fn resize_area(src: &Mat, dw: usize, dh: usize, scale_x: f64, scale_y: f64, part: (usize, usize, usize, usize)) -> Mat {
     let c = src.c;
-    let xtab = area_tab(src.w, dw, scale_x);
-    let ytab = area_tab(src.h, dh, scale_y);
+    let (px, py, pw, ph) = (part.0, part.1, part.2.min(dw - part.0.min(dw)), part.3.min(dh - part.1.min(dh)));
+    let within = |tab: Vec<(usize, usize, f32)>, from: usize, n: usize| -> Vec<(usize, usize, f32)> { tab.into_iter().filter(|t| t.0 >= from && t.0 < from + n).map(|t| (t.0 - from, t.1, t.2)).collect() };
+    let xtab = within(area_tab(src.w, dw, scale_x), px, pw);
+    let ytab = within(area_tab(src.h, dh, scale_y), py, ph);
+    let (dw, dh) = (pw, ph);
     let width = dw * c;
     let mut o = Mat::new(dw, dh, c);
+    if ytab.is_empty() || width == 0 {
+        return o;
+    }
     let mut buf = vec![0f32; width];
     let mut sum = vec![0f32; width];
     let mut prev_dy = ytab.first().map_or(0, |t| t.0);

@@ -183,3 +183,34 @@ fn circles_are_drawn_as_opencv_draws_them() {
     cv2::circle(&mut got, 10, 8, 7, 255);
     assert_eq!(diff(&got, &want), (0, 0));
 }
+
+/// A part of a picture shrunk by area is, to the last bit, that part of the picture shrunk whole: at every size of
+/// the game's screen the engine meets (the HUD corner is shrunk by the UI's scale), and wherever the part lies.
+#[test]
+fn a_part_shrunk_is_that_part_of_the_whole_shrunk() {
+    let mut seed = 12345u32;
+    let mut next = move || {
+        seed = seed.wrapping_mul(1664525).wrapping_add(1013904223);
+        (seed >> 24) as u8
+    };
+    for (w, h, c) in [(570usize, 1300usize, 3usize), (380, 866, 3), (427, 975, 3), (285, 650, 3), (333, 517, 1), (641, 479, 4)] {
+        let mut m = Mat::new(w, h, c);
+        m.data.iter_mut().for_each(|v| *v = next());
+        // 4K, 1440p, 1620p, 1080p, ultrawide heights, a window smaller than 1080p (nothing to shrink: grown), odd ones
+        for ui in [2.0, 4.0 / 3.0, 1.5, 1.0, 1.25, 1.7777, 3.0, 2.5, 0.8, 1.0001] {
+            let by = 1.0 / ui;
+            let whole = cv::resize(&m, 0, 0, by, by, Interp::Area);
+            let parts = [(0, 0, whole.w, whole.h), (15.min(whole.w - 1), (340 * whole.h / 650).min(whole.h - 1), 140.min(whole.w - 15.min(whole.w - 1)), 320.min(whole.h - (340 * whole.h / 650).min(whole.h - 1))), (whole.w - 7, whole.h - 5, 7, 5), (whole.w / 3, 0, 1, whole.h), (0, whole.h - 1, whole.w, 1), (3, 4, 0, 0)];
+            for p in parts {
+                let part = cv::resize_part(&m, by, by, Interp::Area, p);
+                let cut = whole.roi(p.0, p.1, p.2, p.3);
+                assert_eq!((part.w, part.h, part.c), (cut.w, cut.h, cut.c), "{w}x{h}x{c} by {ui}, part {p:?}");
+                assert!(part.data == cut.data, "{w}x{h}x{c} by {ui}, part {p:?}");
+            }
+            // (any other way of scaling: the whole is made and cut)
+            let lin = cv::resize(&m, 0, 0, by, by, Interp::Linear);
+            let p = (1, 2, lin.w / 2, lin.h / 2);
+            assert!(cv::resize_part(&m, by, by, Interp::Linear, p).data == lin.roi(p.0, p.1, p.2, p.3).data);
+        }
+    }
+}

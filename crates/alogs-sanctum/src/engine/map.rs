@@ -21,6 +21,42 @@ const OLD: f64 = 1.5;
 /// ...and once looks at the minimap have come to no place for this long. (A picture that doesn't come at all, as when
 /// the player stops or starts, is no such look: the place is then as new as anything known.)
 const UNPINNED: f64 = 0.25;
+/// ...and, sooner, once the player may be this far (metres) from the place drawn meanwhile: as far as they go at the
+/// speed of their last pinned places in the time since the last one, and as far again as the place carried on has
+/// moved from it (`carried_is_near`). At a run the quarter second comes first; at a ride this does, after a look or
+/// two. (Held-out set 9: with the quarter second alone the arrow was drawn full more than 3 m from the player in 11
+/// of 55,858 looks in the Sanctums and 10 of 21,600 on the island, every one a fifth of a second after the last pin
+/// at a ride: the place drawn had stayed, the player had gone on 3.2 m.)
+const CARRIED_FAR: f64 = 2.0;
+/// The player's speed is taken over the pinned places of this long (seconds), and only once they span PIN_LEAST: from
+/// one look to the next a place half a metre out reads as 7 m a second.
+const PIN_SPAN: f64 = 0.4;
+const PIN_LEAST: f64 = 0.15;
+
+/// A place a look pinned, kept for the player's speed: where, and when (seconds).
+pub(crate) fn pin(pins: &mut Vec<(P2, f64)>, at: P2, when: f64) {
+    if pins.last().is_some_and(|p| p.1 == when) {
+        return;
+    }
+    pins.push((at, when));
+    pins.retain(|p| when - p.1 <= PIN_SPAN);
+}
+
+/// May the place drawn (`carried`, at `now`) still be drawn as where the player is, no look having pinned one since
+/// the last of `pins`? (Map-art pixels; `px_per_metre` of that map.) Not when the speed is not known.
+pub(crate) fn carried_is_near(pins: &[(P2, f64)], carried: P2, now: f64, px_per_metre: f64) -> bool {
+    let (Some(first), Some(last)) = (pins.first(), pins.last()) else { return false };
+    let over = last.1 - first.1;
+    if over < PIN_LEAST {
+        return false;
+    }
+    let metres = |a: P2, b: P2| (a.0 - b.0).hypot(a.1 - b.1) / px_per_metre.max(1.0);
+    // (the way gone from pin to pin, not the straight line from the first to the last: across a turn the straight
+    // line read a ride as 8 m a second, and the arrow stayed full 3.6 m from the player, twice in 55,219 looks under
+    // a panel on held-out set 21)
+    let gone: f64 = pins.windows(2).map(|w| metres(w[1].0, w[0].0)).sum();
+    gone / over * (now - last.1).max(0.0) + metres(carried, last.0) <= CARRIED_FAR
+}
 const GONE: f64 = 6.0;
 /// Longer than this without a party screen read and its next read is a new visit.
 pub const PARTY_AWAY_SECONDS: f64 = 3.0;
@@ -55,6 +91,22 @@ impl Core {
 
     fn frame(&self, visible: bool, layout: Option<&Layout>, status: &str) -> OverlayFrame {
         OverlayFrame { client: self.game.client, visible, layout: layout.map(|l| l.number), difficulty: self.effective_difficulty(), status: status.into(), ..Default::default() }
+    }
+
+    /// The arrow drawn full? `me` is the place drawn and `sure` when a look last pinned one; `unpinned`: the last look
+    /// came to no place, and `me` is the place carried on since (`carried_is_near`). A pinned place is kept here.
+    fn carried_near(&mut self, me: Option<P2>, sure: Option<Instant>, unpinned: bool, layout: Option<&Layout>) -> bool {
+        let (Some(m), Some(at), Some(l)) = (me, sure, layout) else { return true };
+        if self.pins_on != Some(l.number) {
+            (self.pins_on, self.pins_from) = (Some(l.number), at);
+            self.pins.clear();
+        }
+        let seconds = |t: Instant| t.saturating_duration_since(self.pins_from).as_secs_f64();
+        if !unpinned {
+            pin(&mut self.pins, m, seconds(at));
+            return true;
+        }
+        carried_is_near(&self.pins, m, seconds(Instant::now()), l.px_per_metre())
     }
 
     /// The on-screen map while the full map is closed, only while the minimap keeps finding the player.
@@ -108,9 +160,10 @@ impl Core {
         }
         let h = *self.sh.heading.lock().unwrap();
         let vel = if self.on_island { self.island_tracker.try_lock().map_or((0.0, 0.0), |t| t.velocity()) } else { self.minimap.velocity() };
+        let near = expected || self.carried_near(me, sure, unpinned.is_some(), layout.as_ref());
         let f = OverlayFrame {
             player: me,
-            player_fresh: !expected && since(sure) < OLD && unpinned.is_none_or(|u| u.elapsed().as_secs_f64() < UNPINNED),
+            player_fresh: !expected && near && since(sure) < OLD && unpinned.is_none_or(|u| u.elapsed().as_secs_f64() < UNPINNED),
             mini: true,
             floor,
             heading: h.current_heading(),
@@ -131,10 +184,11 @@ impl Core {
             return self.emit(f);
         };
         let h = *self.sh.heading.lock().unwrap();
+        let near = self.carried_near(self.player, self.player_time, self.unpinned_since.is_some(), Some(&layout));
         let f = OverlayFrame {
             player: self.player,
             // (the big map stays up for where the player was; the arrow is drawn faint once that is old)
-            player_fresh: since(self.player_time) < OLD && self.unpinned_since.is_none_or(|u| u.elapsed().as_secs_f64() < UNPINNED),
+            player_fresh: near && since(self.player_time) < OLD && self.unpinned_since.is_none_or(|u| u.elapsed().as_secs_f64() < UNPINNED),
             mini: true,
             floor: self.minimap.floor,
             heading: h.current_heading(),
@@ -517,4 +571,56 @@ pub fn write_png(path: &std::path::Path, m: &Mat) -> Result<(), String> {
         }
     };
     e.write_header().and_then(|mut w| w.write_image_data(&data)).map_err(|e| e.to_string())
+}
+
+#[cfg(test)]
+mod carried_tests {
+    use super::*;
+
+    /// Pins a look apart (15 a second) along x at `speed` metres a second, 6 px a metre; the last at 1.0 s.
+    fn pins(speed: f64, looks: usize) -> Vec<(P2, f64)> {
+        let mut all = vec![];
+        for k in 0..looks {
+            let t = 1.0 - (looks - 1 - k) as f64 / 15.0;
+            pin(&mut all, (100.0 + speed * 6.0 * t, 50.0), t);
+        }
+        all
+    }
+
+    #[test]
+    fn the_arrow_stays_full_only_while_the_player_cannot_be_far_from_it() {
+        let last = |p: &[(P2, f64)]| p.last().unwrap().0;
+        // standing: the place carried on is the place, for as long as it is asked
+        let still = pins(0.0, 8);
+        assert!(carried_is_near(&still, last(&still), 1.25, 6.0));
+        // at a run (6 m a second) the place that stays is within 2 m for a third of a second
+        let run = pins(6.0, 8);
+        assert!(carried_is_near(&run, last(&run), 1.0 + 4.0 / 15.0, 6.0));
+        assert!(!carried_is_near(&run, last(&run), 1.0 + 6.0 / 15.0, 6.0));
+        // at a ride (12 m a second) for two looks, not three: by the third the player is 2.4 m on
+        let ride = pins(12.0, 8);
+        assert!(carried_is_near(&ride, last(&ride), 1.0 + 2.0 / 15.0, 6.0));
+        assert!(!carried_is_near(&ride, last(&ride), 1.0 + 3.0 / 15.0, 6.0));
+        // ...and less when the place carried on has itself moved from the last pin
+        let moved = (last(&ride).0 - 6.0, 50.0);
+        assert!(!carried_is_near(&ride, moved, 1.0 + 2.0 / 15.0, 6.0));
+        // the speed not known (one pin, or pins too close in time to tell): not full
+        assert!(!carried_is_near(&pins(6.0, 1), last(&run), 1.0, 6.0));
+        assert!(!carried_is_near(&pins(6.0, 2), last(&run), 1.0, 6.0));
+        assert!(!carried_is_near(&[], (0.0, 0.0), 1.0, 6.0));
+        // across a turn the speed is that of the way gone, not of the straight line: a ride out and back
+        let mut turn = vec![];
+        for k in 0..7 {
+            let t = 0.6 + k as f64 / 15.0;
+            pin(&mut turn, (100.0 + 4.8 * (3 - (k as i32 - 3).abs()) as f64, 50.0), t);
+        }
+        assert_eq!(turn.first().unwrap().0, turn.last().unwrap().0);
+        assert!(carried_is_near(&turn, turn.last().unwrap().0, 1.0 + 2.0 / 15.0, 6.0) && !carried_is_near(&turn, turn.last().unwrap().0, 1.0 + 3.0 / 15.0, 6.0));
+        // only the pins of the last 0.4 s count, and a place pinned twice at one time counts once
+        let mut all = pins(6.0, 20);
+        assert!(all.len() == 7 && all[0].1 > 0.59);
+        let again = *all.last().unwrap();
+        pin(&mut all, again.0, again.1);
+        assert_eq!(all.len(), 7);
+    }
 }

@@ -369,6 +369,13 @@ fn cost() {
     let at = (door.0 * 0.6, door.1 * 0.6);
     time("a place near by", 100, &mut |_| { std::hint::black_box(look.expected(&sheets[0], at, 10)); });
     time("places 78 px around", 100, &mut |_| { std::hint::black_box(look.places_around(&sheets[0], at, 78)); });
+    // what a look does before the place: the HUD corner at 4K (570 x 1300) copied, and shrunk to 1080p's size for
+    // the run timer and the Esc button
+    let corner = Mat::new(570, 1300, 3);
+    time("the corner copied", 200, &mut |_| { std::hint::black_box(corner.clone()); });
+    time("the corner shrunk", 200, &mut |_| { std::hint::black_box(crate::cv::resize(&corner, 0, 0, 0.5, 0.5, crate::cv::Interp::Area)); });
+    time("the run timer's spot of it shrunk (all a look reads while the timer shows)", 200, &mut |_| { std::hint::black_box(crate::engine::run::Small::of(&corner, 2.0).part((15, 340, 140, 310))); });
+    time("the minimap cut out of it", 200, &mut |_| { std::hint::black_box(corner.roi(100, 60, 420, 420)); });
 }
 
 /// What working out the layout costs as the engine runs it, on one thread at 4K: the candidates' colours read (ahead,

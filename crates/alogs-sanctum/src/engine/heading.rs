@@ -320,13 +320,15 @@ pub fn run(sh: Arc<Shared>, icons: std::path::PathBuf) {
             if crate::shared_capture::app_present() && crate::shared_capture::screen_copy() {
                 top = super::grab::clean(&sh, top, client, corner);
             }
-            sh.put_corner(top.clone(), grabbed);
             // the facing is drawn only on our maps: read it while the on-screen map is on or the key shows something
             let wanted = mini_mode_on || sh.mini_showing.load(Ordering::SeqCst) || sh.key_showing.load(Ordering::SeqCst);
+            // (the minimap cut out first, then the corner itself handed on: it was copied whole for that, 30 times a
+            // second, 2 MB at 4K)
+            let ic = in_corner(rc, corner);
+            let mm = wanted.then(|| top.roi(ic.0, ic.1, ic.2.min(top.w - ic.0), ic.3.min(top.h - ic.1)));
+            sh.put_corner(top, grabbed);
             sh.heading_paused.store(!wanted, Ordering::SeqCst);
-            if wanted {
-                let ic = in_corner(rc, corner);
-                let mm = top.roi(ic.0, ic.1, ic.2.min(top.w - ic.0), ic.3.min(top.h - ic.1));
+            if let Some(mm) = mm {
                 let out = st.update(&mm, ui, show_cone);
                 *sh.heading.lock().unwrap() = out;
                 sh.heading_reads.fetch_add(1, Ordering::SeqCst);
