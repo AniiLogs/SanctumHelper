@@ -290,7 +290,8 @@ def main():
 
     layouts = []
     # every Lost Sanctum scene with map art (tools/extract_maps.py SCENES); Season 2 (1.2.4157649) adds 20061-20062 and 20071-20080
-    for sc in list(range(20031, 20063)) + list(range(20071, 20081)):
+    # (20100 and 29999 are in no pool: see extract_maps.py. 20063 has rooms but no map picture in the files, 20064 neither)
+    for sc in list(range(20031, 20063)) + list(range(20071, 20081)) + [20100, 29999]:
         name = f"Scene.{sc}.scene_room_data"
         if name not in r.keys():
             continue
