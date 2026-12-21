@@ -349,6 +349,10 @@ pub struct Core {
     pub unpinned_since: Option<Instant>,
     /// The places looks pinned in the last moments, as the on-screen map drew them (map.rs carried_near): where and
     /// when (seconds from `pins_from`), and the layout they are on.
+    /// Why the on-screen map is not up, as last written to the log (None: it is up); map.rs mini_why.
+    pub mini_said: Option<String>,
+    /// How many timing lines in a row had nothing to say (the log gets one in thirty of those).
+    pub perf_quiet: u32,
     pub pins: Vec<(P2, f64)>,
     pub pins_on: Option<i64>,
     pub pins_from: Instant,
@@ -798,18 +802,20 @@ impl Core {
         if now >= *next_perf_log {
             *next_perf_log = now + 10000;
             // corner: the heading loop's reads (the copy, the arrow and the cone); redraw: the map window's
-            crate::log::write(&format!(
-                "perf: track {} · locate {} · corner {} · redraw {} · ocr {} · capture {}{} · run timer {:.2}{}",
-                self.perf_track.report(),
-                self.perf_locate.report(),
-                CORNER_PERF.lock().unwrap().report(),
-                REDRAW_PERF.lock().unwrap().report(),
-                self.perf_ocr.report(),
-                self.grabber.source,
-                if self.grabber.source.starts_with("shared") { format!(" ({:.1} ms)", crate::shared_capture::copy_ms()) } else { String::new() },
-                self.last_timer_score,
-                if self.in_run() { " (in a run)" } else { "" }
-            ));
+            let (track, locate, corner, redraw) = (self.perf_track.report(), self.perf_locate.report(), CORNER_PERF.lock().unwrap().report(), REDRAW_PERF.lock().unwrap().report());
+            let ocr = self.perf_ocr.report();
+            // with nothing followed or drawn the line says nothing new: once in five minutes then (it was every 10 s,
+            // and a day of the game open in the background filled the log with it and pushed a run's lines out)
+            self.perf_quiet = if [&track, &locate, &corner, &redraw].iter().all(|r| r.as_str() == "-") { self.perf_quiet + 1 } else { 0 };
+            if self.perf_quiet == 0 || self.perf_quiet % 30 == 1 {
+                crate::log::write(&format!(
+                    "perf: track {track} · locate {locate} · corner {corner} · redraw {redraw} · ocr {ocr} · capture {}{} · run timer {:.2}{}",
+                    self.grabber.source,
+                    if self.grabber.source.starts_with("shared") { format!(" ({:.1} ms)", crate::shared_capture::copy_ms()) } else { String::new() },
+                    self.last_timer_score,
+                    if self.in_run() { " (in a run)" } else { "" }
+                ));
+            }
         }
         if s.use_game_log && now >= *next_game_log {
             *next_game_log = now + 250;
@@ -1088,6 +1094,8 @@ impl Engine {
             island_time: None,
             island_sure: None,
             unpinned_since: None,
+            mini_said: Some(String::new()),
+            perf_quiet: 0,
             pins: Vec::new(),
             pins_on: None,
             pins_from: Instant::now(),

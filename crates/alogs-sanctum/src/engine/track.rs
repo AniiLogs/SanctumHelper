@@ -186,6 +186,10 @@ impl Core {
             } else {
                 self.unpinned_since.get_or_insert(now);
             }
+            // no place for a second: the minimap as it is, for a report (proof.rs; again every few seconds of it)
+            if self.unpinned_since.is_some_and(|u| now.saturating_duration_since(u).as_secs_f64() >= 1.0) {
+                crate::proof::keep("lost", &mm, Some(layout.number), &format!("no place in {} for {:.0} s: {}", layout.title(), since(self.unpinned_since), self.minimap.last_info));
+            }
             // A wrong layout never matches. Only frames that show plenty of floor count (and not island-like ones: the
             // player may be walking out onto the island).
             // (The map's colours fitting nowhere at all is the plainest sign of a wrong layout, and unknown in a right
@@ -201,6 +205,7 @@ impl Core {
                 && self.disproof.look(dt, pos.is_some(), self.minimap.fits_in_three, (self.minimap.fit_note.0, self.minimap.fit_note.1), nowhere);
             if disproven && let Some(l) = self.current_layout.clone() {
                 crate::log::write(&format!("{} is not the Sanctum the minimap shows (its map fits nowhere well where no place is told: {}): dropped, identifying the layout again without it", l.title(), self.minimap.last_info));
+                crate::proof::keep("dropped", &mm, Some(l.number), &format!("{} dropped as not the Sanctum the minimap shows (it came via {})", l.title(), self.layout_source));
                 self.disproven.push((l.number, now));
                 self.disproof.clear();
                 (self.misfit_since, self.nowhere_since) = (None, None);
@@ -233,6 +238,7 @@ impl Core {
                 && self.layout_source != GAME_LOG_SOURCE
             {
                 crate::log::write(&format!("{} hasn't matched the minimap for {:.0} s ({}): identifying the layout again, every difficulty", self.current_layout.as_ref().unwrap().title(), since(self.misfit_since), self.minimap.last_info));
+                crate::proof::keep("dropped", &mm, self.current_layout.as_ref().map(|l| l.number), &format!("{} dropped after matching nowhere (it came via {})", self.current_layout.as_ref().unwrap().title(), self.layout_source));
                 (self.misfit_since, self.nowhere_since) = (None, None);
                 self.current_layout = None;
                 (self.expected, self.expected_shown) = (None, None);
@@ -266,6 +272,14 @@ impl Core {
                     self.island_probation = 0;
                 }
                 self.on_island = false;
+                // a place far from the last one, a moment after it: a portal, or a wrong place. Said, with the minimap
+                // (15 m in under half a second is three times the fastest ride)
+                if let (Some(was), Some(at)) = (self.player, self.player_time) {
+                    let (metres, after) = ((p.0 - was.0).hypot(p.1 - was.1) / layout.px_per_metre().max(1.0), grabbed_at.saturating_duration_since(at).as_secs_f64());
+                    if metres > 15.0 && after < 0.5 {
+                        crate::proof::keep("jump", &mm, Some(layout.number), &format!("the place moved {metres:.0} m in {after:.2} s, from ({:.0},{:.0}) to ({:.0},{:.0}) in {}: {}", was.0, was.1, p.0, p.1, layout.title(), self.minimap.last_info));
+                    }
+                }
                 self.player = Some(p);
                 self.minimap_time = Some(now);
                 self.sanctum_ok_time = Some(now);
@@ -427,6 +441,10 @@ impl Core {
                 crate::log::write("island candidate dropped (local tracking failed)");
             }
             self.island_unpinned_since.get_or_insert(now);
+            if self.on_island && self.island_unpinned_since.is_some_and(|u| now.saturating_duration_since(u).as_secs_f64() >= 1.0) {
+                let info = self.island_tracker().last_info.clone();
+                crate::proof::keep("lost", mm, Some(isl.number), &format!("no place on the island for {:.0} s: {info}", since(self.island_unpinned_since)));
+            }
             // just lost: carried on as the player was going (the tracker's own guess for a moment, drawn but no pin)
             let carried = self.island_tracker().carried();
             if let Some(c) = carried.filter(|_| self.on_island) {

@@ -81,6 +81,10 @@ language's text recognition installed in Windows (Settings â†’ Time & language â
 - It can read the game's own text log (`Player.log`) to know at once when you step out to the
   island or back into the Sanctum. That's read-only and can be turned off.
 - The overlay is click-through and never takes focus from the game.
+- **For a problem report:** it keeps its own log (`log.txt`, and the one before as `log.txt.1`) and, in `report\`
+  beside it, the last ten pictures of the game's minimap from moments worth checking: no place found for a while, a
+  layout taken or dropped, no layout found, a place that jumped. Only the minimap, which shows no name. They stay on
+  your PC until you choose Send logs in aLogs, and the oldest go as new ones come.
 
 ## Building
 

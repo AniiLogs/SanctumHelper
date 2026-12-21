@@ -24,7 +24,7 @@ pub fn lit(value: &Mat, at: (usize, usize, usize, usize)) -> bool {
     (at.1..y1).any(|y| (at.0..x1).any(|x| value.data[y * value.w + x] >= 170))
 }
 
-fn read_bgr(path: &std::path::Path) -> Option<Mat> {
+pub(crate) fn read_bgr(path: &std::path::Path) -> Option<Mat> {
     let m = vision::imread(path)?;
     Some(match m.c {
         4 => cv::bgra2bgr(&m),

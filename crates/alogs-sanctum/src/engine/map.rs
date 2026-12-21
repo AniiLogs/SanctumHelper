@@ -130,6 +130,7 @@ impl Core {
         }
         // outside the Sanctum the Sanctum map is wrong: step aside
         if self.outside_streak >= 3 && !island_map {
+            self.mini_why(Some("outside the Sanctum, the island map turned off"));
             return self.hide_mini();
         }
         // The Sanctum just became known and no look has pinned a place in it yet: the map is up at once where the
@@ -144,8 +145,23 @@ impl Core {
         // explain (OLD), and goes after GONE: where the player was is not where they are. Hidden in menus and on the map
         let fresh = me.is_some() && self.hud_visible && self.in_run() && since(sure) < GONE;
         if self.settings().mini_map_mode == "Off" || layout.is_none() || !fresh {
+            let why = if self.settings().mini_map_mode == "Off" {
+                "turned off in the settings".to_string()
+            } else if layout.is_none() {
+                "no layout known".to_string()
+            } else if !self.in_run() {
+                "no run on screen".to_string()
+            } else if !self.hud_visible {
+                "the game's HUD is not showing".to_string()
+            } else if me.is_none() {
+                "no place found yet".to_string()
+            } else {
+                format!("no place found for {GONE:.0} s")
+            };
+            self.mini_why(Some(&why));
             return self.hide_mini();
         }
+        self.mini_why(None);
         self.sh.mini_showing.store(true, Ordering::SeqCst);
         // once for each time the player goes into a Sanctum: how long the map took to come up (seconds only)
         if !self.map_up_said && !self.on_island && let Some(entered) = self.sanctum_entered.filter(|_| self.game_log_place() == super::Place::Sanctum) {
@@ -212,6 +228,19 @@ impl Core {
         crate::log::write(&format!("{why}: hiding the map"));
         let f = OverlayFrame { client: self.game.client, ..Default::default() };
         self.emit(f);
+    }
+
+    /// One line in the log each time the on-screen map comes up or goes, with why it is not up: a report of "no
+    /// map" is then answered by the log alone.
+    fn mini_why(&mut self, why: Option<&str>) {
+        if self.mini_said.as_deref() == why {
+            return;
+        }
+        self.mini_said = why.map(str::to_string);
+        crate::log::write(&match why {
+            Some(w) => format!("on-screen map: not up ({w})"),
+            None => format!("on-screen map: up ({})", self.current_layout.as_ref().map_or(if self.on_island { "the island".to_string() } else { "no layout".to_string() }, |l| format!("{} via {}", l.title(), self.layout_source))),
+        });
     }
 
     pub fn hide_mini(&mut self) {

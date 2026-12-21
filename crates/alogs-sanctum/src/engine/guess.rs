@@ -720,6 +720,15 @@ impl Core {
             if log_now && !r.ranked.is_empty() {
                 crate::log::write(&format!("guess: {}", r.ranked.iter().take(4).map(|x| format!("{}:{:.2}", x.0, x.1)).collect::<Vec<_>>().join("  ")));
             }
+            // still no layout after ten seconds of looking: the minimap, for a report of "no map"
+            if r.won == 0 && self.current_layout.is_none() && self.guesses.started.is_some_and(|s| s.elapsed().as_secs_f64() >= 10.0) {
+                crate::proof::keep(
+                    "no-layout",
+                    mm,
+                    None,
+                    &format!("no layout after {:.0} s of looking; ranked {}", self.guesses.started.map_or(0.0, |s| s.elapsed().as_secs_f64()), r.ranked.iter().take(4).map(|x| format!("{}:{:.2}", x.0, x.1)).collect::<Vec<_>>().join("  ")),
+                );
+            }
             for n in &r.prune {
                 self.guesses.map.remove(n);
             }
@@ -782,6 +791,12 @@ impl Core {
                     String::new()
                 };
                 crate::log::write(&format!("guess: {} after {took:.1} s{how}", winner.title()));
+                crate::proof::keep(
+                    "layout",
+                    mm,
+                    Some(winner.number),
+                    &format!("{} taken by the minimap after {took:.1} s, the player at {:?}; ranked {}", winner.title(), spot.map(|s| (s.0.round(), s.1.round())), r.ranked.iter().take(4).map(|x| format!("{}:{:.2}", x.0, x.1)).collect::<Vec<_>>().join("  ")),
+                );
                 self.lock_layout(&winner, "minimap");
                 // hand over to the main tracker from where the guess has the player now
                 self.minimap.reset();
