@@ -369,6 +369,13 @@ pub struct Core {
     pub last_minimap_log: Option<Instant>,
     pub misfit_since: Option<Instant>,
     pub nowhere_since: Option<Instant>,
+    /// The layout taken by the minimap being told wrong (guess.rs), the last look that counted, and the layouts
+    /// disproven in this run.
+    pub disproof: guess::Disproof,
+    pub disproof_at: Option<Instant>,
+    pub disproven: Vec<i64>,
+    /// The player was told once that the game has a Sanctum these maps lack.
+    pub unmapped_told: bool,
     pub guesses: guess::Guesses,
     pub guess_task: Option<()>,
     /// When the candidates' maps are loaded, unless the log names the Sanctum first (named.rs).
@@ -547,6 +554,7 @@ impl Core {
         }
         self.current_layout = Some(l.clone());
         self.layout_source = source.to_string();
+        self.disproof.clear();
         (self.misfit_since, self.nowhere_since) = (None, None);
         self.end_preload(Some(l.number));
         // the layout says the difficulty when it belongs to just one: corrects a stale reading
@@ -574,6 +582,8 @@ impl Core {
 
     fn do_reset(&mut self) {
         self.reset_requested = false;
+        self.disproven.clear();
+        self.disproof.clear();
         self.sh.toggled.store(false, Ordering::SeqCst); // a new run starts with the overlay off in toggle mode
         self.current_layout = None;
         self.last_pose = None;
@@ -1050,6 +1060,10 @@ impl Engine {
             last_minimap_log: None,
             misfit_since: None,
             nowhere_since: None,
+            disproof: Default::default(),
+            disproof_at: None,
+            disproven: vec![],
+            unmapped_told: false,
             guesses: guess::Guesses::default(),
             guess_task: None,
             preload_due: None,

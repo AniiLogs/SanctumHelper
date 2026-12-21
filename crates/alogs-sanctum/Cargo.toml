@@ -14,6 +14,8 @@ alogs-pil = { git = "https://github.com/AniiLogs/aLogs", rev = "087a6ddb8a321507
 alogs-capture = { git = "https://github.com/AniiLogs/aLogs", rev = "087a6ddb8a321507cfe55fd3efa6fcb6b0af61cc" }
 alogs-gamedata = { git = "https://github.com/AniiLogs/aLogs", rev = "087a6ddb8a321507cfe55fd3efa6fcb6b0af61cc" }   # the game's words in its languages (game_words.rs)
 alogs-i18n = { git = "https://github.com/AniiLogs/aLogs", rev = "087a6ddb8a321507cfe55fd3efa6fcb6b0af61cc" }      # the game's saved settings (Baked Global Illumination, engine/baked_gi.rs)
+alogs-pyval = { git = "https://github.com/AniiLogs/aLogs", rev = "087a6ddb8a321507cfe55fd3efa6fcb6b0af61cc" }      # the values its tables are read as (game_layouts.rs)
+alogs-unity = { git = "https://github.com/AniiLogs/aLogs", rev = "087a6ddb8a321507cfe55fd3efa6fcb6b0af61cc" }      # the game's bundles: a missing layout's map picture
 serde = { workspace = true }
 serde_json.workspace = true
 regex = "1"

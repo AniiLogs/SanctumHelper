@@ -23,6 +23,7 @@ use super::Core;
 use crate::cv::{Mat, MatF};
 use crate::cv2::{self, Kernel};
 use crate::exact;
+use crate::lang;
 use crate::layout_db::Layout;
 use crate::vision::{self, MapArtCache, MinimapTracker, P2};
 use std::collections::{BTreeMap, VecDeque};
@@ -144,6 +145,11 @@ pub struct Evidence {
     pub said: (f64, f64, f64),
     /// The shapes alone, as before (measure.rs).
     pub shapes_only: bool,
+    /// The game's pools name a Sanctum none of these maps is (LayoutDb::unmapped): the layout ahead may only be the
+    /// one most like it. It is taken only by its colours, and only once it has stayed ahead over CAUTIOUS_FAR of the
+    /// player's way; where it took the lead.
+    pub cautious: bool,
+    pub ahead_from: Option<P2>,
 }
 
 impl Evidence {
@@ -215,6 +221,7 @@ impl Evidence {
         self.fit.clear();
         self.colours.clear();
         self.ahead = (0, 0);
+        self.ahead_from = None;
         self.colour_rounds = 0;
     }
 }
@@ -322,10 +329,47 @@ pub fn decide(ranked: &[(i64, f64)], ev: &Evidence) -> (i64, bool) {
     (0, false)
 }
 
+/// Tells a layout taken by the minimap that is not the one the player is in (the right one may be none of the layouts
+/// here: a Sanctum newer than these maps, and then the one most like it wins). Where the two are built alike its map
+/// fits and places are said; elsewhere no place is said and its map is off in every slice of the minimap
+/// (exact::Look::slices: something lying over the minimap spoils some slices only, and a bare corridor shows too little
+/// map to count). Seconds of that are counted against seconds with a place said; DISPROVEN of them ahead and the layout
+/// is dropped and not tried again in this run.
+#[derive(Default)]
+pub struct Disproof {
+    ahead: f64,
+}
+
+/// A look with no place said counts against the layout when its third best slice is off by this many grey levels;
+/// this many seconds of such looks ahead of the looks with a place disprove it.
+const OFF_ALL_ROUND: f64 = 4.5;
+const DISPROVEN: f64 = 3.0;
+
+impl Disproof {
+    /// One look `dt` seconds after the last: a place said, or how the map fits in three slices at best anywhere the
+    /// tracker searched (`nowhere`: nothing fits at all). True when the layout is disproven.
+    pub fn look(&mut self, dt: f64, said: bool, fits_in_three: Option<f64>, nowhere: bool) -> bool {
+        let dt = dt.clamp(0.0, 1.0);
+        if said {
+            self.ahead = (self.ahead - dt).max(0.0);
+        } else if nowhere || fits_in_three.is_some_and(|f| (OFF_ALL_ROUND..11.9).contains(&f)) {
+            self.ahead += dt;
+        }
+        self.ahead >= DISPROVEN
+    }
+
+    pub fn clear(&mut self) {
+        self.ahead = 0.0;
+    }
+}
+
 /// How far off the colours of a layout's map may be to win by them, and how much further off the next candidate's must
 /// be: by this many times and levels (exact.rs Fit::off), three rounds in a row; or by less, six in a row.
 const COLOURS: (f64, f64, f64) = (7.0, 1.2, 0.5);
 const COLOURS_LESS: (f64, f64, f64) = (7.5, 1.1, 0.3);
+/// With a Sanctum in the game's pools that these maps lack (`Evidence::cautious`), a layout must stay ahead over this
+/// much of the player's way (map-art px; 50 m): past the rooms it may share with the one that is missing.
+const CAUTIOUS_FAR: f64 = 300.0;
 /// This many rounds the colours are asked alone: they mostly know by the third, and the shapes of every candidate take
 /// half a second of a core a round, and their art some 400 MB.
 const COLOURS_ALONE: u32 = 5;
@@ -377,8 +421,12 @@ pub fn colours_round(live: &[(i64, Layout, Guess)], others: &[(Layout, P2)], ev:
     // a clear round counts for two
     let so_far = if same == n { rounds } else { 0 };
     let rounds = if clear { so_far + 2 } else if less { so_far + 1 } else { 0 };
+    if so_far == 0 || ev.ahead_from.is_none() {
+        ev.ahead_from = Some(best.at);
+    }
     ev.ahead = (n, rounds);
-    if rounds < 6 {
+    let gone = ev.ahead_from.map_or(0.0, |f| (best.at.0 - f.0).hypot(best.at.1 - f.1));
+    if rounds < 6 || (ev.cautious && gone < CAUTIOUS_FAR) {
         return Some(0);
     }
     let Some(winner) = live.iter().find(|x| x.0 == n) else { return Some(0) };
@@ -390,6 +438,8 @@ pub fn colours_round(live: &[(i64, Layout, Guess)], others: &[(Layout, P2)], ev:
 pub fn play_round(live: &[(i64, Layout, Guess)], others: &[(Layout, P2)], ev: &Mutex<Evidence>, arts: &MapArtCache, shot: &Mat, ui: f64) -> Round {
     match colours_round(live, others, ev, arts, shot, ui) {
         Some(0) if ev.lock().unwrap().colour_rounds <= COLOURS_ALONE => return Round::default(),
+        // (no win by the shapes while a Sanctum of the pools is missing here: they tell look-alikes apart worse)
+        Some(0) | None if ev.lock().unwrap().cautious => return Round::default(),
         Some(0) | None => {}
         Some(won) => return Round { won, by_evidence: true, ranked: vec![(won, 1.0)], ..Round::default() },
     }
@@ -605,16 +655,31 @@ impl Core {
             return;
         }
         self.guesses.next = Some(Instant::now() + Duration::from_millis(600));
-        let all: Vec<Layout> = self.db.candidates(None).into_iter().cloned().collect();
-        let mut cands: Vec<Layout> = self.db.candidates(self.effective_difficulty().as_deref()).into_iter().cloned().collect();
+        // (never one the minimap has disproven in this run)
+        let tried = |l: &&Layout| !self.disproven.contains(&l.number);
+        let all: Vec<Layout> = self.db.candidates(None).into_iter().filter(tried).cloned().collect();
+        let mut cands: Vec<Layout> = self.db.candidates(self.effective_difficulty().as_deref()).into_iter().filter(tried).cloned().collect();
         if cands.is_empty() {
             cands = all.clone();
+        }
+        if cands.is_empty() {
+            // every layout here is disproven: a Sanctum these maps don't have. No map is better than a wrong one
+            self.clear_guesses();
+            return;
         }
         if self.guesses.map.is_empty() {
             self.guesses.started = Some(Instant::now());
             self.guesses.whole_search = false;
             self.guesses.widened = false;
             self.guesses.evidence = Arc::default();
+            if !self.db.unmapped.is_empty() {
+                self.guesses.evidence.lock().unwrap().cautious = true;
+                crate::log::write(&format!("guess: the game's pools name {} Sanctum(s) these maps don't have (scene {:?}): a layout is taken only once it has stayed ahead for 50 m", self.db.unmapped.len(), self.db.unmapped));
+                if !self.unmapped_told {
+                    self.unmapped_told = true;
+                    self.sh.notify(&lang::t("The game has a Sanctum these maps don't have yet: the map may take longer to show, or not show"), None);
+                }
+            }
             self.guesses.held_said = 0;
             self.guesses.lookalike_said = None;
             self.guesses.streak = (0, 0);

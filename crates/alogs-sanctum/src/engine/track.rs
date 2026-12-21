@@ -174,9 +174,31 @@ impl Core {
             // (The map's colours fitting nowhere at all is the plainest sign of a wrong layout, and unknown in a right
             // one: NOWHERE seconds of that are enough. A place that fits but is not told apart is no misfit by itself.)
             let nowhere = self.minimap.last_info.starts_with("minimap: its colours fit nowhere");
+            // a layout the minimap itself took, told wrong by its map being off all round where no place is said
+            let says_nothing = island_like || !self.hud_visible || self.minimap.last_info.starts_with("minimap: too little");
+            let dt = self.disproof_at.replace(now).map_or(0.0, |t| now.saturating_duration_since(t).as_secs_f64());
+            let disproven = self.layout_source == "minimap"
+                && self.settings().forced_layout == 0
+                && (pos.is_some() || !says_nothing)
+                && self.disproof.look(dt, pos.is_some(), self.minimap.fits_in_three, nowhere);
+            if disproven && let Some(l) = self.current_layout.clone() {
+                crate::log::write(&format!("{} is not the Sanctum the minimap shows (its map is off all round where no place is told: {}): dropped for this run, identifying the layout again", l.title(), self.minimap.last_info));
+                self.disproven.push(l.number);
+                self.disproof.clear();
+                (self.misfit_since, self.nowhere_since) = (None, None);
+                self.current_layout = None;
+                self.layout_source.clear();
+                self.last_pose = None;
+                self.player = None;
+                self.minimap.reset();
+                self.settings_mut().run_layout = 0;
+                self.clear_guesses();
+                self.sh.emit_status();
+                return;
+            }
             if pos.is_some() {
                 (self.misfit_since, self.nowhere_since) = (None, None);
-            } else if island_like || !self.hud_visible || self.minimap.last_info.starts_with("minimap: too little") {
+            } else if says_nothing {
                 // says nothing about the layout
             } else {
                 self.misfit_since.get_or_insert(now);

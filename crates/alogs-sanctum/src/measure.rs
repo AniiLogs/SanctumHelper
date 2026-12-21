@@ -459,6 +459,9 @@ fn sanctums(db: &Arc<LayoutDb>, arts: &Arc<MapArtCache>) {
         let mut tallies = [Tally::default(), Tally::default()];
         let mut counts = [Count::default(); 2];
         let mut why: Vec<String> = vec![];
+        let mut fits = String::new();
+        let (mut disproof, mut dropped) = (guess::Disproof::default(), false);
+        let mut causes: Vec<&str> = vec![];
         for (k, &p) in path.iter().enumerate() {
             turn += (r.f() - 0.5) * 24.0;
             CLOCK.set(Some(1000.0 + k as f64 / 15.0));
@@ -479,8 +482,44 @@ fn sanctums(db: &Arc<LayoutDb>, arts: &Arc<MapArtCache>) {
                 if said.is_none() && i == 0 {
                     why.push(t.last_info.split(['(', ',']).next().unwrap_or("").trim().to_string());
                 }
+                // MEASURE_WHY=1: could the picture have told the place where none was said?
+                if i == 0 && said.is_none() && number("MEASURE_WHY", 0) > 0 && let Some(sheet) = arts.sheet(l, *floor) {
+                    let look = exact::Look::new(&mm, ui, 1.0, exact::camera(&mm, None));
+                    let truth = (p.0 * sheet.size, p.1 * sheet.size);
+                    let here = look.around(&sheet, truth, 4);
+                    let (middle, reach) = sheet.middle();
+                    let cause = if !look.useful() || !here.followed() {
+                        "too little of the map shows, or it is covered"
+                    } else if !here.holds() {
+                        "nothing holds the place (a bare corridor, open floor)"
+                    } else if look.rival(&sheet, here.at) < here.off * 1.06 {
+                        "a place a few steps on fits as well"
+                    } else if l.same_spots(p).into_iter().any(|q| look.around(&sheet, (q.0 * sheet.size, q.1 * sheet.size), 6).off < here.off * 1.25) {
+                        "a room built alike fits as well"
+                    } else if look.search_around(&sheet, middle, reach).is_some_and(|f| (f.at.0 - truth.0).hypot(f.at.1 - truth.1) > 12.0 && f.off < here.off * 1.06) {
+                        "another place of the level fits as well"
+                    } else {
+                        "THE PICTURE TELLS THE PLACE"
+                    };
+                    causes.push(cause);
+                }
+                if i == 0 && !dropped && (said.is_some() || !t.last_info.starts_with("minimap: too little")) && disproof.look(1.0 / 15.0, said.is_some(), t.fits_in_three, t.last_info.contains("fit nowhere")) {
+                    dropped = true;
+                    println!("  DROPPED: layout {} level {floor} at look {k}: {}", l.number, t.last_info);
+                }
+                if i == 0 && number("MEASURE_WINS", 0) > 0 {
+                    fits.push(if said.is_some() { 'S' } else if t.last_info.contains("fit nowhere") { 'N' } else if t.last_info.contains("not told apart") { 'A' } else { 'L' });
+                    fits.push_str(&format!("{:.0}", if said.is_some() { 0.0 } else { t.fits_in_three.unwrap_or(0.0).clamp(0.0, 9.0) }));
+                }
             }
         }
+        if !fits.is_empty() {
+            println!("  right,{},{floor},{fits}", l.number);
+        }
+        if dropped {
+            why.push("DROPPED as a wrong layout".into());
+        }
+        why.extend(causes.iter().map(|c| format!("why: {c}")));
         (n % 2, l.number, *floor, tallies, counts, why)
     });
     // why nothing was said, the commonest first
@@ -869,7 +908,8 @@ fn guesses(db: &Arc<LayoutDb>, arts: &Arc<MapArtCache>) {
         println!("the difficulty read wrong, 10 s: {} of {} took a wrong layout by the colours {:?}", all.iter().flatten().count(), all.len(), all.iter().flatten().collect::<Vec<_>>());
         return;
     }
-    for difficulty in ["Normal", "Hard", "Nightmare", "Chaos"] {
+    let only = std::env::var("MEASURE_DIFFICULTY").unwrap_or_default();
+    for difficulty in ["Normal", "Hard", "Nightmare", "Chaos"].into_iter().filter(|d| only.is_empty() || only.contains(d)) {
         let candidates: Vec<Layout> = db.candidates(Some(difficulty)).into_iter().cloned().collect();
         if candidates.len() < 2 {
             continue;
@@ -878,7 +918,7 @@ fn guesses(db: &Arc<LayoutDb>, arts: &Arc<MapArtCache>) {
             let l = &candidates[n % candidates.len()];
             let mut r = Rnd::new(n + 20_000);
             let art = arts.get(l, 0).unwrap();
-            let Some(start) = l.orange().map(|d| (d.img[0], d.img[1])) else { return (l.number, [(0, 0), (0, 0)], [0.0; 2], [0; 2]) };
+            let Some(start) = l.orange().map(|d| (d.img[0], d.img[1])) else { return (l.number, [(0, 0), (0, 0)], [0.0; 2], [0; 6]) };
             // 5 m a second, with stops to open chests
             let path = walk(&art.floor_binary(), start, ROUNDS, 5.0 * 6.12 * 0.6, &mut r);
             let icons = marks(&path, &mut r);
@@ -886,7 +926,9 @@ fn guesses(db: &Arc<LayoutDb>, arts: &Arc<MapArtCache>) {
             let pictures: Vec<Mat> = path.iter().enumerate().map(|(k, p)| drawn(&art, *p, &How { zoom: exact::SANCTUM, ui: 1.0, cone: r.f() * 360.0, icons: icons.clone(), behind: (bright, (n * 100 + k) as i64), cover: None })).collect();
             let mut out = [(0usize, 0i64); 2];
             let mut ms = [0.0; 2];
-            let mut after = [0usize; 2];
+            // after a wrong layout is taken: looks, with a place said; with the drop rule: said, said off the true place,
+            // looks until dropped, dropped
+            let mut after = [0usize; 6];
             for (i, shapes_only) in [false, true].into_iter().enumerate().take(if number("MEASURE_QUICK", 0) > 0 { 1 } else { 2 }) {
                 // MEASURE_WITHOUT=1: the right layout is none of the candidates, as in a Sanctum newer than the maps here
                 let without = number("MEASURE_WITHOUT", 0) > 0;
@@ -916,10 +958,32 @@ fn guesses(db: &Arc<LayoutDb>, arts: &Arc<MapArtCache>) {
                             if let Some(p) = g.lock().unwrap().0.last_position() {
                                 t.seed(p);
                             }
+                            // S a place said, N its colours fit nowhere, A fits but not told apart, L too little to go by
+                            let mut told = String::new();
+                            let mut disproof = guess::Disproof::default();
+                            // where the two layouts are built alike the wrong one's map is right, moved by the way from door to door
+                            let door = |l: &Layout| l.orange().map_or((0.0, 0.0), |o| (o.img[0], o.img[1]));
+                            let moved = (door(wrong).0 - door(l).0, door(wrong).1 - door(l).1);
                             for (j, mm) in pictures.iter().enumerate().skip(k + 1) {
                                 CLOCK.set(Some(1000.0 + 0.6 * j as f64));
                                 after[0] += 1;
-                                after[1] += usize::from(t.locate(mm, wrong, 1.0).is_some());
+                                let place = t.locate(mm, wrong, 1.0);
+                                let said = place.is_some();
+                                after[1] += usize::from(said);
+                                // (the same, with the layout dropped once it is disproven)
+                                if after[5] == 0 {
+                                    after[2] += usize::from(said);
+                                    after[3] += usize::from(place.is_some_and(|q| (q.0 - moved.0 - path[j].0).hypot(q.1 - moved.1 - path[j].1) > 3.0 * 6.12));
+                                    if (said || !t.last_info.starts_with("minimap: too little")) && disproof.look(0.6, said, t.fits_in_three, t.last_info.contains("fit nowhere")) {
+                                        after[5] = 1;
+                                        after[4] += j - k;
+                                    }
+                                }
+                                told.push(if said { 'S' } else if t.last_info.contains("fit nowhere") { 'N' } else if t.last_info.contains("not told apart") { 'A' } else { 'L' });
+                                told.push_str(&format!("{:.0}", if said { 0.0 } else { t.fits_in_three.unwrap_or(0.0).clamp(0.0, 9.0) }));
+                            }
+                            if number("MEASURE_WINS", 0) > 0 {
+                                println!("  after,{},{},{told}", l.number, round.won);
                             }
                         }
                         if without || number("MEASURE_WINS", 0) > 0 {
@@ -935,9 +999,11 @@ fn guesses(db: &Arc<LayoutDb>, arts: &Arc<MapArtCache>) {
             (l.number, out, ms, after)
         });
         println!("the layout, {difficulty}: {} candidates, {} walks", candidates.len(), all.len());
-        let (looks, said) = all.iter().fold((0, 0), |s, a| (s.0 + a.3[0], s.1 + a.3[1]));
+        let sum = |i: usize| all.iter().map(|a| a.3[i]).sum::<usize>();
+        let (looks, said, taken) = (sum(0), sum(1), all.iter().filter(|a| a.3[0] > 0).count());
         if looks > 0 {
             println!("  on a wrong layout once taken: a place said at {said} of {looks} looks ({:.0}%)", 100.0 * said as f64 / looks as f64);
+            println!("  ...dropped once disproven: a place said at {} of {looks} looks ({:.0}%), {} of them off the true place ({:.1}%); {} of {taken} dropped, after {:.1} s on average", sum(2), 100.0 * sum(2) as f64 / looks as f64, sum(3), 100.0 * sum(3) as f64 / looks as f64, sum(5), 0.6 * sum(4) as f64 / sum(5).max(1) as f64);
         }
         for (i, name) in ["colours", "shapes"].iter().enumerate().rev() {
             let mut took: Vec<f64> = all.iter().filter(|a| a.1[i].1 == a.0).map(|a| a.1[i].0 as f64 * 0.6).collect();

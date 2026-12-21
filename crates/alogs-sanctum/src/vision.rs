@@ -422,6 +422,9 @@ pub struct MinimapTracker {
     doubts: exact::Doubts,
     pins: exact::Pins,
     cone_was: Option<f64>,
+    /// The best the layout's map fitted in three slices of the minimap anywhere the last search went
+    /// (exact::Found::slices3); None since a place was last said.
+    pub fits_in_three: Option<f64>,
     /// Where the player was when last pinned, and the key room portal spot they were last pinned beside.
     pinned: Option<P2>,
     entered: Option<P2>,
@@ -471,7 +474,7 @@ impl MinimapTracker {
         MinimapTracker {
             arts, art_floor: HashMap::new(), floor: 0, pending_floor: 0, floor_votes: 0, scale: None, last: None, jump_candidate: None,
             last_ok: 0.0, seeded_at: 0.0, other_floors_at: 0.0, floor_vote_since: 0.0, jump_since: 0.0, last_score: 0.0, last_info: String::new(),
-            vel: (0.0, 0.0), filter_time: 0.0, seed_spot: None, cone: None, doubts: Default::default(), pins: Default::default(), cone_was: None, pinned: None, entered: None, sought: Colours::Unpinned, colours: true,
+            vel: (0.0, 0.0), filter_time: 0.0, seed_spot: None, cone: None, doubts: Default::default(), pins: Default::default(), cone_was: None, fits_in_three: None, pinned: None, entered: None, sought: Colours::Unpinned, colours: true,
         }
     }
 
@@ -642,6 +645,7 @@ impl MinimapTracker {
                 (self.last_ok, self.filter_time, self.scale) = (t, t, Some(exact::SANCTUM));
                 (self.jump_candidate, self.floor_votes) = (None, 0);
                 PROVEN.store(true, Ordering::Relaxed);
+                self.fits_in_three = None;
                 self.pinned = self.last;
                 self.beside_portal(layout);
                 return Colours::Pinned(self.last.unwrap_or(at));
@@ -658,7 +662,7 @@ impl MinimapTracker {
         // All of the layout once that covers it, or when nothing within reach fits at all
         let reach = SEEDED + FASTEST * since;
         let pred = pred.filter(|_| reach < WHOLE && !matches!(self.sought, Colours::Blind));
-        if !self.pins.search_due(t, pred.is_none() || reach > WHOLE / 3.0) {
+        if !self.pins.search_due(t, if pred.is_none() { i32::MAX } else { (reach * exact::SANCTUM) as i32 }) {
             if let Some(p) = pred.filter(|_| t - self.last_ok < exact::BLIND) {
                 (self.last, self.filter_time) = (Some(p), t);
             }
@@ -679,18 +683,21 @@ impl MinimapTracker {
         // last seen beside one of them, they may be at any of the others (in the exit rooms of two key rooms built
         // alike nothing pins them, so from a spot they can be back at a spot)
         let portal = |m: &&crate::layout_db::Marker| m.kind == "key_portal" || m.kind == "key_exit";
+        let mut jumps: Vec<P2> = vec![];
         if let (Some(was), Some(sheet)) = (self.pinned, self.arts.sheet(layout, 0))
             && layout.markers.iter().filter(portal).any(|m| (m.img[0] - was.0).hypot(m.img[1] - was.1) < PORTAL_NEAR)
         {
             // (back from a key room it is the spot they went in by, when that is known: never another one)
             let spots = layout.markers.iter().filter(portal).map(|m| (m.kind == "key_exit", (m.img[0], m.img[1])));
             for (_, p) in spots.filter(|(exit, p)| *exit || self.entered.is_none_or(|e| (e.0 - p.0).hypot(e.1 - p.1) < 1.0)) {
+                jumps.push(p);
                 if let Some(f) = look.search_around(&sheet, (p.0 * sheet.size, p.1 * sheet.size), (PORTAL_NEAR * sheet.size) as i32) {
                     all.push((f, 0, sheet.clone()));
                 }
             }
         }
         all.sort_by(|a, b| a.0.off.total_cmp(&b.0.off));
+        self.fits_in_three = Some(all.iter().map(|a| a.0.slices3).fold(f64::MAX, f64::min));
         // where two levels are drawn alike the same place fits on both: the level the player was on, unless the other
         // fits clearly better
         let same = |a: &exact::Found, b: &exact::Found| (a.at.0 - b.at.0).hypot(a.at.1 - b.at.1) < 12.0;
@@ -713,7 +720,9 @@ impl MinimapTracker {
         // a Sanctum is built of rooms used over and over: in another room built and turned like this one the map fits as
         // well but for what the picture itself is off by, so against those the place must stand TWINS times clear
         let at = (found.at.0 / size, found.at.1 / size);
-        let twin = if found.passes_but_next() { layout.same_spots(at).into_iter().map(|p| look.around(&sheet, (p.0 * size, p.1 * size), 6).off).fold(f64::MAX, f64::min) } else { f64::MAX };
+        // (only those the player can have got to: followed until a moment ago, they are not in a copy across the layout)
+        let within = |p: &P2| pred.is_none_or(|c| (p.0 - c.0).hypot(p.1 - c.1) <= reach + 20.0) || jumps.iter().any(|j| (p.0 - j.0).hypot(p.1 - j.1) <= PORTAL_NEAR + 20.0);
+        let twin = if found.passes_but_next() { layout.same_spots(at).into_iter().filter(within).map(|p| look.around(&sheet, (p.0 * size, p.1 * size), 6).off).fold(f64::MAX, f64::min) } else { f64::MAX };
         // ...unless it is the portal spot the player went into a key room by: its exit brings them back there, not to
         // another room built like it (the owner, 20 Dec 2026: the same portal)
         let detached = |p: P2| layout.room_at(p).is_some_and(|r| r.portal) || layout.markers.iter().any(|m| m.kind == "key_exit" && (m.img[0] - p.0).hypot(m.img[1] - p.1) < PORTAL_NEAR);
@@ -732,6 +741,7 @@ impl MinimapTracker {
             (self.last_ok, self.scale) = (t, Some(exact::SANCTUM));
             (self.jump_candidate, self.floor_votes) = (None, 0);
             PROVEN.store(true, Ordering::Relaxed);
+            self.fits_in_three = None;
             self.pinned = Some(at);
             self.beside_portal(layout);
             return Colours::Pinned(at);
@@ -1443,7 +1453,7 @@ impl IslandTracker {
             }
         }
         self.pins.sought = true;
-        if !self.pins.search_due(t, false) {
+        if !self.pins.search_due(t, (I_SEEDED + 150.0 * since.min(0.6) + 60.0 * since) as i32) {
             if since < exact::BLIND {
                 (self.last, self.filter_time) = (Some(pred), t);
             }

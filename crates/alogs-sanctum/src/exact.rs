@@ -540,6 +540,30 @@ impl Look {
         Fit { at: (f64::from(cx + x) + 0.5 + fx, f64::from(cy + y) + 0.5 + fy), off: f64::from(off).sqrt(), held: f64::from(held), over: f64::from(over).sqrt(), share: f64::from(share) }
     }
 
+    /// How far off the art is at `at` in each slice of the minimap (PARTS of them, like a cake's), the best first, in
+    /// grey levels. Something lying over part of the minimap spoils the slices it lies on and leaves the others as good
+    /// as ever; another Sanctum's map is off in all of them.
+    pub fn slices(&self, art: &Sheet, at: P2) -> [f64; PARTS] {
+        let (cx, cy) = ((at.0 - 0.5).round() as i32, (at.1 - 0.5).round() as i32);
+        let p = &self.patch(art, (cx, cy), 2);
+        let mut sums = [(0.0f32, 0.0f32); PARTS];
+        for ((&i, v), &part) in p.at.iter().zip(&self.points).zip(&self.slice) {
+            let c = &p.data[i as usize..][..4];
+            let d = [0, 1, 2].map(|k| (f32::from(c[k]) - v.art[k]) * v.part);
+            // where the map has art: what shows through elsewhere says little either way
+            if c[3] < 200 {
+                continue;
+            }
+            let s = &mut sums[part as usize];
+            s.0 += if v.not_art { 3.0 * MOST * MOST } else { (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).min(3.0 * MOST * MOST) };
+            s.1 += 3.0;
+        }
+        // (a slice with hardly any of the map in it counts as off: nothing to tell by)
+        let mut out = sums.map(|s| if s.1 >= 90.0 { f64::from(s.0 / s.1).sqrt() } else { f64::from(MOST) });
+        out.sort_by(f64::total_cmp);
+        out
+    }
+
     /// How far off the art is at the best other place close by, 7 to RIVAL pixels from `at`: a search takes places this
     /// close for one, yet a row of pillars or a long wall can fit as well a few metres on.
     pub fn rival(&self, art: &Sheet, at: P2) -> f64 {
@@ -751,13 +775,16 @@ pub struct Found {
     pub rival: f64,
     /// How far off the next best place is where the map has art (Fit::over).
     pub next_over: f64,
+    /// The best that any place looked at fits in its third best slice of the minimap (`Look::slices`): low when the
+    /// map fits somewhere in at least three slices, whatever lies over the others.
+    pub slices3: f64,
 }
 
 impl Found {
     fn of(all: &[Fit]) -> Option<Found> {
         let best = all.first()?;
         let next = all.iter().find(|s| (s.at.0 - best.at.0).hypot(s.at.1 - best.at.1) > 24.0);
-        Some(Found { at: best.at, off: best.off, held: best.held, over: best.over, share: best.share, next: next.map_or(f64::from(MOST), |n| n.off), other: next.map(|n| n.at), rival: f64::MAX, next_over: next.map_or(f64::from(MOST), |n| n.over) })
+        Some(Found { at: best.at, off: best.off, held: best.held, over: best.over, share: best.share, next: next.map_or(f64::from(MOST), |n| n.off), other: next.map(|n| n.at), rival: f64::MAX, next_over: next.map_or(f64::from(MOST), |n| n.over), slices3: f64::MAX })
     }
 
     /// With the best other place close by looked at, when all else is sure.
@@ -855,8 +882,9 @@ impl Look {
         let mut all = self.best_around(art, near, reach, AROUND, false);
         all.extend(self.best_around(art, near, reach, AROUND, true));
         all.sort_by(|a, b| a.off.total_cmp(&b.off));
+        let slices3 = all.iter().map(|f| self.slices(art, f.at)[2]).fold(f64::MAX, f64::min);
         // what is sure so far must also be the one place of its kind close by
-        Found::of(&all).map(|f| f.alone(self, art))
+        Found::of(&all).map(|f| Found { slices3, ..f.alone(self, art) })
     }
 }
 
@@ -920,9 +948,11 @@ impl Pins {
         pinned
     }
 
-    /// Time for a search (SEARCH_EVERY; `whole`: one over a whole level, four times as far apart).
-    pub fn search_due(&mut self, t: f64, whole: bool) -> bool {
-        let due = t - self.searched >= SEARCH_EVERY * if whole { 4.0 } else { 1.0 } || t < self.searched;
+    /// Time for a search: one reaching `far` sheet pixels each way. A small one costs little more than a look and is
+    /// made at every look; a larger one SEARCH_EVERY apart, one over a whole level four times that.
+    pub fn search_due(&mut self, t: f64, far: i32) -> bool {
+        let every = if far <= 40 { 0.0 } else if far <= 250 { SEARCH_EVERY } else { SEARCH_EVERY * 4.0 };
+        let due = t - self.searched >= every || t < self.searched;
         if due {
             self.searched = t;
         }

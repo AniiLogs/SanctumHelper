@@ -65,7 +65,19 @@ fn main() {
     }
     let settings = Settings::load();
     let db = match LayoutDb::load(&assets) {
-        Ok(d) => Arc::new(d),
+        Ok(mut d) => {
+            // layouts the game's pools name that these maps don't have, built from the installed game (once a game update)
+            if !args.iter().any(|a| a == "--render-layout" || a == "--place-test") {
+                let log_path = arg_after(&args, "--player-log").map(PathBuf::from).unwrap_or_else(|| {
+                    PathBuf::from(std::env::var_os("USERPROFILE").unwrap_or_default()).join("AppData").join("LocalLow").join("Aniimo").join("Aniimo").join("Player.log")
+                });
+                let have: Vec<i64> = d.layouts.iter().map(|l| l.scene).collect();
+                let found = alogs_sanctum::game_layouts::missing(&have, Some(&log_path), &settings::dir().join("game-layouts"));
+                found.told.iter().for_each(|t| log::write(t));
+                d.add_from_game(found);
+            }
+            Arc::new(d)
+        }
         Err(e) => {
             log::write(&format!("could not load the layout data from {}: {e}", assets.display()));
             std::process::exit(2);
