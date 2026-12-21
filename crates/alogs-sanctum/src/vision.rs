@@ -49,6 +49,10 @@ const WHOLE: f64 = 1100.0;
 /// A pinned place this many art pixels from where the player was expected is taken as it is.
 const TURNED: f64 = 5.0;
 const SEEDED: f64 = 40.0;
+const TWINS: f64 = 1.25;
+/// A player last pinned within this many art pixels of a key room portal's spot (or its exit) may have gone through
+/// it: looked for this far around the places it leads to.
+const PORTAL_NEAR: f64 = 70.0;
 const I_SEEDED: f64 = 60.0;
 const FASTEST: f64 = 100.0;
 const FASTEST_RIDE: f64 = 80.0;
@@ -415,6 +419,8 @@ pub struct MinimapTracker {
     doubts: exact::Doubts,
     pins: exact::Pins,
     cone_was: Option<f64>,
+    /// Where the player was when last pinned.
+    pinned: Option<P2>,
     /// What the last search by the colours came to.
     sought: Colours,
     /// Off for the shapes alone, as before (measure.rs).
@@ -461,13 +467,14 @@ impl MinimapTracker {
         MinimapTracker {
             arts, art_floor: HashMap::new(), floor: 0, pending_floor: 0, floor_votes: 0, scale: None, last: None, jump_candidate: None,
             last_ok: 0.0, seeded_at: 0.0, other_floors_at: 0.0, floor_vote_since: 0.0, jump_since: 0.0, last_score: 0.0, last_info: String::new(),
-            vel: (0.0, 0.0), filter_time: 0.0, seed_spot: None, cone: None, doubts: Default::default(), pins: Default::default(), cone_was: None, sought: Colours::Unpinned, colours: true,
+            vel: (0.0, 0.0), filter_time: 0.0, seed_spot: None, cone: None, doubts: Default::default(), pins: Default::default(), cone_was: None, pinned: None, sought: Colours::Unpinned, colours: true,
         }
     }
 
     pub fn reset(&mut self) {
         self.scale = None;
         self.last = None;
+        self.pinned = None;
         self.last_score = 0.0;
         self.vel = (0.0, 0.0);
         self.floor = 0;
@@ -622,6 +629,7 @@ impl MinimapTracker {
                 (self.last_ok, self.filter_time, self.scale) = (t, t, Some(exact::SANCTUM));
                 (self.jump_candidate, self.floor_votes) = (None, 0);
                 PROVEN.store(true, Ordering::Relaxed);
+                self.pinned = self.last;
                 return Colours::Pinned(self.last.unwrap_or(at));
             }
             if fit.followed() {
@@ -653,6 +661,19 @@ impl MinimapTracker {
             };
             Some((look.search_around(&sheet, near, reach)?, fl, sheet))
         }).collect();
+        // a key room portal takes the player from one of its spots to a key room's exit, and that exit back to a spot:
+        // last seen beside one of them, they may be at any of the others (in the exit rooms of two key rooms built
+        // alike nothing pins them, so from a spot they can be back at a spot)
+        let portal = |m: &&crate::layout_db::Marker| m.kind == "key_portal" || m.kind == "key_exit";
+        if let (Some(was), Some(sheet)) = (self.pinned, self.arts.sheet(layout, 0))
+            && layout.markers.iter().filter(portal).any(|m| (m.img[0] - was.0).hypot(m.img[1] - was.1) < PORTAL_NEAR)
+        {
+            for m in layout.markers.iter().filter(portal) {
+                if let Some(f) = look.search_around(&sheet, (m.img[0] * sheet.size, m.img[1] * sheet.size), (PORTAL_NEAR * sheet.size) as i32) {
+                    all.push((f, 0, sheet.clone()));
+                }
+            }
+        }
         all.sort_by(|a, b| a.0.off.total_cmp(&b.0.off));
         // where two levels are drawn alike the same place fits on both: the level the player was on, unless the other
         // fits clearly better
@@ -673,17 +694,25 @@ impl MinimapTracker {
         if let Some(other) = all.iter().skip(1).filter(|o| !same(&o.0, &found)).map(|o| o.0.off).min_by(f64::total_cmp) {
             found.next = found.next.min(other);
         }
-        let sure = found.sure();
+        // a Sanctum is built of rooms used over and over: in another room built and turned like this one the map fits as
+        // well but for what the picture itself is off by, so against those the place must stand TWINS times clear
         let at = (found.at.0 / size, found.at.1 / size);
+        let twin = if found.passes_but_next() { layout.same_spots(at).into_iter().map(|p| look.around(&sheet, (p.0 * size, p.1 * size), 6).off).fold(f64::MAX, f64::min) } else { f64::MAX };
+        let alike = twin < found.off * TWINS;
+        let sure = found.sure() && !alike;
         self.last_score = 1.0 - found.over / 20.0;
         let next = found.other.map_or(String::new(), |o| format!(" at ({:.0},{:.0})", o.0 / size, o.1 / size));
-        let told = format!("off {:.1} (next {:.1}{next}, close by {:.1}), holds by {:.2}, at ({:.0},{:.0}) level {fl}, {:.0}% of it map", found.off, found.next, found.rival.min(99.0), found.held, at.0, at.1, found.share * 100.0);
-        if self.pins.found(&found, sure, fl, t, FASTEST * size) {
+        let twins = if twin < f64::MAX { format!(", a room built alike {twin:.1}") } else { String::new() };
+        let rival = found.rival.min(99.0);
+        let told = format!("off {:.1} (next {:.1}{next}, close by {:.1}{twins}), holds by {:.2}, at ({:.0},{:.0}) level {fl}, {:.0}% of it map", found.off, found.next, rival, found.held, at.0, at.1, found.share * 100.0);
+        // (a room built alike counts against two looks too: its copy of the place moves as the player does)
+        if self.pins.found(&if alike { exact::Found { next: 0.0, ..found } } else { found }, sure, fl, t, FASTEST * size) {
             (self.last, self.vel, self.floor) = (Some(at), (0.0, 0.0), fl);
             self.last_info = format!("minimap {:.2} by its colours, found: {told}", self.last_score);
             (self.last_ok, self.scale) = (t, Some(exact::SANCTUM));
             (self.jump_candidate, self.floor_votes) = (None, 0);
             PROVEN.store(true, Ordering::Relaxed);
+            self.pinned = Some(at);
             return Colours::Pinned(at);
         }
         // something fits, but not surely: nothing is said. Nothing fits at all: the colours can't tell here

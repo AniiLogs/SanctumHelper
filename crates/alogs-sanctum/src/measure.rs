@@ -4,7 +4,7 @@
 //!
 //! `ALOGS_SANCTUM_ASSETS=<...>/app/SanctumHelper/Assets cargo test --release -p alogs-sanctum --lib measure -- --ignored --nocapture`
 //!
-//! `MEASURE=sanctum|found|island|guess` for one of them, `MEASURE_WALKS`, `MEASURE_PLACES`, `MEASURE_SECONDS`, `MEASURE_THREADS`;
+//! `MEASURE=sanctum|found|portals|island|guess` for one of them, `MEASURE_WALKS`, `MEASURE_PLACES`, `MEASURE_SECONDS`, `MEASURE_THREADS`;
 //! `MEASURE_SET` for other walks and places (limits are chosen on sets 0 to 2 and checked on 9), `MEASURE_HARD=1`,
 //! `MEASURE_SHAPES=1` for the shapes alone beside the colours, `MEASURE_TELL` for one layout look by look.
 
@@ -259,6 +259,9 @@ fn measure() {
     let wants = |w: &str| one.is_empty() || one == w;
     if wants("sanctum") {
         sanctums(&db, &arts);
+    }
+    if wants("portals") {
+        portals(&db, &arts);
     }
     if one == "margins" {
         margins(&db, &arts);
@@ -572,6 +575,71 @@ fn tell_found(all: &[(i64, Vec<[Option<f64>; 2]>)], far: f64) {
     }
 }
 
+/// Through a key room portal (`MEASURE=portals`): the player walks up to each spot a portal can stand at, is next at
+/// one of the layout's key room exits, walks a little there and goes back by it to another spot. How long until the
+/// place is said again after each jump, and whether anything wrong is said meanwhile.
+fn portals(db: &Arc<LayoutDb>, arts: &Arc<MapArtCache>) {
+    let layouts: Vec<Layout> = db.candidates(None).into_iter().filter(|l| l.markers.iter().any(|m| m.kind == "key_exit")).cloned().collect();
+    println!("through the key room portals: {} layouts, set {}", layouts.len(), number("MEASURE_SET", 0));
+    let all = each(layouts.len(), |n| {
+        let l = &layouts[n];
+        let mut r = Rnd::new(n + 70_000);
+        let art = arts.get(l, 0).unwrap();
+        let spots = |kind: &str| -> Vec<P2> { l.markers.iter().filter(|m| m.kind == kind).map(|m| (m.img[0], m.img[1])).collect() };
+        let (ins, outs) = (spots("key_portal"), spots("key_exit"));
+        // (seconds until right again, wrong looks) for each jump
+        let mut jumps: Vec<(Option<f64>, usize)> = vec![];
+        for (i, &spot) in ins.iter().enumerate() {
+            let exit = outs[i % outs.len()];
+            let back = ins[(i + 1 + (r.f() * (ins.len() - 1) as f64) as usize) % ins.len()];
+            let ui = [1.0, 4.0 / 3.0, 2.0][(n + i) % 3];
+            let way = r.f() * 360.0;
+            let (s, c) = way.to_radians().sin_cos();
+            // up to the spot from 12 m off, then 2 s around the exit, then 2 s from the spot come back to
+            let mut path: Vec<(P2, bool)> = (0..30).map(|k| ((spot.0 + s * (73.0 - 2.5 * k as f64), spot.1 - c * (73.0 - 2.5 * k as f64)), false)).collect();
+            path.extend((0..30).map(|k| ((exit.0 + s * 0.8 * k as f64, exit.1 - c * 0.8 * k as f64), k == 0)));
+            path.extend((0..30).map(|k| ((back.0 + s * 2.5 * k as f64, back.1 - c * 2.5 * k as f64), k == 0)));
+            let mut t = MinimapTracker::new(arts.clone());
+            let bright = 30.0 + 120.0 * r.f();
+            let mut since = 0;
+            for (k, (p, jumped)) in path.iter().enumerate() {
+                CLOCK.set(Some(1000.0 + (n * 1000 + i * 100) as f64 + k as f64 / 15.0));
+                if k == 0 {
+                    t.seed(*p);
+                }
+                if *jumped {
+                    jumps.push((None, 0));
+                    since = 0;
+                }
+                since += 1;
+                let mm = drawn(&art, *p, &How { zoom: exact::SANCTUM, ui, cone: r.f() * 360.0, icons: vec![], behind: (bright, (n * 100 + k / 5) as i64), cover: None });
+                let said = t.locate(&mm, l, ui).map(|q| (q.0 - p.0).hypot(q.1 - p.1) / 6.12);
+                if number("MEASURE_TELL", 0) as i64 == l.number {
+                    println!("{} spot {i} look {k} at ({:.0},{:.0}): {said:.1?} {}", l.number, p.0, p.1, t.last_info);
+                    if said.is_some_and(|o| o > 3.0) && let Some(sheet) = arts.sheet(l, 0) {
+                        let look = exact::Look::new(&mm, ui, 1.0, exact::camera(&mm, None));
+                        println!("    at the true place: {:.2?}", look.search_around(&sheet, (p.0 * sheet.size, p.1 * sheet.size), 40));
+                    }
+                }
+                if let Some(j) = jumps.last_mut() {
+                    match said {
+                        Some(off) if off <= 3.0 => { j.0.get_or_insert(since as f64 / 15.0); }
+                        Some(_) => j.1 += 1,
+                        None => {}
+                    }
+                }
+            }
+        }
+        (l.number, jumps)
+    });
+    let jumps: Vec<&(Option<f64>, usize)> = all.iter().flat_map(|a| &a.1).collect();
+    let mut took: Vec<f64> = jumps.iter().filter_map(|j| j.0).collect();
+    took.sort_by(f64::total_cmp);
+    let at = |p: f64| if took.is_empty() { f64::NAN } else { took[((took.len() - 1) as f64 * p) as usize] };
+    println!("  {} jumps: the place said again after {:.2} s usually, {:.2} s for 9 of 10, {:.2} s at most; never within 2 s: {}; WRONG looks {}", jumps.len(), at(0.5), at(0.9), at(1.0), jumps.iter().filter(|j| j.0.is_none()).count(), jumps.iter().map(|j| j.1).sum::<usize>());
+    println!("    by layout (never within 2 s / WRONG looks): {}", all.iter().map(|a| format!("{}: {}/{}", a.0, a.1.iter().filter(|j| j.0.is_none()).count(), a.1.iter().map(|j| j.1).sum::<usize>())).collect::<Vec<_>>().join("  "));
+}
+
 /// What tells a right place from a wrong one (`MEASURE=margins`): minimaps looked for over a whole level of their own
 /// Sanctum (right when within 3 m), of another Sanctum and on the island, and the island's over the island and over a
 /// Sanctum's level: every place found on the wrong map is wrong. The limits of exact.rs (FOUND, HOLDS) are read off this.
@@ -638,7 +706,7 @@ fn margins(db: &Arc<LayoutDb>, arts: &Arc<MapArtCache>) {
     let all: Vec<&(&str, bool, exact::Found)> = all.iter().flatten().collect();
     if number("MEASURE_CSV", 0) > 0 {
         for (what, right, f) in &all {
-            println!("csv,{what},{right},{:.3},{:.3},{:.3},{:.3},{:.3},{}", f.off, f.next, f.held, f.over, f.share, f.sure());
+            println!("csv,{what},{right},{:.3},{:.3},{:.3},{:.3},{:.3},{},{:.3}", f.off, f.next, f.held, f.over, f.share, f.sure(), f.next_over);
         }
     }
     let mut kinds: Vec<&str> = all.iter().map(|a| a.0).collect();

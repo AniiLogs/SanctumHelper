@@ -749,13 +749,15 @@ pub struct Found {
     /// all else is sure).
     pub other: Option<P2>,
     pub rival: f64,
+    /// How far off the next best place is where the map has art (Fit::over).
+    pub next_over: f64,
 }
 
 impl Found {
     fn of(all: &[Fit]) -> Option<Found> {
         let best = all.first()?;
         let next = all.iter().find(|s| (s.at.0 - best.at.0).hypot(s.at.1 - best.at.1) > 24.0);
-        Some(Found { at: best.at, off: best.off, held: best.held, over: best.over, share: best.share, next: next.map_or(f64::from(MOST), |n| n.off), other: next.map(|n| n.at), rival: f64::MAX })
+        Some(Found { at: best.at, off: best.off, held: best.held, over: best.over, share: best.share, next: next.map_or(f64::from(MOST), |n| n.off), other: next.map(|n| n.at), rival: f64::MAX, next_over: next.map_or(f64::from(MOST), |n| n.over) })
     }
 
     /// With the best other place close by looked at, when all else is sure.
@@ -777,6 +779,11 @@ impl Found {
     pub fn again(&self, before: &Found, dt: f64, fastest: f64) -> bool {
         let gone = (self.at.0 - before.at.0).hypot(self.at.1 - before.at.1);
         self.passes(LIKELY) && before.passes(LIKELY) && (APART..APART + fastest * dt).contains(&gone)
+    }
+
+    /// Fits and holds, whatever else fits as well: worth asking what else does.
+    pub fn passes_but_next(&self) -> bool {
+        Found { next: f64::MAX, ..*self }.passes(LIKELY)
     }
 
     /// Could be the place: counts with a second look (`again`).

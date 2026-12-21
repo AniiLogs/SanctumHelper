@@ -156,6 +156,14 @@ impl Layout {
         }
     }
 
+    /// The same spot in every other room built and turned like the one `p` is in (map-art px): there the map looks as
+    /// it does at `p`, as far as the room goes.
+    pub fn same_spots(&self, p: (f64, f64)) -> Vec<(f64, f64)> {
+        let Some(here) = self.room_at(p) else { return vec![] };
+        self.rooms.iter().filter(|r| r.id != here.id && r.prefab == here.prefab && { let d = (r.yaw - here.yaw).rem_euclid(360.0); !(1.0..=359.0).contains(&d) })
+            .map(|r| (p.0 + r.img[0] - here.img[0], p.1 + r.img[1] - here.img[1])).collect()
+    }
+
     pub fn nest_count(&self) -> usize {
         self.markers.iter().filter(|m| m.kind == "nest").count()
     }
