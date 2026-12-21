@@ -280,6 +280,12 @@ fn measure() {
     if wants("guess") {
         guesses(&db, &arts);
     }
+    if one == "rounds" {
+        rounds(&db, &arts);
+    }
+    if one == "known" {
+        known(&db, &arts);
+    }
 }
 
 /// The cone held north while the player runs through every Sanctum and rides over the island: how far off it is read,
@@ -363,6 +369,74 @@ fn cost() {
     let at = (door.0 * 0.6, door.1 * 0.6);
     time("a place near by", 100, &mut |_| { std::hint::black_box(look.expected(&sheets[0], at, 10)); });
     time("places 78 px around", 100, &mut |_| { std::hint::black_box(look.places_around(&sheets[0], at, 78)); });
+    // what a look does before the place: the HUD corner at 4K (570 x 1300) copied, and shrunk to 1080p's size for
+    // the run timer and the Esc button
+    let corner = Mat::new(570, 1300, 3);
+    time("the corner copied", 200, &mut |_| { std::hint::black_box(corner.clone()); });
+    time("the corner shrunk", 200, &mut |_| { std::hint::black_box(crate::cv::resize(&corner, 0, 0, 0.5, 0.5, crate::cv::Interp::Area)); });
+    time("the run timer's spot of it shrunk (all a look reads while the timer shows)", 200, &mut |_| { std::hint::black_box(crate::engine::run::Small::of(&corner, 2.0).part((15, 340, 140, 310))); });
+    time("the minimap cut out of it", 200, &mut |_| { std::hint::black_box(corner.roi(100, 60, 420, 420)); });
+}
+
+/// What working out the layout costs as the engine runs it, on one thread at 4K: the candidates' colours read (ahead,
+/// during the loading screen), the first round (it reads every other layout's too), then rounds by the colours alone.
+#[test]
+#[ignore]
+fn guess_cost() {
+    let Ok(dir) = std::env::var("ALOGS_SANCTUM_ASSETS") else { return };
+    for difficulty in ["Normal", "Chaos"] {
+        let db = Arc::new(LayoutDb::load(std::path::Path::new(&dir)).unwrap());
+        let arts = Arc::new(MapArtCache::new(db.clone()));
+        let candidates: Vec<Layout> = db.candidates(Some(difficulty)).into_iter().cloned().collect();
+        let door = |l: &Layout| l.orange().map(|o| (o.img[0], o.img[1]));
+        let l = &candidates[0];
+        let mut r = Rnd::new(1);
+        let pictures: Vec<Mat> = {
+            let art = MapArtCache::new(db.clone()).get(l, 0).unwrap();
+            let path = walk(&art.floor_binary(), door(l).unwrap(), 31, 5.0 * 6.12 / 15.0, &mut r);
+            path.iter().enumerate().map(|(k, p)| drawn(&art, *p, &How { zoom: exact::SANCTUM, ui: 2.0, cone: 50.0, icons: vec![], behind: (80.0, k as i64), cover: None })).collect()
+        };
+        let ms = |t: Instant| t.elapsed().as_secs_f64() * 1000.0;
+        let t = Instant::now();
+        candidates.iter().for_each(|c| { arts.sheet(c, 0); });
+        let read = ms(t);
+        // MEASURE_PRELOAD=1: every other layout's colours read ahead too, as the engine does since 1.0.21
+        if number("MEASURE_PRELOAD", 0) > 0 {
+            db.candidates(None).iter().for_each(|c| { arts.sheet(c, 0); });
+        }
+        let live: Vec<(i64, Layout, Guess)> = candidates.iter().map(|l| {
+            let mut t = MinimapTracker::new(arts.clone());
+            t.colours = false;
+            CLOCK.set(Some(1000.0));
+            if let Some(d) = door(l) {
+                t.seed(d);
+            }
+            (l.number, l.clone(), Arc::new(Mutex::new((t, vec![]))))
+        }).collect();
+        let others: Vec<(Layout, P2)> = db.candidates(None).into_iter().filter(|c| !candidates.iter().any(|x| x.number == c.number)).filter_map(|l| Some((l.clone(), door(l)?))).collect();
+        let ev = Mutex::new(Evidence::default());
+        let t = Instant::now();
+        let won = guess::colours_round(&live, &others, &ev, &arts, &pictures[0], 2.0);
+        let first = ms(t);
+        let t = Instant::now();
+        let mut wins = vec![won];
+        for (k, mm) in pictures.iter().enumerate().skip(1) {
+            CLOCK.set(Some(1000.0 + k as f64 / 15.0));
+            wins.push(guess::colours_round(&live, &others, &ev, &arts, mm, 2.0));
+        }
+        let later = ms(t) / (pictures.len() - 1) as f64;
+        let t = Instant::now();
+        (0..30).for_each(|_| { std::hint::black_box(exact::Look::new(&pictures[0], 2.0, 1.0, exact::camera(&pictures[0], Some(49.0)))); });
+        let look = ms(t) / 30.0;
+        println!(
+            "{difficulty}: {} candidates and {} others; the candidates' colours read {read:.0} ms ({:.0} ms each); the first round {first:.0} ms; a round after {later:.1} ms, of which the picture {look:.1} ms; won at round {:?} of rounds {} apart",
+            candidates.len(),
+            others.len(),
+            read / candidates.len() as f64,
+            wins.iter().position(|w| w.is_some_and(|w| w != 0)).map(|k| k + 1),
+            "1/15 s"
+        );
+    }
 }
 
 /// Real pictures (`MEASURE_PICTURES`: square minimaps, or the top of the game at 1920 wide, as PNG) looked for on the
@@ -961,6 +1035,198 @@ fn island(db: &Arc<LayoutDb>, arts: &Arc<MapArtCache>) {
         let mine: Vec<[Option<f64>; 2]> = found.iter().filter(|f| f.0 == kind).map(|f| f.1).collect();
         println!("  found anew {name} ({:.0} ms a look):", found.iter().map(|f| f.2).sum::<f64>() / found.len().max(1) as f64);
         tell_found(&[(0, mine)], 5.0);
+    }
+}
+
+/// `MEASURE_BUNDLES=1`: which Sanctums' levels each of the installed game's level bundles holds (game_layouts.rs).
+fn bundles() -> Option<crate::game_layouts::Levels> {
+    (number("MEASURE_BUNDLES", 0) > 0).then(|| crate::game_layouts::Levels::read(None).expect("MEASURE_BUNDLES needs the installed game"))
+}
+
+/// The layouts the minimap chooses among for a walk through `l` on a difficulty with `pool`, and those beside them that
+/// can't win: with `levels`, only the Sanctums of the bundle the game's log would name for `l` (engine/guess.rs).
+fn narrowed(db: &LayoutDb, levels: Option<&crate::game_layouts::Levels>, l: &Layout, pool: &[Layout]) -> (Vec<Layout>, Vec<Layout>) {
+    let Some(scenes) = levels.and_then(|v| v.bundles.values().find(|b| b.1.contains(&l.scene))).map(|b| &b.1) else {
+        return (pool.to_vec(), db.candidates(None).into_iter().filter(|c| !pool.iter().any(|x| x.number == c.number)).cloned().collect());
+    };
+    let candidates: Vec<Layout> = pool.iter().filter(|c| scenes.contains(&c.scene)).cloned().collect();
+    let beside = db.layouts.iter().filter(|c| !c.is_island() && scenes.contains(&c.scene) && !candidates.iter().any(|x| x.number == c.number)).cloned().collect();
+    (candidates, beside)
+}
+
+/// The colours' rounds from the door on, every one written out, for choosing what a win takes away from the engine: a
+/// round every `MEASURE_EVERY_MS` (100) for `MEASURE_SECONDS` (6). An `r,` line a round: the difficulty, the walk, the
+/// right layout, the round, the best layout with how far off it is (in all, where it has art), how much of the minimap
+/// is its map and how it holds; the next one and how far off; whether the best is a candidate; how far the right one's
+/// place is off the true one (art px) and how far off its map is; how far the player has come from the door (art px).
+fn rounds(db: &Arc<LayoutDb>, arts: &Arc<MapArtCache>) {
+    use std::fmt::Write;
+    let every = number("MEASURE_EVERY_MS", 100) as f64 / 1000.0;
+    let count = (number("MEASURE_SECONDS", 6) as f64 / every).ceil() as usize;
+    let walks = number("MEASURE_WALKS", 1);
+    let without = number("MEASURE_WITHOUT", 0) > 0;
+    let only = std::env::var("MEASURE_DIFFICULTY").unwrap_or_default();
+    for difficulty in ["Normal", "Hard", "Nightmare", "Chaos"].into_iter().filter(|d| only.is_empty() || only.contains(d)) {
+        let pool: Vec<Layout> = db.candidates(Some(difficulty)).into_iter().cloned().collect();
+        let levels = bundles();
+        let lines = each(pool.len() * walks, |n| {
+            let l = &pool[n % pool.len()];
+            let mut r = Rnd::new(n + 20_000);
+            let art = arts.get(l, 0).unwrap();
+            let door = |l: &Layout| l.orange().map(|o| (o.img[0], o.img[1]));
+            let Some(start) = door(l) else { return String::new() };
+            // MEASURE_BUNDLES=1: only the Sanctums of the bundle the game's log would name for this one
+            let (candidates, beside) = narrowed(db, levels.as_ref(), l, &pool);
+            if candidates.len() + beside.len() < 2 {
+                return format!("c,{difficulty},{n},{}\n", l.number);
+            }
+            let path = walk(&art.floor_binary(), start, count, 5.0 * 6.12 * every, &mut r);
+            let icons = marks(&path, &mut r);
+            let bright = 30.0 + 120.0 * r.f();
+            let cover = hard().then(|| r.f() * 360.0);
+            let live: Vec<(i64, Layout, Guess)> = candidates.iter().filter(|c| !without || c.number != l.number).map(|l| {
+                let mut t = MinimapTracker::new(arts.clone());
+                t.colours = false;
+                CLOCK.set(Some(1000.0));
+                if let Some(d) = door(l) {
+                    t.seed(d);
+                }
+                (l.number, l.clone(), Arc::new(Mutex::new((t, vec![]))))
+            }).collect();
+            let others: Vec<(Layout, P2)> = beside.iter().filter(|c| c.number != l.number).filter_map(|l| Some((l.clone(), door(l)?))).collect();
+            let ev = Mutex::new(Evidence::default());
+            let mut out = String::new();
+            let mut turn = r.f() * 360.0;
+            for (k, p) in path.iter().enumerate() {
+                CLOCK.set(Some(1000.0 + every * k as f64));
+                // the camera turns as a player turns it: up to 90 degrees a second, now and then
+                turn += (r.f() - 0.5) * 180.0 * every;
+                let mm = drawn(&art, *p, &How { zoom: exact::SANCTUM, ui: 1.0, cone: turn.rem_euclid(360.0), icons: icons.clone(), behind: (bright, (n * 100 + k) as i64), cover });
+                let _ = guess::colours_round(&live, &others, &ev, arts, &mm, 1.0);
+                let e = ev.lock().unwrap();
+                let came = (p.0 - path[0].0).hypot(p.1 - path[0].1);
+                let Some((b, f)) = e.fits.first() else {
+                    let _ = writeln!(out, "r,{difficulty},{n},{},{k},0,,,,,,,,,,{came:.0}", l.number);
+                    continue;
+                };
+                let next = e.fits.get(1).map_or((0, 99.0), |x| (x.0, x.1.off));
+                let right = e.fits.iter().find(|x| x.0 == l.number).map_or((999.0, 99.0), |x| ((x.1.at.0 - p.0).hypot(x.1.at.1 - p.1), x.1.off));
+                let _ = writeln!(out, "r,{difficulty},{n},{},{k},{b},{:.2},{:.2},{:.2},{:.2},{},{:.2},{},{:.1},{:.2},{came:.0}", l.number, f.off, f.over, f.share, f.held, next.0, next.1, u8::from(live.iter().any(|x| x.0 == *b)), right.0, right.1);
+            }
+            out
+        });
+        lines.iter().for_each(|l| print!("{l}"));
+    }
+}
+
+/// From the minimap first showing to the layout known, in seconds as the engine's clock has them: looks come 15 a
+/// second; a round starts on the first look after the last round is done (and, when that one said to wait, 0.6 s after
+/// it began); it takes `MEASURE_FIRST_MS` (the first one, 80) or `MEASURE_COST_MS` (40), as measured by `guess_cost`;
+/// the layout is known when the round that wins is done. `MEASURE_BUNDLES=1`: with the level bundle the game's log
+/// names (0 s where it holds one Sanctum). `MEASURE_AS_1020=1`: as 1.0.20 did it: a round every 0.6 s, each map searched
+/// 130 px around (give it that version's costs). `MEASURE_WITHOUT=1`: the right layout is none of them;
+/// `MEASURE_CAUTIOUS=1`: as with a Sanctum the maps lack.
+fn known(db: &Arc<LayoutDb>, arts: &Arc<MapArtCache>) {
+    const LOOKS: f64 = 15.0;
+    let as_1020 = number("MEASURE_AS_1020", 0) > 0;
+    let (first, cost) = (number("MEASURE_FIRST_MS", 80) as f64 / 1000.0, number("MEASURE_COST_MS", 40) as f64 / 1000.0);
+    let (walks, seconds) = (number("MEASURE_WALKS", 1), number("MEASURE_SECONDS", 60));
+    let (without, cautious) = (number("MEASURE_WITHOUT", 0) > 0, number("MEASURE_CAUTIOUS", 0) > 0);
+    let only = std::env::var("MEASURE_DIFFICULTY").unwrap_or_default();
+    let levels = bundles();
+    // as on a screen where the colours have pinned a place (they have on the island, before any Sanctum): then the
+    // shapes don't choose a layout. 1.0.20 let them. `MEASURE_PROVEN=0`: as before any place was pinned
+    let proven = !as_1020 && number("MEASURE_PROVEN", 1) > 0;
+    crate::vision::prove_colours(proven);
+    println!("the layout known{}{}{}{}{}, set {}: the first round {:.0} ms, the others {:.0} ms", if as_1020 { " as 1.0.20 did it" } else { "" }, if levels.is_some() { ", the level bundle named" } else { "" }, if without { ", the right layout left out" } else { "" }, if cautious { ", cautious" } else { "" }, if proven { "" } else { ", the shapes choosing too" }, number("MEASURE_SET", 0), first * 1000.0, cost * 1000.0);
+    for difficulty in ["Normal", "Hard", "Nightmare", "Chaos"].into_iter().filter(|d| only.is_empty() || only.contains(d)) {
+        let pool: Vec<Layout> = db.candidates(Some(difficulty)).into_iter().cloned().collect();
+        // (the layout walked, the one taken or 0, when, rounds played, how many the minimap chose among)
+        let all = each(pool.len() * walks, |n| {
+            let l = &pool[n % pool.len()];
+            let mut r = Rnd::new(n + 20_000);
+            let art = arts.get(l, 0).unwrap();
+            let door = |l: &Layout| l.orange().map(|o| (o.img[0], o.img[1]));
+            let Some(start) = door(l) else { return (l.number, 0, -1.0, 0, 0) };
+            let (candidates, beside) = narrowed(db, levels.as_ref(), l, &pool);
+            // by the bundle alone, before the loading screen goes
+            if candidates.len() == 1 && beside.is_empty() && !without {
+                return (l.number, l.number, 0.0, 0, 1);
+            }
+            guess::AS_1020.set(as_1020);
+            let path = walk(&art.floor_binary(), start, seconds * LOOKS as usize, 5.0 * 6.12 / LOOKS, &mut r);
+            let icons = marks(&path, &mut r);
+            let bright = 30.0 + 120.0 * r.f();
+            let cover = hard().then(|| r.f() * 360.0);
+            // the camera turns as a player turns it: up to 90 degrees a second
+            let mut turn = r.f() * 360.0;
+            let turns: Vec<f64> = path.iter().map(|_| { turn += (r.f() - 0.5) * 180.0 / LOOKS; turn.rem_euclid(360.0) }).collect();
+            let mut live: Vec<(i64, Layout, Guess)> = candidates.iter().filter(|c| !without || c.number != l.number).map(|l| {
+                let mut t = MinimapTracker::new(arts.clone());
+                t.colours = false;
+                CLOCK.set(Some(1000.0));
+                if let Some(d) = door(l) {
+                    t.seed(d);
+                }
+                (l.number, l.clone(), Arc::new(Mutex::new((t, vec![]))))
+            }).collect();
+            let mut others: Vec<(Layout, P2)> = beside.iter().filter(|c| c.number != l.number).filter_map(|l| Some((l.clone(), door(l)?))).collect();
+            let ev = Mutex::new(Evidence { cautious, ..Evidence::default() });
+            let among = live.len();
+            let (mut t, mut rounds) = (0.0f64, 0usize);
+            loop {
+                // the first look at or after `t`
+                let k = (t * LOOKS - 1e-9).ceil().max(0.0) as usize;
+                if k >= path.len() {
+                    return (l.number, 0, -1.0, rounds, among);
+                }
+                let begun = k as f64 / LOOKS;
+                CLOCK.set(Some(1000.0 + begun));
+                let mm = drawn(&art, path[k], &How { zoom: exact::SANCTUM, ui: 1.0, cone: turns[k], icons: icons.clone(), behind: (bright, (n * 100 + k) as i64), cover });
+                let round = guess::play_round(&live, &others, &ev, arts, &mm, 1.0);
+                rounds += 1;
+                live.retain(|x| !round.prune.contains(&x.0));
+                // a layout of another difficulty as far ahead as a winner: every layout is tried from here on
+                if round.other.is_some() && !as_1020 {
+                    for (o, d) in others.drain(..) {
+                        let mut t = MinimapTracker::new(arts.clone());
+                        t.colours = false;
+                        t.seed(d);
+                        live.push((o.number, o, Arc::new(Mutex::new((t, vec![])))));
+                    }
+                }
+                let done = begun + if rounds == 1 { first } else { cost };
+                if round.won != 0 {
+                    return (l.number, round.won, done, rounds, among);
+                }
+                t = done.max(begun + if round.quick && !as_1020 { 0.0 } else { 0.6 });
+            }
+        });
+        let mut took: Vec<f64> = all.iter().filter(|a| a.1 == a.0).map(|a| a.2).collect();
+        took.sort_by(f64::total_cmp);
+        let at = |p: f64| if took.is_empty() { f64::NAN } else { took[((took.len() - 1) as f64 * p) as usize] };
+        let wrong: Vec<String> = all.iter().filter(|a| a.1 != 0 && a.1 != a.0).map(|a| format!("{} said {} after {:.2} s", a.0, a.1, a.2)).collect();
+        let within = |s: f64| took.iter().filter(|t| **t <= s).count();
+        println!(
+            "  {difficulty}: {} walks, chosen among {:.1} layouts on average; right {}: at once (the bundle alone) {}, within 0.25 s {}, 0.5 s {}, 1 s {}, 2 s {}; {:.2} s usually, {:.2} s for 9 of 10, {:.2} s at most; WRONG {} {}; none in {seconds} s {}",
+            all.len(),
+            all.iter().map(|a| a.4 as f64).sum::<f64>() / all.len().max(1) as f64,
+            took.len(),
+            all.iter().filter(|a| a.1 == a.0 && a.3 == 0).count(),
+            within(0.25),
+            within(0.5),
+            within(1.0),
+            within(2.0),
+            at(0.5),
+            at(0.9),
+            at(1.0),
+            wrong.len(),
+            wrong.join(", "),
+            all.iter().filter(|a| a.1 == 0).count()
+        );
+        if number("MEASURE_TELL", 0) > 0 {
+            all.iter().for_each(|a| println!("    k,{difficulty},{},{},{:.2},{},{}", a.0, a.1, a.2, a.3, a.4));
+        }
     }
 }
 

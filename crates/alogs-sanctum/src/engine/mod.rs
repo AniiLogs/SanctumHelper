@@ -93,6 +93,19 @@ struct Corner {
 
 /// A corner copy counts as fresh this long: the heading loop copies one every 33 ms, so two periods and a little.
 /// A copy that came a turn late is still used, not copied a second time here.
+/// A thread of long work (a round of choosing the layout, a whole-map search, maps read ahead) steps behind the
+/// program's other threads: two steps under the program's own priority, which aLogs sets (General › Priority, below
+/// normal unless the player chose otherwise). With Priority on High the program runs above the game; these threads
+/// then run level with the game and never above it. They are the only work here that takes several processors for
+/// tenths of a second at a time. Called by the thread itself as it starts; what it works out is the same.
+pub(crate) fn steps_behind() {
+    #[cfg(windows)]
+    unsafe {
+        use windows_sys::Win32::System::Threading::{GetCurrentThread, SetThreadPriority, THREAD_PRIORITY_LOWEST};
+        SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_LOWEST);
+    }
+}
+
 const CORNER_FRESH: Duration = Duration::from_millis(2 * heading::PERIOD_MS + 14);
 
 /// A position fix on every second corner copy while the map follows the player: 15 a second, the pace they had
@@ -334,7 +347,28 @@ pub struct Core {
     pub island_sure: Option<Instant>,
     /// Since when looks at the minimap have come to no place (in the Sanctum, on the island): None while pinned.
     pub unpinned_since: Option<Instant>,
+    /// The places looks pinned in the last moments, as the on-screen map drew them (map.rs carried_near): where and
+    /// when (seconds from `pins_from`), and the layout they are on.
+    /// Why the on-screen map is not up, as last written to the log (None: it is up); map.rs mini_why.
+    pub mini_said: Option<String>,
+    /// How many timing lines in a row had nothing to say (the log gets one in thirty of those).
+    pub perf_quiet: u32,
+    pub pins: Vec<(P2, f64)>,
+    pub pins_on: Option<i64>,
+    pub pins_from: Instant,
     pub island_unpinned_since: Option<Instant>,
+    /// The Sanctum just became known and no look has pinned a place in it yet: where the player is expected (the door
+    /// gone in by, or where the minimap had them as it told the layout), and since when the map is up on that.
+    pub expected: Option<P2>,
+    pub expected_shown: Option<Instant>,
+    /// The island door of this entry into a Sanctum is known (track.rs remember_entry_door).
+    pub entry_fresh: bool,
+    /// For the helper's log: when the game's log last said the player went into a Sanctum, when the game's screen came
+    /// back after that, when the layout became known, and whether the map coming up has been written down.
+    pub sanctum_entered: Option<Instant>,
+    pub sanctum_screen: Option<Instant>,
+    pub layout_known_at: Option<Instant>,
+    pub map_up_said: bool,
     pub sanctum_ok_time: Option<Instant>,
     pub island_pose: Option<MapPose>,
     pub last_island_search: Option<Instant>,
@@ -388,6 +422,19 @@ pub struct Core {
     pub preload_due: Option<Instant>,
     /// Tells a load of candidates under way which layout became known.
     pub preload_known: Option<Arc<AtomicI64>>,
+    /// The game's Player.log as given at the start (None: where the game keeps it), for finding the installed game.
+    pub player_log: Option<std::path::PathBuf>,
+    /// Which Sanctums each of the game's level bundles holds (named.rs `layout_from_bundle`): read from the installed
+    /// game once a visit to a Sanctum, in the background.
+    pub levels: Option<crate::game_layouts::Levels>,
+    pub levels_read: Option<(i64, JoinHandle<Result<crate::game_layouts::Levels, String>>)>,
+    pub levels_visit: i64,
+    pub levels_said: String,
+    /// The Sanctum scenes of the bundle the game's log named for this visit: (the visit, the scenes).
+    pub bundle_scenes: Option<(i64, Vec<i64>)>,
+    /// A layout taken with the bundle's help did not match the minimap: for the rest of that visit the bundle says
+    /// nothing.
+    pub bundle_doubted: Option<i64>,
     /// A scene the log named that no layout has: said once.
     pub unknown_scene: Option<i64>,
     /// A line naming a Sanctum scene in a wording not read: said once.
@@ -546,7 +593,10 @@ impl Core {
 
     fn prepare_features(&self, l: &Layout) {
         let (f, l) = (self.features.clone(), l.clone());
-        std::thread::spawn(move || f.prepare([&l]));
+        std::thread::spawn(move || {
+            steps_behind();
+            f.prepare([&l])
+        });
     }
 
     pub fn lock_layout(&mut self, l: &Layout, source: &str) {
@@ -563,6 +613,8 @@ impl Core {
         }
         self.current_layout = Some(l.clone());
         self.layout_source = source.to_string();
+        self.layout_known_at = Some(Instant::now());
+        (self.expected, self.expected_shown) = (None, None);
         self.disproof.clear();
         (self.misfit_since, self.nowhere_since) = (None, None);
         self.end_preload(Some(l.number));
@@ -595,6 +647,7 @@ impl Core {
         self.disproof.clear();
         self.sh.toggled.store(false, Ordering::SeqCst); // a new run starts with the overlay off in toggle mode
         self.current_layout = None;
+        (self.expected, self.expected_shown) = (None, None);
         self.last_pose = None;
         self.player = None;
         self.minimap.reset();
@@ -705,17 +758,20 @@ impl Core {
     ) {
         let sleep = |m: u64| std::thread::sleep(Duration::from_millis(m));
         let s = self.settings().clone();
-        // debug frames turned off: the ones saved go
-        if s.save_debug_frames {
+        // pictures for a problem report are kept while the helper's own switch or aLogs' Diagnostic mode is on
+        // (diagnostics.rs); both off: the ones kept go
+        crate::diagnostics::set_own(s.save_debug_frames);
+        if crate::diagnostics::on() {
             self.debug_cleared = false;
         } else if !self.debug_cleared {
             self.debug_cleared = true;
-            let dir = crate::settings::dir().join("debug");
-            if dir.exists() {
-                std::thread::spawn(move || match std::fs::remove_dir_all(&dir) {
-                    Ok(()) => crate::log::write("debug frames off: removed the saved ones"),
-                    Err(e) => crate::log::write(&format!("debug frames: {e}")),
-                });
+            for dir in [crate::settings::dir().join("debug"), crate::proof::dir()] {
+                if dir.exists() {
+                    std::thread::spawn(move || match std::fs::remove_dir_all(&dir) {
+                        Ok(()) => crate::log::write("diagnostic pictures off: removed the kept ones"),
+                        Err(e) => crate::log::write(&format!("diagnostic pictures: {e}")),
+                    });
+                }
             }
         }
         self.hook.poll();
@@ -749,18 +805,20 @@ impl Core {
         if now >= *next_perf_log {
             *next_perf_log = now + 10000;
             // corner: the heading loop's reads (the copy, the arrow and the cone); redraw: the map window's
-            crate::log::write(&format!(
-                "perf: track {} · locate {} · corner {} · redraw {} · ocr {} · capture {}{} · run timer {:.2}{}",
-                self.perf_track.report(),
-                self.perf_locate.report(),
-                CORNER_PERF.lock().unwrap().report(),
-                REDRAW_PERF.lock().unwrap().report(),
-                self.perf_ocr.report(),
-                self.grabber.source,
-                if self.grabber.source.starts_with("shared") { format!(" ({:.1} ms)", crate::shared_capture::copy_ms()) } else { String::new() },
-                self.last_timer_score,
-                if self.in_run() { " (in a run)" } else { "" }
-            ));
+            let (track, locate, corner, redraw) = (self.perf_track.report(), self.perf_locate.report(), CORNER_PERF.lock().unwrap().report(), REDRAW_PERF.lock().unwrap().report());
+            let ocr = self.perf_ocr.report();
+            // with nothing followed or drawn the line says nothing new: once in five minutes then (it was every 10 s,
+            // and a day of the game open in the background filled the log with it and pushed a run's lines out)
+            self.perf_quiet = if [&track, &locate, &corner, &redraw].iter().all(|r| r.as_str() == "-") { self.perf_quiet + 1 } else { 0 };
+            if self.perf_quiet == 0 || self.perf_quiet % 30 == 1 {
+                crate::log::write(&format!(
+                    "perf: track {track} · locate {locate} · corner {corner} · redraw {redraw} · ocr {ocr} · capture {}{} · run timer {:.2}{}",
+                    self.grabber.source,
+                    if self.grabber.source.starts_with("shared") { format!(" ({:.1} ms)", crate::shared_capture::copy_ms()) } else { String::new() },
+                    self.last_timer_score,
+                    if self.in_run() { " (in a run)" } else { "" }
+                ));
+            }
         }
         if s.use_game_log && now >= *next_game_log {
             *next_game_log = now + 250;
@@ -991,7 +1049,7 @@ impl Engine {
             });
         }
         let use_log = settings.read().unwrap().use_game_log;
-        let mut game_log = GameLog::new(player_log);
+        let mut game_log = GameLog::new(player_log.clone());
         if use_log {
             game_log.poll();
             game_log.changes.clear(); // what it already held is the starting point, not news
@@ -1039,7 +1097,19 @@ impl Engine {
             island_time: None,
             island_sure: None,
             unpinned_since: None,
+            mini_said: Some(String::new()),
+            perf_quiet: 0,
+            pins: Vec::new(),
+            pins_on: None,
+            pins_from: Instant::now(),
             island_unpinned_since: None,
+            expected: None,
+            expected_shown: None,
+            entry_fresh: false,
+            sanctum_entered: None,
+            sanctum_screen: None,
+            layout_known_at: None,
+            map_up_said: false,
             sanctum_ok_time: None,
             island_pose: None,
             last_island_search: None,
@@ -1080,6 +1150,13 @@ impl Engine {
             guess_task: None,
             preload_due: None,
             preload_known: None,
+            player_log,
+            levels: None,
+            levels_read: None,
+            levels_visit: -1,
+            levels_said: String::new(),
+            bundle_scenes: None,
+            bundle_doubted: None,
             unknown_scene: None,
             unread_mention: None,
             timer_template: None,
@@ -1208,6 +1285,17 @@ impl Drop for Engine {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(windows)]
+    #[test]
+    fn a_thread_of_long_work_steps_behind_and_only_that_thread() {
+        use windows_sys::Win32::System::Threading::{GetCurrentThread, GetThreadPriority, THREAD_PRIORITY_LOWEST};
+        let mine = || unsafe { GetThreadPriority(GetCurrentThread()) };
+        let before = mine();
+        let (worker, other) = std::thread::scope(|s| (s.spawn(|| { steps_behind(); mine() }).join().unwrap(), s.spawn(mine).join().unwrap()));
+        assert_eq!(worker, THREAD_PRIORITY_LOWEST);
+        assert_eq!((other, mine()), (0, before), "a thread started beside it, and the one that started it, stay as they were");
+    }
 
     #[test]
     fn saved_times_and_party_visits() {

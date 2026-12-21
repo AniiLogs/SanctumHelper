@@ -160,7 +160,35 @@ pub struct OverlayView {
     pub web: bool,
     /// Set while drawing inside a rotated map: icons and labels are turned back by this much.
     spin: f64,
+    /// The map around the player as the panel shows it, drawn once and then moved (`panel_from_around`).
+    around: Option<Around>,
+    /// The panel's rounded shape as a coverage for each pixel of the window, and what it was made for.
+    panel_shape: Option<(String, Arc<tiny_skia::Mask>)>,
+    /// How many times a picture of the map around the player was made (for the tests and the log).
+    pub around_made: usize,
+    /// The panel's border, its N and its caption as a picture of the window, what it was made for, and the part of
+    /// the window they are on.
+    panel_edge: Option<(String, Arc<Pixmap>, Option<super::canvas::Part>)>,
+    /// What the last drawing of the panel showed (`panel_from_around`), and whether the drawing just asked for would
+    /// show the very same: then nothing was drawn, and the picture on screen stays. `render` clears `unchanged` as
+    /// it begins; whoever shows the drawings calls `forget_shown` when the picture on screen is gone or was
+    /// another's.
+    shown: Option<String>,
+    was_shown: Option<String>,
+    pub unchanged: bool,
 }
+
+/// The art and the marks around a place, at the size the panel shows them.
+struct Around {
+    /// What it was drawn for: the layout, the level, the size, the marks chosen, the language.
+    key: String,
+    pix: Arc<Pixmap>,
+    /// Its corner in the map's own pixels at the size shown (art px times the scale), whole pixels.
+    corner: (i32, i32),
+}
+
+/// A picture of the map around the player is never more than this many pixels (4 bytes each).
+const AROUND_MOST: f64 = 4.0e6;
 
 /// How much of the live map page's picture the map fills (web_map.rs).
 pub const WEB_FILL: f64 = 0.96;
@@ -221,6 +249,13 @@ impl OverlayView {
             egg: false,
             web: false,
             spin: 0.0,
+            around: None,
+            panel_shape: None,
+            around_made: 0,
+            panel_edge: None,
+            shown: None,
+            was_shown: None,
+            unchanged: false,
         }
     }
 
@@ -235,6 +270,12 @@ impl OverlayView {
     pub fn free(&mut self) {
         self.images.clear();
         self.outlines.clear();
+        (self.around, self.panel_shape, self.panel_edge, self.shown) = (None, None, None, None);
+    }
+
+    /// The picture last drawn is not (or no longer) the one on screen: the next drawing is made whatever it shows.
+    pub fn forget_shown(&mut self) {
+        self.shown = None;
     }
 
     /// A floor's art (the island's at half size: plenty for the on-screen map, cheap to redraw).
@@ -367,6 +408,10 @@ impl OverlayView {
     /// Draws a frame onto a canvas the size of the window. `shown`: where the on-screen map has the player now
     /// (its glide), and the turned arrow and cone.
     pub fn render(&mut self, cv: &mut Canvas, s: &Settings, frame: &OverlayFrame, shown: Option<P2>, shown_heading: Option<f64>, shown_camera: Option<f64>) {
+        self.unchanged = false;
+        // (only the panel drawn from its picture of the map knows that a drawing would show the same: any other
+        // drawing forgets what was shown)
+        self.was_shown = self.shown.take();
         let mut f = frame.clone();
         if self.placing {
             let live = f.visible && f.mini && !f.big && f.layout.is_some() && f.player.is_some();
@@ -478,6 +523,9 @@ impl OverlayView {
 
     #[allow(clippy::too_many_arguments)]
     fn render_panel(&mut self, cv: &mut Canvas, s: &Settings, f: &OverlayFrame, l: &Layout, me: P2, panel: R, scale: f64, ms: f64, ui: f64) {
+        if self.panel_from_around(cv, s, f, l, me, panel, scale, ms, ui).is_some() {
+            return;
+        }
         let c = (panel.0 + panel.2 / 2.0, panel.1 + panel.3 / 2.0);
         let (tx, ty) = (c.0 - me.0 * scale, c.1 - me.1 * scale);
         let p = |img: &[f64]| (img[0] * scale + tx, img[1] * scale + ty);
@@ -494,7 +542,7 @@ impl OverlayView {
         self.draw_markers(cv, s, l, &p, ms, f.big && s.show_labels);
         // you: the game's arrow, turned the way you face, under the camera's view cone
         self.view_cone(cv, s, c, f.camera, if f.big { 130.0 } else { 70.0 } * ui);
-        self.player(cv, c, f.heading, if f.big { 44.0 } else { 34.0 } * ui, true);
+        self.player(cv, c, f.heading, if f.big { 44.0 } else { 34.0 } * ui, f.player_fresh);
         if clip.is_some() {
             cv.pop_layer();
         }
@@ -502,6 +550,98 @@ impl OverlayView {
         self.label(cv, &lang::t("N"), (panel.0 + panel.2 / 2.0, panel.1 + 4.0 * ui), Rgba::WHITE, 13.0 * ui, false);
         self.caption(cv, s, f, l, panel, ui, 0.0);
         cv.pop_layer();
+    }
+
+    /// The panel drawn from a picture of the map around the player that is made once (the art and the marks, at the
+    /// size they show at) and then only put down a little further on each time, with what moves on top (the cone,
+    /// the arrow). Drawing the art and every mark anew each time was most of a drawing: 25 ms at 4K, up to thirty
+    /// times a second, the same in every version. What shows is the same, the map on whole screen pixels (it was
+    /// drawn up to half a pixel between them).
+    ///
+    /// None where it can't be done this way, and `render_panel` goes the long way: a canvas that turns or scales
+    /// (the settings' preview), a map being dragged into place, a panel too small to hold the cone.
+    #[allow(clippy::too_many_arguments)]
+    fn panel_from_around(&mut self, cv: &mut Canvas, s: &Settings, f: &OverlayFrame, l: &Layout, me: P2, panel: R, scale: f64, ms: f64, ui: f64) -> Option<()> {
+        let moved = cv.moved_by()?;
+        if self.placing || self.preview {
+            return None;
+        }
+        let c = (panel.0 + panel.2 / 2.0, panel.1 + panel.3 / 2.0);
+        // (the cone and the arrow go on after the map, outside its clip: they must lie inside the panel)
+        let reach = if f.big { 130.0 } else { 70.0 } * ui;
+        if reach > panel.2.min(panel.3) / 2.0 - 2.0 {
+            return None;
+        }
+        let (ox, oy) = (f64::from(moved.0), f64::from(moved.1));
+        // where the map's own corner is on the canvas, to a whole pixel, and the panel there
+        let (mx, my) = ((c.0 - me.0 * scale + ox).round() as i32, (c.1 - me.1 * scale + oy).round() as i32);
+        let view = ((panel.0 + ox).floor() as i32 - 1, (panel.1 + oy).floor() as i32 - 1, (panel.0 + panel.2 + ox).ceil() as i32 + 1, (panel.1 + panel.3 + oy).ceil() as i32 + 1);
+        let labels = f.big && s.show_labels;
+        let key = format!("{} {} {scale:.6} {ms:.4} {labels} {:?} {}", l.number, f.floor, s.layers, lang::t("Gold key door"));
+        let holds = |a: &Around| {
+            let (x0, y0) = (mx + a.corner.0, my + a.corner.1);
+            a.key == key && x0 <= view.0 && y0 <= view.1 && x0 + a.pix.width() as i32 >= view.2 && y0 + a.pix.height() as i32 >= view.3
+        };
+        if !self.around.as_ref().is_some_and(holds) {
+            // as far around the panel as half its width, less for a big one
+            let side = panel.2.max(panel.3);
+            let margin = ((AROUND_MOST.sqrt() - side) / 2.0).min(side / 2.0).max(48.0);
+            let (w, h) = ((panel.2 + 2.0 * margin).ceil() as u32, (panel.3 + 2.0 * margin).ceil() as u32);
+            let corner = ((me.0 * scale - f64::from(w) / 2.0).round() as i32, (me.1 * scale - f64::from(h) / 2.0).round() as i32);
+            let mut all = Canvas::new(w, h)?;
+            all.push_translate(-f64::from(corner.0), -f64::from(corner.1));
+            // (the panel's own dark ground under all of it: one colour, so it can lie under the picture)
+            all.fill(rounded_rect(f64::from(corner.0), f64::from(corner.1), f64::from(w), f64::from(h), 0.0), &Fill::Solid(PANEL_FILL));
+            if let Some(bmp) = self.art(l, f.floor) {
+                let r = Self::image_rect(l, f.floor, &bmp, 0.0, 0.0, scale);
+                all.image(&bmp, r.0, r.1, r.2, r.3, 0.9);
+            }
+            self.draw_markers(&mut all, s, l, &|img: &[f64]| (img[0] * scale, img[1] * scale), ms, labels);
+            self.around = Some(Around { key, pix: Arc::new(all.finish()), corner });
+            self.around_made += 1;
+        }
+        let (pix, corner) = self.around.as_ref().map(|a| (a.pix.clone(), a.corner))?;
+        let clip = rounded_rect(panel.0, panel.1, panel.2, panel.3, 18.0 * ui);
+        let (cw, ch) = cv.size();
+        let shape_key = format!("{cw} {ch} {:.2} {:.2} {:.2} {:.2} {ui:.3}", panel.0 + ox, panel.1 + oy, panel.2, panel.3);
+        if !self.panel_shape.as_ref().is_some_and(|p| p.0 == shape_key) {
+            self.panel_shape = Some((shape_key.clone(), Arc::new(cv.coverage(clip.as_ref()?)?)));
+        }
+        let shape = self.panel_shape.as_ref().map(|p| p.1.clone())?;
+        // what lies around the map and does not change from one drawing to the next (the border, the N, the caption):
+        // drawn once too
+        let around_key = format!("{shape_key} {} {} {} {:?} {} {}", s.caption_position, s.caption_layout, s.caption_difficulty, f.difficulty, l.number, lang::t("N"));
+        if !self.panel_edge.as_ref().is_some_and(|e| e.0 == around_key) {
+            let mut edge = Canvas::new(cw, ch)?;
+            edge.push_translate(ox, oy);
+            edge.stroke(rounded_rect(panel.0, panel.1, panel.2, panel.3, 18.0 * ui), Pen::new(Rgba(255, 255, 255, 160), 1.5 * ui));
+            self.label(&mut edge, &lang::t("N"), (panel.0 + panel.2 / 2.0, panel.1 + 4.0 * ui), Rgba::WHITE, 13.0 * ui, false);
+            self.caption(&mut edge, s, f, l, panel, ui, 0.0);
+            let (pix, part) = edge.finish_part();
+            self.panel_edge = Some((around_key, Arc::new(pix), part));
+        }
+        let (edge, edge_part) = self.panel_edge.as_ref().map(|e| (e.1.clone(), e.2))?;
+        // The arrow and the cone turn in half degrees: the picture is then the same for as long as the map has not
+        // moved a whole pixel and nothing has turned half a degree, and it is not drawn (nor sent to Windows) again.
+        let half = |a: Option<f64>| a.map(|a| (a * 2.0).round() / 2.0);
+        let (heading, camera) = (half(f.heading), half(f.camera));
+        let shows = format!("{} {mx} {my} {corner:?} {heading:?} {camera:?} {} {} {:.3} {} {}", self.panel_edge.as_ref().map_or("", |e| &e.0), f.player_fresh, self.egg, self.mini_opacity(s), s.show_view_cone, self.around_made);
+        let same = self.was_shown.as_ref() == Some(&shows);
+        self.shown = Some(shows);
+        if same {
+            self.unchanged = true;
+            return Some(());
+        }
+        let inside = |v: i32, most: u32| v.clamp(0, most as i32) as u32;
+        cv.push_opacity(self.mini_opacity(s));
+        cv.stamp(&pix, mx + corner.0, my + corner.1, Some(shape.data()), Some((inside(view.0, cw), inside(view.1, ch), inside(view.2, cw), inside(view.3, ch))));
+        self.view_cone(cv, s, c, camera, reach);
+        self.player(cv, c, heading, if f.big { 44.0 } else { 34.0 } * ui, f.player_fresh);
+        if edge_part.is_some() {
+            cv.stamp(&edge, 0, 0, None, edge_part);
+        }
+        cv.pop_layer();
+        Some(())
     }
 
     /// Diablo-style: faint outlines fading out towards the screen edges.
@@ -527,7 +667,7 @@ impl OverlayView {
         cv.pop_layer();
         cv.pop_layer();
         self.view_cone(cv, s, c, f.camera, 150.0 * ui);
-        self.player(cv, c, f.heading, 46.0 * ui, true);
+        self.player(cv, c, f.heading, 46.0 * ui, f.player_fresh);
     }
 
     /// Round minimap that turns with the player (heading up), north marked on the rim.
@@ -557,7 +697,7 @@ impl OverlayView {
         cv.fill(ellipse(c.0, c.1, r, r), &Fill::Radial(c.0 as f32, c.1 as f32, r as f32, vec![(0.78, Rgba(8, 10, 18, 0)), (1.0, Rgba(8, 10, 18, 170))]));
         // the map turns with the heading, so the camera's cone turns with it
         self.view_cone(cv, s, c, f.camera.map(|cam| cam + turn), r * 0.45);
-        self.player(cv, c, f.heading.map(|_| 0.0), 34.0 * ui, true);
+        self.player(cv, c, f.heading.map(|_| 0.0), 34.0 * ui, f.player_fresh);
         if clip.is_some() {
             cv.pop_layer();
         }
@@ -688,7 +828,7 @@ impl OverlayView {
             self.label(cv, &format!("{metres:.0} m"), (at.0 - ux * icon * 0.55, at.1 - uy * icon * 0.55 + 4.0 * ui), t.2, 10.0 * ui, false);
         }
         self.view_cone(cv, s, c, f.camera, r * 0.45);
-        self.player(cv, c, f.heading, 32.0 * ui, true);
+        self.player(cv, c, f.heading, 32.0 * ui, f.player_fresh);
         cv.stroke(ellipse(c.0, c.1, r, r), Pen::new(Rgba(120, 210, 255, 170), 1.5 * ui));
         self.label(cv, &lang::t("N"), (c.0, panel.1 + 4.0 * ui), Rgba::WHITE, 12.0 * ui, false);
         self.caption(cv, s, f, l, panel, ui, 0.0);

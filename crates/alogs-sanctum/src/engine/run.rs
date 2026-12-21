@@ -24,13 +24,47 @@ pub fn lit(value: &Mat, at: (usize, usize, usize, usize)) -> bool {
     (at.1..y1).any(|y| (at.0..x1).any(|x| value.data[y * value.w + x] >= 170))
 }
 
-fn read_bgr(path: &std::path::Path) -> Option<Mat> {
+pub(crate) fn read_bgr(path: &std::path::Path) -> Option<Mat> {
     let m = vision::imread(path)?;
     Some(match m.c {
         4 => cv::bgra2bgr(&m),
         1 => cv::gray2bgr(&m),
         _ => m,
     })
+}
+
+/// The HUD corner at 1080p's size, for what is read off it at that size. Only the part asked for is worked out
+/// (`cv::resize_part`: the very pixels the whole would have there), until something asks for all of it: every look
+/// reads the run timer's spot, a sixth of the corner, and shrinking it whole was 4 ms at 4K, twice what finding the
+/// player's place takes.
+pub struct Small<'a> {
+    top: &'a Mat,
+    by: f64,
+    whole: std::cell::OnceCell<Mat>,
+}
+
+impl<'a> Small<'a> {
+    pub fn of(top: &'a Mat, ui: f64) -> Small<'a> {
+        Small { top, by: 1.0 / ui, whole: std::cell::OnceCell::new() }
+    }
+
+    pub fn size(&self) -> (usize, usize) {
+        cv::scaled_size(self.top.w, self.top.h, self.by, self.by)
+    }
+
+    pub fn whole(&self) -> &Mat {
+        self.whole.get_or_init(|| cv::resize(self.top, 0, 0, self.by, self.by, cv::Interp::Area))
+    }
+
+    /// (x, y, w, h) of it, inside it.
+    pub fn part(&self, r: (usize, usize, usize, usize)) -> Mat {
+        match self.whole.get() {
+            Some(m) => m.roi(r.0, r.1, r.2, r.3),
+            // (at 1080p there is nothing to shrink: the corner itself)
+            None if self.size() == (self.top.w, self.top.h) => self.top.roi(r.0, r.1, r.2, r.3),
+            None => cv::resize_part(self.top, self.by, self.by, cv::Interp::Area, r),
+        }
+    }
 }
 
 fn clamp_rect(r: (usize, usize, usize, usize), w: usize, h: usize) -> (usize, usize, usize, usize) {
@@ -87,7 +121,7 @@ impl Core {
 
     /// Compared on brightness only (HSV value): the timer turns red under 3 minutes, red and white the same
     /// brightness. `small`: the HUD corner at 1080p size.
-    pub fn update_in_run(&mut self, small: &Mat) {
+    pub fn update_in_run(&mut self, small: &Small) {
         if self.timer_template.is_none() {
             self.timer_template = Some(read_bgr(&self.icons().join("hud_timer.png")).map(|t| value_channel(&t)));
         }
@@ -101,10 +135,11 @@ impl Core {
         let now = Instant::now();
         let mut seen = true;
         if let Some(Some(tpl)) = &self.timer_template {
-            let area = clamp_rect((15, 340, 140, 320), small.w, small.h);
+            let (w, h) = small.size();
+            let area = clamp_rect((15, 340, 140, 320), w, h);
             seen = false;
             if area.2 > tpl.w && area.3 > tpl.h {
-                let part = small.roi(area.0, area.1, area.2, area.3);
+                let part = small.part(area);
                 let v = value_channel(&part);
                 let res = cv2::match_template(&v, tpl);
                 let (_, m, _, at) = res.min_max_loc();
@@ -176,7 +211,7 @@ impl Core {
 
     /// A Pathfinder challenge loads like an Egg Heist island and has the same stopwatch: its "Victory Conditions"
     /// panel is read once a second for the first 30 s of an island area while the timer is up.
-    fn check_challenge(&mut self, small: &Mat, now: Instant) {
+    fn check_challenge(&mut self, small: &Small, now: Instant) {
         if !self.ocr.available() || self.game_log.place != super::Place::Island {
             return;
         }
@@ -190,7 +225,7 @@ impl Core {
             return;
         }
         self.next_challenge_read = now + Duration::from_secs(1);
-        if let Some(text) = challenge_text(&self.ocr, small) {
+        if let Some(text) = challenge_text(&self.ocr, small.whole()) {
             crate::log::write(&format!("challenge on screen (\"{text}\"): not Egg Heist, hiding the maps"));
             self.game_log.not_egg_heist();
             self.on_island = false;

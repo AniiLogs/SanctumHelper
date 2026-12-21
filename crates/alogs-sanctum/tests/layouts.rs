@@ -9,7 +9,7 @@ fn layouts_load_and_chest_sets_narrow() {
     let assets = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../app/SanctumHelper/Assets");
     if !assets.exists() { eprintln!("skipped: app/SanctumHelper/Assets missing"); return; }
     let db = LayoutDb::load(&assets).unwrap();
-    assert_eq!(db.layouts.len(), 43, "this repository's layouts (Season 2, game build 4168523: 42 Sanctums and the island)");
+    assert_eq!(db.layouts.len(), 45, "this repository's layouts (Season 2, game build 4192295: 44 Sanctums and the island)");
     assert!(db.island().is_some());
     assert!(!db.candidates(None).is_empty());
     assert_eq!(grade("G4宝箱"), 4);

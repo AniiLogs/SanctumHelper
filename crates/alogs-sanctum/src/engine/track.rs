@@ -66,11 +66,15 @@ impl Core {
             self.last_slow_tick = Some(Instant::now());
         }
         {
-            let small = cv::resize(&top, 0, 0, 1.0 / ui, 1.0 / ui, Interp::Area);
+            let small = super::run::Small::of(&top, ui);
             self.update_in_run(&small);
             // the HUD is up if either the Esc button or the run timer shows; gone only after half a second of neither
-            if self.last_timer_seen || self.hud_visible_in(&small) {
+            if self.last_timer_seen || self.hud_visible_in(small.whole()) {
                 self.hud_last_seen = Some(Instant::now());
+                // (for the helper's log: when the game's screen came back after going into the Sanctum)
+                if !self.hud_visible && self.sanctum_entered.is_some() && self.sanctum_screen.is_none() && self.game_log_place() == Place::Sanctum {
+                    self.sanctum_screen = Some(Instant::now());
+                }
                 self.hud_visible = true;
             } else if since(self.hud_last_seen) > 0.5 {
                 self.hud_visible = false;
@@ -182,6 +186,10 @@ impl Core {
             } else {
                 self.unpinned_since.get_or_insert(now);
             }
+            // no place for a second: the minimap as it is, for a report (proof.rs; again every few seconds of it)
+            if self.unpinned_since.is_some_and(|u| now.saturating_duration_since(u).as_secs_f64() >= 1.0) {
+                crate::proof::keep("lost", &mm, Some(layout.number), &format!("no place in {} for {:.0} s: {}", layout.title(), since(self.unpinned_since), self.minimap.last_info));
+            }
             // A wrong layout never matches. Only frames that show plenty of floor count (and not island-like ones: the
             // player may be walking out onto the island).
             // (The map's colours fitting nowhere at all is the plainest sign of a wrong layout, and unknown in a right
@@ -191,16 +199,18 @@ impl Core {
             let says_nothing = island_like || !self.hud_visible || self.minimap.last_info.starts_with("minimap: too little");
             let dt = self.disproof_at.replace(now).map_or(0.0, |t| now.saturating_duration_since(t).as_secs_f64());
             let disproven = self.layout_source == "minimap"
-                && !self.db.unmapped.is_empty()
+                && self.missing_sanctum_possible(self.effective_difficulty().filter(|_| !self.difficulty_doubted).as_deref())
                 && self.settings().forced_layout == 0
                 && (pos.is_some() || !says_nothing)
                 && self.disproof.look(dt, pos.is_some(), self.minimap.fits_in_three, (self.minimap.fit_note.0, self.minimap.fit_note.1), nowhere);
             if disproven && let Some(l) = self.current_layout.clone() {
                 crate::log::write(&format!("{} is not the Sanctum the minimap shows (its map fits nowhere well where no place is told: {}): dropped, identifying the layout again without it", l.title(), self.minimap.last_info));
+                crate::proof::keep("dropped", &mm, Some(l.number), &format!("{} dropped as not the Sanctum the minimap shows (it came via {})", l.title(), self.layout_source));
                 self.disproven.push((l.number, now));
                 self.disproof.clear();
                 (self.misfit_since, self.nowhere_since) = (None, None);
                 self.current_layout = None;
+                (self.expected, self.expected_shown) = (None, None);
                 self.layout_source.clear();
                 self.last_pose = None;
                 self.player = None;
@@ -228,19 +238,23 @@ impl Core {
                 && self.layout_source != GAME_LOG_SOURCE
             {
                 crate::log::write(&format!("{} hasn't matched the minimap for {:.0} s ({}): identifying the layout again, every difficulty", self.current_layout.as_ref().unwrap().title(), since(self.misfit_since), self.minimap.last_info));
+                crate::proof::keep("dropped", &mm, self.current_layout.as_ref().map(|l| l.number), &format!("{} dropped after matching nowhere (it came via {})", self.current_layout.as_ref().unwrap().title(), self.layout_source));
                 (self.misfit_since, self.nowhere_since) = (None, None);
                 self.current_layout = None;
+                (self.expected, self.expected_shown) = (None, None);
                 self.layout_source.clear();
                 self.last_pose = None;
                 self.player = None;
                 self.minimap.reset();
                 self.settings_mut().run_layout = 0;
                 self.difficulty_doubted = true;
+                // ...and whatever the level's bundle said of it
+                self.bundle_doubted = Some(self.game_log.visit);
                 self.clear_guesses();
                 self.sh.emit_status();
                 return;
             }
-            if log_now && self.settings().save_debug_frames {
+            if log_now && crate::diagnostics::on() {
                 self.save_debug(&mm, if pos.is_none() { "minimap_rejected" } else { "minimap_ok" });
             }
             if let Some(p) = pos {
@@ -258,6 +272,14 @@ impl Core {
                     self.island_probation = 0;
                 }
                 self.on_island = false;
+                // a place far from the last one, a moment after it: a portal, or a wrong place. Said, with the minimap
+                // (15 m in under half a second is three times the fastest ride)
+                if let (Some(was), Some(at)) = (self.player, self.player_time) {
+                    let (metres, after) = ((p.0 - was.0).hypot(p.1 - was.1) / layout.px_per_metre().max(1.0), grabbed_at.saturating_duration_since(at).as_secs_f64());
+                    if metres > 15.0 && after < 0.5 {
+                        crate::proof::keep("jump", &mm, Some(layout.number), &format!("the place moved {metres:.0} m in {after:.2} s, from ({:.0},{:.0}) to ({:.0},{:.0}) in {}: {}", was.0, was.1, p.0, p.1, layout.title(), self.minimap.last_info));
+                    }
+                }
                 self.player = Some(p);
                 self.minimap_time = Some(now);
                 self.sanctum_ok_time = Some(now);
@@ -394,7 +416,10 @@ impl Core {
             self.last_island_search = Some(Instant::now());
             let (shot, tracker, isl2) = (mm.clone(), self.island_tracker.clone(), isl.clone());
             self.island_search_run = self.game_log.run_id().map(str::to_string);
-            self.island_search = Some(std::thread::spawn(move || tracker.lock().unwrap().locate(&shot, &isl2, ui, true)));
+            self.island_search = Some(std::thread::spawn(move || {
+                super::steps_behind();
+                tracker.lock().unwrap().locate(&shot, &isl2, ui, true)
+            }));
             return;
         }
         // the colours don't say it well: what the paths say is looked at beside it
@@ -406,7 +431,7 @@ impl Core {
             crate::log::write(&format!("{info} -> {}{}", if ip.is_none() { "rejected" } else { "ok" }, if self.odo_still { " (standing still)" } else { "" }));
             // the island's weak spots (mostly by the Sanctum doors): their minimap pictures, to see what's there
             let weak = ip.is_none() || self.island_tracker().last_score < WEAK_COLOUR;
-            if weak && self.settings().save_debug_frames {
+            if weak && crate::diagnostics::on() {
                 self.save_debug_with(mm, if ip.is_none() { "island_rejected" } else { "island_weak" }, &info);
             }
         }
@@ -416,6 +441,10 @@ impl Core {
                 crate::log::write("island candidate dropped (local tracking failed)");
             }
             self.island_unpinned_since.get_or_insert(now);
+            if self.on_island && self.island_unpinned_since.is_some_and(|u| now.saturating_duration_since(u).as_secs_f64() >= 1.0) {
+                let info = self.island_tracker().last_info.clone();
+                crate::proof::keep("lost", mm, Some(isl.number), &format!("no place on the island for {:.0} s: {info}", since(self.island_unpinned_since)));
+            }
             // just lost: carried on as the player was going (the tracker's own guess for a moment, drawn but no pin)
             let carried = self.island_tracker().carried();
             if let Some(c) = carried.filter(|_| self.on_island) {
@@ -531,6 +560,7 @@ impl Core {
         self.last_paths_search = Some(Instant::now());
         let (shot, arts, isl, paths) = (mm.clone(), self.arts.clone(), isl.clone(), self.island_paths.clone());
         self.paths_search = Some(std::thread::spawn(move || {
+            super::steps_behind();
             let art = arts.get(&isl, 0)?.bgr();
             paths.get_or_init(|| crate::island_paths::IslandPaths::new(&art)).find(&shot, ui, &art)
         }));
@@ -667,7 +697,18 @@ impl Core {
         // Into a Sanctum with its layout still unknown: the candidates' map art is loaded in the background, once the
         // log has had its moment to name the one layout that's needed (named.rs).
         if place == Place::Sanctum && self.current_layout.is_none() && forced == 0 {
-            self.preload_due = Some(Instant::now() + super::named::NAME_WAIT);
+            // ...and which Sanctums each level bundle holds is read from the installed game, ready for the line that
+            // names this Sanctum's bundle half a second to two seconds from now (named.rs `layout_from_bundle`)
+            self.read_levels();
+            // (where the game's bundles could be read last time, the line naming this Sanctum's is waited for: then
+            // only that bundle's maps are loaded)
+            let wait = if self.levels.is_some() { super::named::BUNDLE_WAIT } else if self.log_names_sanctums() { super::named::NAME_WAIT } else { Duration::ZERO };
+            self.preload_due = Some(Instant::now() + wait);
+        }
+        if place == Place::Sanctum {
+            (self.sanctum_entered, self.sanctum_screen, self.map_up_said) = (Some(Instant::now()), None, false);
+            // which door it was is known again only once `remember_entry_door` finds it
+            self.entry_fresh = false;
         }
         match place {
             Place::Sanctum if self.on_island => {
@@ -710,9 +751,13 @@ impl Core {
                 self.island_door_kind = Some(d.kind.clone());
                 crate::log::write(&format!("island: went into the Sanctum by the {} at ({:.0},{:.0})", door_name(Some(&d.kind)), d.img[0], d.img[1]));
                 self.save_run_places();
+                self.entry_fresh = true;
                 if let Some(l) = self.current_layout.clone().filter(|l| !l.is_island()) {
                     let e = self.sanctum_entry(&l);
                     self.minimap.seed(e);
+                    // back into a Sanctum already known: its map is up at that door as soon as the loading screen goes
+                    self.player = None;
+                    (self.expected, self.expected_shown) = (self.sure_entry(&l), None);
                 }
             }
         }
@@ -734,6 +779,17 @@ impl Core {
     /// Where the Sanctum map starts: its orange door; its blue door when the island's blue door was gone in by.
     pub fn sanctum_entry(&self, l: &Layout) -> P2 {
         self.entry_spot(l).unwrap_or((0.0, 0.0))
+    }
+
+    /// The Sanctum door the player surely came in at: `entry_spot`, but None for a layout with both doors when the
+    /// island door just gone in by is not known (the island had lost the player): then it is one of two, and a map put
+    /// up at the wrong one would show the wrong end of the Sanctum.
+    pub fn sure_entry(&self, l: &Layout) -> Option<P2> {
+        let both = l.rooms.iter().any(|r| r.kind == "blue") && l.rooms.iter().any(|r| r.kind == "orange");
+        if both && !self.entry_fresh {
+            return None;
+        }
+        self.entry_spot(l)
     }
 
     /// The Sanctum door the player comes in at (sanctum_entry), None when the layout has neither door.

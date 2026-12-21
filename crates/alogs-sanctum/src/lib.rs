@@ -24,6 +24,8 @@ pub mod own_overlays;
 pub mod engine;
 pub mod overlay;
 pub mod notices;
+pub mod diagnostics;
+pub mod proof;
 pub mod hosted;
 pub mod web_map;
 #[cfg(test)]

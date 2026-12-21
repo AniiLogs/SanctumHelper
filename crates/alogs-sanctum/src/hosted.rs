@@ -337,7 +337,9 @@ impl Hosted {
         let s = self.s.read().unwrap();
         let effective = if s.difficulty == "Auto" { st.detected_difficulty.clone() } else { Some(s.difficulty.clone()) };
         let layout = st.layout.and_then(|n| self.db.by_number(n)).map(|l| {
-            json!({"number": l.number, "title": l.display_title(), "compass": lang::t(l.compass()), "source": lang::t(&st.layout_source)})
+            // (by the bundle the game's log named: shown as from the game's log, which it is)
+            let source = if st.layout_source == crate::engine::named::BUNDLE_SOURCE { crate::engine::GAME_LOG_SOURCE } else { &st.layout_source };
+            json!({"number": l.number, "title": l.display_title(), "compass": lang::t(l.compass()), "source": lang::t(source)})
         });
         json!({
             "time": time,

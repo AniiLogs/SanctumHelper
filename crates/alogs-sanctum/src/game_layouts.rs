@@ -399,12 +399,21 @@ pub struct Manifest {
     pub version: String,
     /// Tiles by picture key (`20073`, `20072_1_2_0`).
     pub tiles: BTreeMap<String, Vec<Tile>>,
+    /// The bundles that hold a Sanctum's level (by name, without `.uab`): how many scenes each holds in all, and the
+    /// Sanctum scenes among them.
+    pub levels: BTreeMap<String, (usize, Vec<i64>)>,
+}
+
+/// The Sanctum scene of a level's path in the manifest (`…/Level_FB_Random_Map_20073.unity`).
+pub fn sanctum_level(path: &str) -> Option<i64> {
+    path.rsplit('/').next()?.strip_prefix("Level_FB_Random_Map_")?.strip_suffix(".unity")?.parse().ok()
 }
 
 impl Manifest {
     /// Read for the tiles of the map pictures (`…/MapRes/Texture/<scene>…/UI_Img_Map…png`).
     pub fn read(path: &Path) -> Res<Manifest> {
-        let d = std::fs::read(path).map_err(|e| format!("{}: {e}", path.display()))?;
+        // (the file's name only: its folder can hold the PC's user name, and this is written to the helper's log)
+        let d = std::fs::read(path).map_err(|e| format!("{}: {e}", path.file_name().unwrap_or_default().to_string_lossy()))?;
         let mut at = 0usize;
         let take = |at: &mut usize, n: usize| -> Res<&[u8]> {
             let s = d.get(*at..*at + n).ok_or_else(|| "the manifest ends early".to_string())?;
@@ -429,18 +438,27 @@ impl Manifest {
         let version = String::from_utf8_lossy(text(&mut at)?).into_owned();
         // assets: path, bundle, the bundles it needs, a number
         let mut wanted: Vec<(String, usize, usize, String, i64)> = vec![];
+        // scenes: how many each bundle holds, and the Sanctums' (bundle, scene)
+        let mut scenes: HashMap<i64, usize> = HashMap::new();
+        let mut sanctums: Vec<(i64, i64)> = vec![];
         for _ in 0..i32_(&mut at)? {
             let path = text(&mut at)?;
             let tile = (path.len() > 30 && path.ends_with(b".png")).then(|| tile_of(&String::from_utf8_lossy(path))).flatten();
+            let level = path.ends_with(b".unity").then(|| sanctum_level(&String::from_utf8_lossy(path)));
             let bundle = i32_(&mut at)?;
             let needs = u16_(&mut at)?;
             take(&mut at, 4 * needs + 4)?;
             if let Some((key, col, tile_row, name)) = tile {
                 wanted.push((key, col, tile_row, name, bundle));
             }
+            if let Some(level) = level {
+                *scenes.entry(bundle).or_default() += 1;
+                sanctums.extend(level.map(|scene| (bundle, scene)));
+            }
         }
         // bundles: name, hash, checksum, size, the bundles that need it. The file is `<name>_<hash>.uab`
         let mut files: Vec<String> = vec![];
+        let mut names: Vec<String> = vec![];
         for _ in 0..i32_(&mut at)? {
             let n = take(&mut at, 1)?[0] as usize;
             let name = String::from_utf8_lossy(take(&mut at, n)?).into_owned();
@@ -449,13 +467,20 @@ impl Manifest {
             let refs = u16_(&mut at)?;
             take(&mut at, 4 * refs)?;
             files.push(format!("{}_{hash}.uab", name.trim_end_matches(".uab")));
+            names.push(name.trim_end_matches(".uab").to_string());
+        }
+        let mut levels: BTreeMap<String, (usize, Vec<i64>)> = BTreeMap::new();
+        for (bundle, scene) in sanctums {
+            let name = names.get(bundle as usize).ok_or("a level's bundle is not in the manifest")?;
+            let l = levels.entry(name.clone()).or_insert((scenes.get(&bundle).copied().unwrap_or(0), vec![]));
+            l.1.push(scene);
         }
         let mut tiles: BTreeMap<String, Vec<Tile>> = BTreeMap::new();
         for (key, col, tile_row, name, bundle) in wanted {
             let file = files.get(bundle as usize).ok_or("a tile's bundle is not in the manifest")?;
             tiles.entry(key).or_default().push((col, tile_row, name, file.clone()));
         }
-        Ok(Manifest { version, tiles })
+        Ok(Manifest { version, tiles, levels })
     }
 
     /// A scene's pictures: its ground level's key, then its other levels'.
@@ -557,7 +582,8 @@ impl Game {
         let mut read: Vec<(usize, usize, alogs_pil::Image)> = vec![];
         for (file, wanted) in by_bundle {
             let path = self.bundle(file).ok_or(format!("the bundle {file} is not in the install"))?;
-            let env = alogs_unity::Env::load(&[path])?;
+            // (said without the reader's own words: they may hold the file's whole path, and this goes to the helper's log)
+            let env = alogs_unity::Env::load(&[path]).map_err(|_| format!("the bundle {file} could not be read"))?;
             let names: HashMap<&str, (usize, usize)> = wanted.iter().map(|t| (t.2.as_str(), (t.0, t.1))).collect();
             for o in env.objects().filter(|o| env.class_id(*o) == alogs_unity::CLASS_TEXTURE2D) {
                 if let Some(at) = env.peek_name(o).and_then(|n| names.get(n.as_str()).copied()) {
@@ -596,6 +622,34 @@ pub fn write_png(path: &Path, w: usize, h: usize, rgba: &[u8]) -> Res<()> {
     enc.write_header().and_then(|mut wr| wr.write_image_data(rgba)).map_err(|e| e.to_string())
 }
 
+/// Which Sanctums' levels each of the game's level bundles holds (`Manifest::levels`), of one build of the game. The
+/// game's log names the bundle it loads as the player goes into a Sanctum, with how many scenes are in it
+/// (`[ABDIAG] cached scene paths name='mres_level_runtime_exunity_3.uab' count=5`, half a second to two seconds after
+/// the Sanctum's scene is made, whatever the game's settings): the Sanctum is one of that bundle's. In 41 of 41
+/// entries of players' logs where the game also named the Sanctum itself, it was one of them (19 Dec 2026, build
+/// 4192295: 44 pool Sanctums over seven bundles, one to six of a difficulty in each).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Levels {
+    pub version: String,
+    pub bundles: BTreeMap<String, (usize, Vec<i64>)>,
+}
+
+impl Levels {
+    /// Read from the installed game's newest manifest, or why not.
+    pub fn read(player_log: Option<&Path>) -> Res<Levels> {
+        let game = Game::find(player_log).ok_or("no installed game found")?;
+        let m = Manifest::read(&game.manifest().ok_or("no package manifest")?)?;
+        Ok(Levels { version: m.version, bundles: m.levels })
+    }
+
+    /// The Sanctum scenes of the bundle the game's log named, with the count it gave. None when this build's manifest
+    /// has no such bundle of levels or another count for it: then the manifest read is not the running game's, and
+    /// says nothing.
+    pub fn sanctums(&self, bundle: &str, count: usize) -> Option<&[i64]> {
+        self.bundles.get(bundle).filter(|b| b.0 == count && !b.1.is_empty()).map(|b| &b.1[..])
+    }
+}
+
 /// What a look at the installed game came to.
 #[derive(Default)]
 pub struct Found {
@@ -604,6 +658,8 @@ pub struct Found {
     pub root: PathBuf,
     /// Scenes a pool names that have no map, neither shipped nor built, and why not.
     pub unmapped: Vec<(i64, String)>,
+    /// ...and the difficulties whose pools name each of them.
+    pub unmapped_in: Vec<(i64, Vec<String>)>,
     /// What was done, for the helper's log.
     pub told: Vec<String>,
 }
@@ -622,7 +678,7 @@ pub fn missing(have: &[i64], player_log: Option<&Path>, store: &Path) -> Found {
         Some((m.len(), m.modified().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map_or(0, |d| d.as_secs())))
     };
     let named = manifest.as_deref().and_then(|m| Some((m.file_name()?.to_string_lossy().into_owned(), meta(m)?)));
-    let stamp = json!({ "tables": meta(&game.tables), "manifest": named, "have": have, "reader": 1 });
+    let stamp = json!({ "tables": meta(&game.tables), "manifest": named, "have": have, "reader": 2 });
     let kept = store.join("built.json");
     if let Some(k) = std::fs::read_to_string(&kept).ok().and_then(|t| serde_json::from_str::<J>(&t).ok())
         && k["stamp"] == stamp
@@ -630,6 +686,8 @@ pub fn missing(have: &[i64], player_log: Option<&Path>, store: &Path) -> Found {
         out.layouts = k["layouts"].as_array().cloned().unwrap_or_default();
         let pair = |x: &J| (x[0].as_i64().unwrap_or(0), x[1].as_str().unwrap_or("").to_string());
         out.unmapped = k["unmapped"].as_array().map_or(vec![], |u| u.iter().map(pair).collect());
+        let pools = |x: &J| (x[0].as_i64().unwrap_or(0), x[1].as_array().map_or(vec![], |d| d.iter().filter_map(|s| s.as_str().map(str::to_string)).collect()));
+        out.unmapped_in = k["unmapped_in"].as_array().map_or(vec![], |u| u.iter().map(pools).collect());
         return out;
     }
     let begun = std::time::Instant::now();
@@ -638,7 +696,7 @@ pub fn missing(have: &[i64], player_log: Option<&Path>, store: &Path) -> Found {
         return out;
     }
     let _ = std::fs::create_dir_all(store);
-    let _ = std::fs::write(&kept, json!({ "stamp": stamp, "layouts": out.layouts, "unmapped": out.unmapped }).to_string());
+    let _ = std::fs::write(&kept, json!({ "stamp": stamp, "layouts": out.layouts, "unmapped": out.unmapped, "unmapped_in": out.unmapped_in }).to_string());
     out.told.push(format!(
         "game layouts: the game's pools read in {:.1} s: {} built here, {} without a map",
         begun.elapsed().as_secs_f64(),
@@ -680,6 +738,7 @@ fn build(game: &Game, manifest: Option<&Path>, have: &[i64], store: &Path, out: 
             Err(e) => {
                 out.told.push(format!("game layouts: Layout {} is in the game's pools and not in these maps, and could not be built ({e})", scene - 20000));
                 out.unmapped.push((scene, e));
+                out.unmapped_in.push((scene, DIFFICULTIES.iter().map(|d| d.1).filter(|d| tables.pools.get(d).is_some_and(|p| p.contains(&scene))).map(str::to_string).collect()));
             }
         }
     }
@@ -702,7 +761,8 @@ mod tests {
         assert_eq!(tile_of("Assets/Res/XGUI/Common/Popup/UI_Node_Popup_Down_Key.prefab"), None);
     }
 
-    /// A manifest as the game writes it: two assets (a map tile and something else) in two bundles.
+    /// A manifest as the game writes it: a map tile and something else in two bundles, and three levels (two of them
+    /// Sanctums) in a third.
     fn manifest(sign: &[u8]) -> Vec<u8> {
         let text = |s: &str| [&(s.len() as u16).to_le_bytes()[..], s.as_bytes()].concat();
         let mut d = sign.to_vec();
@@ -710,15 +770,19 @@ mod tests {
         d.extend([0, 0, 1, 4, 0, 0, 0]);
         d.extend(text("DefaultPackage"));
         d.extend(text("4192295"));
-        d.extend(2i32.to_le_bytes());
+        d.extend(5i32.to_le_bytes());
         // (path, bundle, the bundles it needs, a number)
         d.extend(text("Assets/Res/XGUI/Common/Popup/UI_Node_Popup_Down_Key.prefab"));
         d.extend([0i32.to_le_bytes().to_vec(), 2u16.to_le_bytes().to_vec(), 1i32.to_le_bytes().to_vec(), 7i32.to_le_bytes().to_vec(), 33i32.to_le_bytes().to_vec()].concat());
         d.extend(text("Assets/Res/XGUI/Panel/MapRes/Texture/20081/UI_Img_Map_20081_3_5.png"));
         d.extend([1i32.to_le_bytes().to_vec(), 0u16.to_le_bytes().to_vec(), 0i32.to_le_bytes().to_vec()].concat());
-        d.extend(2i32.to_le_bytes());
+        for level in ["Level_FB_Random_Map_20073/Level_FB_Random_Map_20073", "Level_FB_Random_Map_20077/Level_FB_Random_Map_20077", "Level_BW_Ark/Level_BW_Ark"] {
+            d.extend(text(&format!("Assets/Res/Level/Runtime/{level}.unity")));
+            d.extend([2i32.to_le_bytes().to_vec(), 0u16.to_le_bytes().to_vec(), 0i32.to_le_bytes().to_vec()].concat());
+        }
+        d.extend(3i32.to_le_bytes());
         // (name, hash, checksum, size, the bundles that need it)
-        for (name, hash, refs) in [("ar_xgui_common.uab", 0x11u8, 1u16), ("mres_xgui_panel_expng_8.uab", 0xabu8, 0u16)] {
+        for (name, hash, refs) in [("ar_xgui_common.uab", 0x11u8, 1u16), ("mres_xgui_panel_expng_8.uab", 0xabu8, 0u16), ("mres_level_runtime_exunity_4.uab", 0xcdu8, 0u16)] {
             d.push(name.len() as u8);
             d.extend(name.as_bytes());
             d.extend([hash; 16]);
@@ -739,6 +803,13 @@ mod tests {
         assert_eq!(m.tiles["20081"], vec![(3, 5, "UI_Img_Map_20081_3_5".to_string(), format!("mres_xgui_panel_expng_8_{}.uab", "ab".repeat(16)))]);
         assert_eq!(m.keys_of(20081), vec!["20081".to_string()]);
         assert!(m.keys_of(2008).is_empty());
+        // the bundle of the Sanctums' levels: three scenes in all, two of them Sanctums
+        assert_eq!(m.levels.len(), 1);
+        assert_eq!(m.levels["mres_level_runtime_exunity_4"], (3, vec![20073, 20077]));
+        let levels = Levels { version: m.version.clone(), bundles: m.levels.clone() };
+        assert_eq!(levels.sanctums("mres_level_runtime_exunity_4", 3), Some(&[20073, 20077][..]));
+        assert_eq!(levels.sanctums("mres_level_runtime_exunity_4", 5), None, "another build's bundle of that name: not trusted");
+        assert_eq!(levels.sanctums("mres_xgui_panel_expng_8", 1), None, "no bundle of levels");
         // another file, or one cut short, is refused rather than half read
         std::fs::write(&file, manifest(b"PK\x03\x04")).unwrap();
         assert!(Manifest::read(&file).is_err());

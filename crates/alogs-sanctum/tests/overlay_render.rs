@@ -125,3 +125,123 @@ fn the_boss_room_is_framed() {
     }
     assert!(on > off + 20, "{}: boss frame {on} px on its top edge, {off} with the Challenge layer off", l.title());
 }
+
+/// The corner map drawn from its picture of the map around the player (overlay/view.rs `panel_from_around`) is the map
+/// drawn the long way: with the map on whole screen pixels, to within a few levels; anywhere, but for the map's edges
+/// up to half a pixel off.
+#[test]
+fn the_corner_map_from_its_picture_is_the_map_drawn_the_long_way() {
+    let assets = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../app/SanctumHelper/Assets");
+    if !assets.exists() {
+        eprintln!("skipped: reference/ not cloned");
+        return;
+    }
+    let db = Arc::new(LayoutDb::load(&assets).unwrap());
+    let l = db.by_number(53).unwrap().clone();
+    let client = (0, 0, 1920, 1080);
+    let mut s = Settings::default();
+    s.mini_map_mode = "Corner".into();
+    let frame = |me: (f64, f64), fresh: bool| OverlayFrame { client, visible: true, layout: Some(53), player: Some(me), player_fresh: fresh, mini: true, heading: Some(40.0), camera: Some(60.0), difficulty: Some("Hard".into()), ..Default::default() };
+    let door = l.orange().map(|o| (o.img[0] + 60.0, o.img[1] + 40.0)).unwrap();
+    let draw = |view: &mut OverlayView, me: (f64, f64), fresh: bool| {
+        // (each of these is looked at by itself: none is left out for showing what the one before showed)
+        view.forget_shown();
+        let mut cv = Canvas::new(1920, 1080).unwrap();
+        view.render(&mut cv, &s, &frame(me, fresh), None, None, None);
+        cv.finish()
+    };
+    let (mut quick, mut long) = (OverlayView::new(db.clone()), OverlayView::new(db.clone()));
+    // (the settings' preview draws the long way)
+    long.preview = true;
+    let _ = draw(&mut quick, door, true);
+    let panel = quick.panel_rect;
+    let scale = s.mini_map_zoom * (6.1 / l.px_per_metre().max(1.0));
+    // a place that puts the map on whole screen pixels, then places a little further on (the same picture is moved),
+    // then one far off (a new picture is made)
+    let whole = |me: (f64, f64)| {
+        let c = (panel.0 + panel.2 / 2.0, panel.1 + panel.3 / 2.0);
+        ((c.0 - (c.0 - me.0 * scale).round()) / scale, (c.1 - (c.1 - me.1 * scale).round()) / scale)
+    };
+    let mut worst = (0u8, 0.0f64);
+    for (i, me) in [door, (door.0 + 17.0, door.1 - 9.0), (door.0 + 40.0, door.1 + 31.0), (door.0 + 420.0, door.1 + 260.0)].into_iter().enumerate() {
+        let me = whole(me);
+        let (a, b) = (draw(&mut quick, me, i != 2), draw(&mut long, me, i != 2));
+        let most = a.data().iter().zip(b.data()).map(|(x, y)| x.abs_diff(*y)).max().unwrap();
+        let off = a.data().iter().zip(b.data()).filter(|(x, y)| x.abs_diff(**y) > 3).count() as f64 / a.data().len() as f64;
+        worst = (worst.0.max(most), worst.1.max(off));
+        assert!(a.data().iter().any(|v| *v != 0), "something is drawn");
+    }
+    eprintln!("the corner map from its picture against the long way: off by {} levels at most, {:.4}% of the picture by more than 3", worst.0, worst.1 * 100.0);
+    // (a handful of pixels on the panel's rounded edge differ by a few levels: the edge was a layer's clip, and is now
+    // the coverage the map is put down through)
+    assert!(worst.0 <= 16 && worst.1 < 0.0001, "off by {} levels at most, {:.4}% by more than 3", worst.0, worst.1 * 100.0);
+    // between whole pixels the map is up to half a pixel off: only its edges differ
+    let me = (door.0 + 3.3, door.1 + 1.7);
+    let (a, b) = (draw(&mut quick, me, true), draw(&mut long, me, true));
+    let mean = a.data().iter().zip(b.data()).map(|(x, y)| f64::from(x.abs_diff(*y))).sum::<f64>() / a.data().len() as f64;
+    assert!(mean < 1.0, "half a pixel off at most: {mean:.2} levels on average");
+    // A drawing that would show the very picture on screen is not made: the same place again, or one a fraction of a
+    // screen pixel on with the arrow turned less than half a degree. A whole pixel on, or half a degree round, it is.
+    let again = |view: &mut OverlayView, me: (f64, f64), heading: f64| {
+        let mut cv = Canvas::new(1920, 1080).unwrap();
+        let f = OverlayFrame { heading: Some(heading), ..frame(me, true) };
+        view.render(&mut cv, &s, &f, None, None, None);
+        (view.unchanged, cv.finish().data().iter().any(|v| *v != 0))
+    };
+    let at = whole((door.0 + 80.0, door.1 + 20.0));
+    quick.forget_shown();
+    assert_eq!(again(&mut quick, at, 40.0), (false, true), "the first drawing of a place");
+    assert_eq!(again(&mut quick, at, 40.0), (true, false), "the same again: nothing drawn, the picture stays");
+    assert_eq!(again(&mut quick, (at.0 + 0.2 / scale, at.1), 40.1), (true, false), "a fifth of a pixel on, a tenth of a degree round");
+    assert_eq!(again(&mut quick, (at.0 + 1.2 / scale, at.1), 40.1), (false, true), "a pixel on");
+    assert_eq!(again(&mut quick, (at.0 + 1.2 / scale, at.1), 41.0), (false, true), "a degree round");
+    quick.forget_shown();
+    assert_eq!(again(&mut quick, (at.0 + 1.2 / scale, at.1), 41.0), (false, true), "the picture on screen gone: drawn whatever it shows");
+    // (the long way never leaves a drawing out)
+    assert!(!again(&mut long, at, 40.0).0 && !again(&mut long, at, 40.0).0);
+}
+
+/// A canvas and its layers are kept for the next drawing, wiped only where something was drawn. Whatever a drawing
+/// does, in any style, nothing of it may be left in them: it would show in a later drawing, on screen.
+#[test]
+fn nothing_of_a_drawing_is_left_in_the_pictures_kept_for_the_next() {
+    let assets = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../app/SanctumHelper/Assets");
+    if !assets.exists() {
+        eprintln!("skipped: reference/ not cloned");
+        return;
+    }
+    let db = Arc::new(LayoutDb::load(&assets).unwrap());
+    let island = db.island().map(|l| l.number);
+    let mut drawings = 0;
+    for layout in [Some(53), Some(31), island].into_iter().flatten() {
+        let l = db.by_number(layout).unwrap().clone();
+        let me = if l.is_island() { (l.markers[0].img[0], l.markers[0].img[1]) } else { l.orange().map(|o| (o.img[0] + 60.0, o.img[1] + 40.0)).unwrap() };
+        for (client, window) in [((0, 0, 1920, 1080), (440u32, 440u32)), ((0, 0, 3840, 2160), (880, 880)), ((0, 0, 1920, 1080), (1920, 1080))] {
+            let mut view = OverlayView::new(db.clone());
+            if window.0 < 1920 {
+                view.offset = (f64::from(client.2) - f64::from(window.0) - 200.0, 30.0);
+            }
+            for style in ["Corner", "Disc", "Radar", "Compass", "Overlay", "Big", "Full", "Unaligned"] {
+                let mut s = Settings::default();
+                s.show_labels = true;
+                if !["Big", "Full", "Unaligned"].contains(&style) {
+                    s.mini_map_mode = style.into();
+                }
+                for k in 0..4 {
+                    let at = (me.0 + f64::from(k) * 37.3, me.1 - f64::from(k) * 21.7);
+                    let f = match style {
+                        "Full" => OverlayFrame { client, visible: true, layout: Some(layout), player: Some(at), pose: Some(MapPose { layout, scale: 0.6, tx: 300.0, ty: 60.0, inliers: 100, rotation: 0.0 }), heading: Some(90.0), ..Default::default() },
+                        "Unaligned" => OverlayFrame { client, visible: true, layout: Some(layout), status: "x".into(), ..Default::default() },
+                        _ => OverlayFrame { client, visible: true, layout: Some(layout), player: Some(at), player_fresh: k != 2, mini: true, big: style == "Big", heading: Some(40.0 + 77.0 * f64::from(k)), camera: Some(300.0 - 50.0 * f64::from(k)), difficulty: Some("Hard".into()), ..Default::default() },
+                    };
+                    let mut cv = Canvas::new(window.0, window.1).unwrap();
+                    view.render(&mut cv, &s, &f, None, None, None);
+                    Canvas::done_with(cv.finish());
+                    drawings += 1;
+                    assert!(Canvas::kept_are_empty(), "the {style} map of layout {layout} in a {window:?} window, drawing {k}");
+                }
+            }
+        }
+    }
+    assert!(drawings > 200);
+}

@@ -29,6 +29,13 @@ fn a_scene_finds_its_layout() {
     assert_eq!(db.by_scene(20032).map(|l| l.number), Some(32));
     assert!(db.by_scene(3005).is_none(), "the island is no Sanctum");
     assert!(db.by_scene(20099).is_none(), "a scene no layout has");
+    // a missing Sanctum counts only on the difficulties whose pools name it
+    let mut db = db;
+    db.unmapped = vec![20081];
+    assert!(db.unmapped_for(Some("Normal")) && db.unmapped_for(None), "which pools name it is not known: any");
+    db.unmapped_in = vec![(20081, vec!["Chaos".into()])];
+    assert!(!db.unmapped_for(Some("Normal")) && db.unmapped_for(Some("Chaos")) && db.unmapped_for(None));
+    assert!(db.unmapped_on(20081, Some("Chaos")) && !db.unmapped_on(20081, Some("Hard")) && !db.unmapped_on(20054, None), "a Sanctum with a map is not missing");
 }
 
 fn assets() -> Option<PathBuf> {

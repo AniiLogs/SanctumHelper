@@ -88,6 +88,8 @@ pub struct OverlayWindow {
     dirty: bool,
     hidden_drawn: bool,
     parked: bool,
+    /// Where the window was when the picture now on screen was sent.
+    drawn_for: Option<Rect>,
     force_exclude: bool,
     excluded: Option<bool>,
     over_game: bool,
@@ -118,6 +120,7 @@ impl OverlayWindow {
             dirty: false,
             hidden_drawn: true,
             parked: true,
+            drawn_for: None,
             force_exclude: false,
             excluded: None,
             over_game: false,
@@ -313,13 +316,22 @@ impl OverlayWindow {
         }
         let began = Instant::now();
         self.last_redraw = began;
+        // (the picture on screen is this view's last drawing only while the window is up and where it was)
+        if self.parked || self.drawn_for != Some(want) {
+            self.view.forget_shown();
+        }
         let Some(mut cv) = Canvas::new(want.2 as u32, want.3 as u32) else { return };
         self.view.render(&mut cv, &s, &f, self.shown_at, self.shown_heading, self.shown_camera);
         let pix = cv.finish();
-        self.win.show_premultiplied(pix.data(), want.2, want.3, want.0, want.1);
-        self.parked = false;
-        // for the perf line: how many times the map was drawn, and how long one drawing took
-        crate::engine::REDRAW_PERF.lock().unwrap().add(began.elapsed());
+        // the very picture that is on screen already (the map has not moved a pixel, nothing has turned): left there
+        if !self.view.unchanged {
+            self.win.show_premultiplied(pix.data(), want.2, want.3, want.0, want.1);
+            self.drawn_for = Some(want);
+            self.parked = false;
+            // for the perf line: how many times the map was drawn, and how long one drawing took
+            crate::engine::REDRAW_PERF.lock().unwrap().add(began.elapsed());
+        }
+        Canvas::done_with(pix);
     }
 
     // ---- Placement: the player drags the on-screen map where they want it. The window takes the mouse only where it

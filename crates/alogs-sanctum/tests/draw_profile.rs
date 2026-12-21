@@ -1,0 +1,127 @@
+//! By hand (`cargo test --release --test draw_profile -- --ignored --nocapture`, with ALOGS_SANCTUM_ASSETS set): where
+//! the time of one drawing of the corner map goes at 4K, in processor time.
+
+use alogs_sanctum::engine::OverlayFrame;
+use alogs_sanctum::layout_db::LayoutDb;
+use alogs_sanctum::overlay::canvas::{Canvas, rounded_rect};
+use alogs_sanctum::overlay::view::OverlayView;
+use alogs_sanctum::settings::Settings;
+use std::path::PathBuf;
+use std::sync::Arc;
+
+#[link(name = "kernel32")]
+unsafe extern "system" {
+    fn GetCurrentThread() -> isize;
+    fn QueryThreadCycleTime(thread: isize, cycles: *mut u64) -> i32;
+}
+
+fn cycles() -> u64 {
+    let mut c = 0u64;
+    unsafe { QueryThreadCycleTime(GetCurrentThread(), &mut c) };
+    c
+}
+
+#[test]
+#[ignore]
+fn where_a_drawing_goes() {
+    let Ok(dir) = std::env::var("ALOGS_SANCTUM_ASSETS") else { return };
+    let db = Arc::new(LayoutDb::load(&PathBuf::from(dir)).unwrap());
+    let (t, c) = (std::time::Instant::now(), unsafe { core::arch::x86_64::_rdtsc() });
+    std::thread::sleep(std::time::Duration::from_millis(250));
+    let rate = (unsafe { core::arch::x86_64::_rdtsc() } - c) as f64 / (t.elapsed().as_secs_f64() * 1000.0);
+    let time = |what: &str, f: &mut dyn FnMut(usize)| {
+        f(0);
+        let begun = cycles();
+        (1..=30).for_each(&mut *f);
+        println!("  {what}: {:.2} ms", (cycles() - begun) as f64 / rate / 30.0);
+    };
+    let client = (0, 0, 3840, 2160);
+    let side = 880u32;
+    let l = db.by_number(53).unwrap().clone();
+    let me = l.orange().map(|o| (o.img[0] + 60.0, o.img[1] + 40.0)).unwrap();
+    let frame = |k: usize| OverlayFrame { client, visible: true, layout: Some(53), player: Some((me.0 + k as f64 * 0.8, me.1 + k as f64 * 0.5)), player_fresh: true, mini: true, heading: Some(40.0 + k as f64), camera: Some(60.0), difficulty: Some("Hard".into()), ..Default::default() };
+    let mut s = Settings::default();
+    s.mini_map_mode = "Corner".into();
+    s.mini_map_size = 300.0;
+    s.mini_map_zoom = 0.33;
+    let mut view = OverlayView::new(db.clone());
+    view.offset = (3840.0 - 880.0 - 400.0, 60.0);
+    time("the whole drawing", &mut |k| {
+        let mut cv = Canvas::new(side, side).unwrap();
+        view.render(&mut cv, &s, &frame(k), None, None, None);
+        Canvas::done_with(cv.finish());
+    });
+    println!("  (pictures of the map around the player made so far: {})", view.around_made);
+    let mut bare = s.clone();
+    for k in ["doors", "key", "challenge", "pile", "pot", "mound", "simple", "exquisite", "luxurious", "legendary", "nest", "portal"] {
+        bare.layers.insert(k.into(), false);
+    }
+    time("without the markers", &mut |k| {
+        let mut cv = Canvas::new(side, side).unwrap();
+        view.render(&mut cv, &bare, &frame(k), None, None, None);
+        Canvas::done_with(cv.finish());
+    });
+    time("a drawing that makes the picture of the map around the player anew (once every few seconds of walking)", &mut |k| {
+        let mut cv = Canvas::new(side, side).unwrap();
+        let mut far = frame(k);
+        far.player = Some((me.0 + (k % 2) as f64 * 700.0, me.1));
+        view.render(&mut cv, &s, &far, None, None, None);
+        Canvas::done_with(cv.finish());
+    });
+    let mut plain = s.clone();
+    plain.show_view_cone = false;
+    time("without the cone", &mut |k| {
+        let mut cv = Canvas::new(side, side).unwrap();
+        view.render(&mut cv, &plain, &frame(k), None, None, None);
+        Canvas::done_with(cv.finish());
+    });
+    plain.caption_layout = false;
+    plain.caption_difficulty = false;
+    time("without the cone and the caption", &mut |k| {
+        let mut cv = Canvas::new(side, side).unwrap();
+        view.render(&mut cv, &plain, &frame(k), None, None, None);
+        Canvas::done_with(cv.finish());
+    });
+    let mut no_heading = frame(0);
+    no_heading.heading = None;
+    time("without the cone, the caption and the arrow's picture", &mut |k| {
+        let mut cv = Canvas::new(side, side).unwrap();
+        let mut f = frame(k);
+        f.heading = None;
+        view.render(&mut cv, &plain, &f, None, None, None);
+        Canvas::done_with(cv.finish());
+    });
+    {
+        use alogs_sanctum::overlay::canvas::{Fill, Pen, Rgba};
+        let mut big = Canvas::new(1200, 1200).unwrap();
+        big.fill(rounded_rect(0.0, 0.0, 1200.0, 1200.0, 0.0), &Fill::Solid(Rgba(14, 16, 26, 215)));
+        let big = big.finish();
+        let shape = Canvas::new(side, side).unwrap().coverage(&rounded_rect(140.0, 140.0, 600.0, 600.0, 36.0).unwrap()).unwrap();
+        time("a 1200 px picture stamped through the panel's shape, at 0.85", &mut |k| {
+            let mut cv = Canvas::new(side, side).unwrap();
+            cv.push_opacity(0.85);
+            cv.stamp(&big, -100 - k as i32, -90, Some(shape.data()), Some((139, 139, 741, 741)));
+            cv.pop_layer();
+            Canvas::done_with(cv.finish());
+        });
+        time("the panel's border", &mut |_| {
+            let mut cv = Canvas::new(side, side).unwrap();
+            cv.stroke(rounded_rect(140.0, 140.0, 600.0, 600.0, 36.0), Pen::new(Rgba(255, 255, 255, 160), 3.0));
+            Canvas::done_with(cv.finish());
+        });
+    }
+    time("an empty canvas made and finished", &mut |_| {
+        let cv = Canvas::new(side, side).unwrap();
+        Canvas::done_with(cv.finish());
+    });
+    time("two layers pushed and popped (opacity, clip), nothing drawn", &mut |_| {
+        let mut cv = Canvas::new(side, side).unwrap();
+        cv.push_opacity(0.85);
+        if let Some(cl) = rounded_rect(140.0, 140.0, 600.0, 600.0, 36.0) {
+            cv.push_clip(&cl);
+        }
+        cv.pop_layer();
+        cv.pop_layer();
+        Canvas::done_with(cv.finish());
+    });
+}

@@ -200,6 +200,9 @@ pub struct LayoutDb {
     /// may be none of these.
     #[serde(skip)]
     pub unmapped: Vec<i64>,
+    /// ...and the difficulties whose pools name each of them (none known: any of them).
+    #[serde(skip)]
+    pub unmapped_in: Vec<(i64, Vec<String>)>,
 }
 
 impl LayoutDb {
@@ -229,7 +232,19 @@ impl LayoutDb {
             added += 1;
         }
         self.unmapped = found.unmapped.into_iter().map(|u| u.0).filter(|s| self.by_scene(*s).is_none()).collect();
+        self.unmapped_in = found.unmapped_in.into_iter().filter(|u| self.unmapped.contains(&u.0)).collect();
         added
+    }
+
+    /// Do the game's pools name a Sanctum with no map here that a player on `difficulty` (None: any) can be in?
+    pub fn unmapped_for(&self, difficulty: Option<&str>) -> bool {
+        self.unmapped.iter().any(|s| self.unmapped_on(*s, difficulty))
+    }
+
+    /// Is `scene` a Sanctum with no map here that a player on `difficulty` (None: any) can be in?
+    pub fn unmapped_on(&self, scene: i64, difficulty: Option<&str>) -> bool {
+        let pools = self.unmapped_in.iter().find(|u| u.0 == scene).map(|u| &u.1);
+        self.unmapped.contains(&scene) && (difficulty.is_none() || pools.is_none_or(|p| p.is_empty() || p.iter().any(|d| d == difficulty.unwrap_or_default())))
     }
 
     /// Floor 0 = the ground floor image, 1.. = upper floors (same coordinates).
