@@ -468,6 +468,7 @@ fn sanctums(db: &Arc<LayoutDb>, arts: &Arc<MapArtCache>) {
         let (mut disproof, mut dropped) = (guess::Disproof::default(), false);
         let mut causes: Vec<&str> = vec![];
         let (mut shown, mut drawn_as): (Option<(P2, f64, usize)>, [usize; 5]) = (None, [0; 5]);
+        let mut unpinned: Option<f64> = None;
         for (k, &p) in path.iter().enumerate() {
             turn += (r.f() - 0.5) * 24.0;
             CLOCK.set(Some(1000.0 + k as f64 / 15.0));
@@ -489,14 +490,17 @@ fn sanctums(db: &Arc<LayoutDb>, arts: &Arc<MapArtCache>) {
                 if i == 0 {
                     let now = k as f64 / 15.0;
                     if let Some(s) = said {
-                        shown = Some((s, now, t.floor));
+                        (shown, unpinned) = (Some((s, now, t.floor)), None);
                     } else if let (Some(c), Some(s), false) = (t.carried(), shown, as_1019()) {
                         shown = Some((c, s.1, s.2));
+                    }
+                    if said.is_none() {
+                        unpinned.get_or_insert(now);
                     }
                     match shown.filter(|s| now - s.1 < 6.0) {
                         Some((at, when, level)) => {
                             let off = level != *floor || (at.0 - p.0).hypot(at.1 - p.1) / 6.12 > 3.0;
-                            let faint = now - when >= if as_1019() { 1.5 } else { 0.8 };
+                            let faint = now - when >= 1.5 || !as_1019() && unpinned.is_some_and(|u| now - u >= 0.25);
                             drawn_as[if faint { 2 } else { 0 }] += 1;
                             drawn_as[if faint { 3 } else { 1 }] += usize::from(off);
                         }
@@ -823,11 +827,12 @@ fn island(db: &Arc<LayoutDb>, arts: &Arc<MapArtCache>) {
         let mut counts = [Count::default(); 2];
         let mut why: Vec<String> = vec![];
         // as the engine shows the player on the island (track.rs track_island): the tracker's place, or where the
-        // minimap's scroll carries the last one; drawn full for 0.8 s after a pin, faint to 6 s. Looks drawn full, of them
+        // minimap's scroll carries the last one; drawn full until looks have come to no place for 0.25 s, faint to 6 s. Looks drawn full, of them
         // more than 3 m off; drawn faint, of them off; not drawn
         let mut engine = IslandTracker::new(arts.clone());
         let (mut shown, mut scroll): (Option<(P2, f64)>, Option<crate::cv::MatF>) = (None, None);
         let mut sure = 1000.0;
+        let mut unpinned: Option<f64> = None;
         let mut drawn_as = [0usize; 5];
         for k in 0..seconds * 15 {
             way += (r.f() - 0.5) * 16.0;
@@ -869,8 +874,9 @@ fn island(db: &Arc<LayoutDb>, arts: &Arc<MapArtCache>) {
                 // a weak place that disagrees with how the player moved is a look-alike: the movement is followed
                 let weak = place.is_some_and(|ip| dead.is_some_and(|d| !(engine.last_score >= 0.75 || (engine.last_score >= 0.5 && (ip.0 - d.0).abs() + (ip.1 - d.1).abs() < 80.0))));
                 match place.filter(|_| !weak) {
-                    Some(ip) => (shown, sure) = (Some((ip, now)), now),
+                    Some(ip) => (shown, sure, unpinned) = (Some((ip, now)), now, None),
                     None => {
+                        unpinned.get_or_insert(now);
                         if let (Some(c), false) = (engine.carried(), as_1019()) {
                             shown = Some((c, now));
                         } else if let (Some(d), Some(_)) = (dead, step) {
@@ -883,11 +889,11 @@ fn island(db: &Arc<LayoutDb>, arts: &Arc<MapArtCache>) {
                     }
                 }
                 // (MEASURE_AS_1019=1: as 1.0.19 drew it, the scroll's place as good as a pinned one, full for 1.5 s)
-                let (sure, old) = if as_1019() { (shown.map_or(sure, |s| s.1), 1.5) } else { (sure, 0.8) };
+                let sure = if as_1019() { shown.map_or(sure, |s| s.1) } else { sure };
                 match shown.filter(|_| now - sure < 6.0) {
                     Some((at, _)) => {
                         let off = (at.0 - p.0).hypot(at.1 - p.1) / 3.98 > 3.0;
-                        let faint = now - sure >= old;
+                        let faint = now - sure >= 1.5 || !as_1019() && unpinned.is_some_and(|u| now - u >= 0.25);
                         drawn_as[if faint { 2 } else { 0 }] += 1;
                         drawn_as[if faint { 3 } else { 1 }] += usize::from(off);
                         if off && !faint && number("MEASURE_TELL", 0) == n + 1 {

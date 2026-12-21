@@ -16,9 +16,11 @@ use std::time::{Duration, Instant};
 const PAN_SCALE: f64 = 0.25;
 /// The player's place on the on-screen map is drawn faint once it is this old, and the map goes once it is this old
 /// (seconds). Before 1.0.19 it stayed for a minute as if it were where the player is. OLD is longer than the game goes
-/// without a new picture when the player stops or starts (0.2 to 0.5 s, and the place is as old as its picture), and short enough that a rider is not far
-/// from where the arrow still shows them (1.5 s, as in 1.0.19, was 20 m at a ride).
-const OLD: f64 = 0.8;
+/// without a new picture when the player stops or starts (0.2 to 0.5 s).
+const OLD: f64 = 1.5;
+/// ...and once looks at the minimap have come to no place for this long. (A picture that doesn't come at all, as when
+/// the player stops or starts, is no such look: the place is then as new as anything known.)
+const UNPINNED: f64 = 0.25;
 const GONE: f64 = 6.0;
 /// Longer than this without a party screen read and its next read is a new visit.
 pub const PARTY_AWAY_SECONDS: f64 = 3.0;
@@ -62,7 +64,7 @@ impl Core {
         let (mut me, mut when, mut floor) = (self.player, self.player_time, self.minimap.floor);
         // when the place was last one the minimap pinned: on the island the place is also carried on by the minimap's
         // scroll between pins (track_island), which over open water reads as standing still: that is no certain place
-        let mut sure = self.player_time;
+        let (mut sure, mut unpinned) = (self.player_time, self.unpinned_since);
         let island_map = self.settings().island_map;
         if self.on_island && island_map
             && let Some(isl) = self.db.island()
@@ -70,7 +72,7 @@ impl Core {
             layout = Some(isl.clone());
             me = self.island_player;
             when = self.island_time;
-            sure = self.island_sure;
+            (sure, unpinned) = (self.island_sure, self.island_unpinned_since);
             floor = 0;
         }
         // outside the Sanctum the Sanctum map is wrong: step aside
@@ -88,7 +90,7 @@ impl Core {
         let vel = if self.on_island { self.island_tracker.try_lock().map_or((0.0, 0.0), |t| t.velocity()) } else { self.minimap.velocity() };
         let f = OverlayFrame {
             player: me,
-            player_fresh: since(sure) < OLD,
+            player_fresh: since(sure) < OLD && unpinned.is_none_or(|u| u.elapsed().as_secs_f64() < UNPINNED),
             mini: true,
             floor,
             heading: h.current_heading(),
@@ -112,7 +114,7 @@ impl Core {
         let f = OverlayFrame {
             player: self.player,
             // (the big map stays up for where the player was; the arrow is drawn faint once that is old)
-            player_fresh: since(self.player_time) < OLD,
+            player_fresh: since(self.player_time) < OLD && self.unpinned_since.is_none_or(|u| u.elapsed().as_secs_f64() < UNPINNED),
             mini: true,
             floor: self.minimap.floor,
             heading: h.current_heading(),
@@ -432,7 +434,7 @@ impl Core {
         if let Some(a) = arrow {
             let ip = ((a.0 - pose.tx) / pose.scale, (a.1 - pose.ty) / pose.scale);
             self.island_player = Some(ip);
-            (self.island_time, self.island_sure) = (Some(Instant::now()), Some(Instant::now()));
+            (self.island_time, self.island_sure, self.island_unpinned_since) = (Some(Instant::now()), Some(Instant::now()), None);
             self.island_tracker().seed(ip);
         }
         self.on_island = true;

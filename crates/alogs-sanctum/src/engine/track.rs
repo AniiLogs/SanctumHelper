@@ -176,6 +176,12 @@ impl Core {
             if pos.is_none() && !self.on_island && self.player.is_some() && let Some(c) = self.minimap.carried() {
                 self.player = Some(c);
             }
+            // (a look that came to no place, since when: a picture that did not come at all is no such look)
+            if pos.is_some() {
+                self.unpinned_since = None;
+            } else {
+                self.unpinned_since.get_or_insert(now);
+            }
             // A wrong layout never matches. Only frames that show plenty of floor count (and not island-like ones: the
             // player may be walking out onto the island).
             // (The map's colours fitting nowhere at all is the plainest sign of a wrong layout, and unknown in a right
@@ -358,7 +364,7 @@ impl Core {
             self.on_island = true;
             self.place_vote.confirmed_island();
             self.island_player = Some(lm);
-            (self.island_time, self.island_sure) = (Some(now), Some(now));
+            (self.island_time, self.island_sure, self.island_unpinned_since) = (Some(now), Some(now), None);
             self.last_landmark = lm;
             self.last_landmark_at = Some(now);
             return;
@@ -409,6 +415,7 @@ impl Core {
                 self.island_probation = 0;
                 crate::log::write("island candidate dropped (local tracking failed)");
             }
+            self.island_unpinned_since.get_or_insert(now);
             // just lost: carried on as the player was going (the tracker's own guess for a moment, drawn but no pin)
             let carried = self.island_tracker().carried();
             if let Some(c) = carried.filter(|_| self.on_island) {
@@ -497,7 +504,7 @@ impl Core {
                 self.island_tracker().reset();
             } else {
                 self.island_player = Some(ip);
-                (self.island_time, self.island_sure) = (Some(grabbed_at), Some(grabbed_at));
+                (self.island_time, self.island_sure, self.island_unpinned_since) = (Some(grabbed_at), Some(grabbed_at), None);
             }
             return;
         }
@@ -512,7 +519,7 @@ impl Core {
         }
         self.on_island = true;
         self.island_player = Some(ip);
-        (self.island_time, self.island_sure) = (Some(grabbed_at), Some(grabbed_at));
+        (self.island_time, self.island_sure, self.island_unpinned_since) = (Some(grabbed_at), Some(grabbed_at), None);
     }
 
     /// Looks where the minimap's paths are on the whole island, in the background: about half a second of one core, at
@@ -621,7 +628,7 @@ impl Core {
             self.on_island = true;
             self.place_vote.confirmed_island();
             self.island_player = Some(at);
-            (self.island_time, self.island_sure) = (Some(now), Some(now));
+            (self.island_time, self.island_sure, self.island_unpinned_since) = (Some(now), Some(now), None);
             return;
         }
         // not there (yet): loading, or already walked off; fall back to searching after ~3 s

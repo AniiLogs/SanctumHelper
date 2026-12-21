@@ -332,6 +332,9 @@ pub struct Core {
     /// When the island place was last one the minimap itself pinned (or a portal icon, an arrival spot, the full
     /// map's arrow): not one carried on by the minimap's scroll.
     pub island_sure: Option<Instant>,
+    /// Since when looks at the minimap have come to no place (in the Sanctum, on the island): None while pinned.
+    pub unpinned_since: Option<Instant>,
+    pub island_unpinned_since: Option<Instant>,
     pub sanctum_ok_time: Option<Instant>,
     pub island_pose: Option<MapPose>,
     pub last_island_search: Option<Instant>,
@@ -1035,6 +1038,8 @@ impl Engine {
             island_player: None,
             island_time: None,
             island_sure: None,
+            unpinned_since: None,
+            island_unpinned_since: None,
             sanctum_ok_time: None,
             island_pose: None,
             last_island_search: None,
