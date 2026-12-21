@@ -758,17 +758,20 @@ impl Core {
     ) {
         let sleep = |m: u64| std::thread::sleep(Duration::from_millis(m));
         let s = self.settings().clone();
-        // debug frames turned off: the ones saved go
-        if s.save_debug_frames {
+        // pictures for a problem report are kept while the helper's own switch or aLogs' Diagnostic mode is on
+        // (diagnostics.rs); both off: the ones kept go
+        crate::diagnostics::set_own(s.save_debug_frames);
+        if crate::diagnostics::on() {
             self.debug_cleared = false;
         } else if !self.debug_cleared {
             self.debug_cleared = true;
-            let dir = crate::settings::dir().join("debug");
-            if dir.exists() {
-                std::thread::spawn(move || match std::fs::remove_dir_all(&dir) {
-                    Ok(()) => crate::log::write("debug frames off: removed the saved ones"),
-                    Err(e) => crate::log::write(&format!("debug frames: {e}")),
-                });
+            for dir in [crate::settings::dir().join("debug"), crate::proof::dir()] {
+                if dir.exists() {
+                    std::thread::spawn(move || match std::fs::remove_dir_all(&dir) {
+                        Ok(()) => crate::log::write("diagnostic pictures off: removed the kept ones"),
+                        Err(e) => crate::log::write(&format!("diagnostic pictures: {e}")),
+                    });
+                }
             }
         }
         self.hook.poll();

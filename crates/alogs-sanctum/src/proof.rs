@@ -1,8 +1,9 @@
 //! Proof of what the helper saw, for a player's problem report: the minimap as it was at the moments a report asks
 //! about (no place found for a while, a layout taken by the minimap or dropped, no layout found, a place that jumped).
 //! The minimap alone, as the game drew it, a few of each kind and ten in all, in `report\` beside the log; aLogs'
-//! Send logs takes that folder's newest files. Kept always: there is no switch to turn on first, and nothing to
-//! reproduce. Each picture has a line in log.txt with the same name and what was read off it.
+//! Send logs takes that folder's newest files. Kept only while the helper's own switch or aLogs' Diagnostic mode is
+//! on (diagnostics.rs): off, nothing is kept. They are kept at the moment itself, so a player who has the mode on
+//! has nothing to reproduce. Each picture has a line in log.txt with the same name and what was read off it.
 //!
 //! The minimap shows no name and nothing of an account. Nothing else of the screen is ever kept here.
 
@@ -29,7 +30,7 @@ pub fn dir() -> PathBuf {
 /// picture is written on a thread of its own, behind the others. Not more often than the kind allows.
 pub fn keep(kind: &'static str, minimap: &Mat, layout: Option<i64>, note: &str) {
     let Some(&(_, most, every)) = KINDS.iter().find(|k| k.0 == kind) else { return };
-    if minimap.w == 0 || minimap.h == 0 {
+    if minimap.w == 0 || minimap.h == 0 || !crate::diagnostics::on() {
         return;
     }
     {

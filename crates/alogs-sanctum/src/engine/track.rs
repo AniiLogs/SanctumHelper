@@ -254,7 +254,7 @@ impl Core {
                 self.sh.emit_status();
                 return;
             }
-            if log_now && self.settings().save_debug_frames {
+            if log_now && crate::diagnostics::on() {
                 self.save_debug(&mm, if pos.is_none() { "minimap_rejected" } else { "minimap_ok" });
             }
             if let Some(p) = pos {
@@ -431,7 +431,7 @@ impl Core {
             crate::log::write(&format!("{info} -> {}{}", if ip.is_none() { "rejected" } else { "ok" }, if self.odo_still { " (standing still)" } else { "" }));
             // the island's weak spots (mostly by the Sanctum doors): their minimap pictures, to see what's there
             let weak = ip.is_none() || self.island_tracker().last_score < WEAK_COLOUR;
-            if weak && self.settings().save_debug_frames {
+            if weak && crate::diagnostics::on() {
                 self.save_debug_with(mm, if ip.is_none() { "island_rejected" } else { "island_weak" }, &info);
             }
         }

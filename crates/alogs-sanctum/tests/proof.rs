@@ -10,6 +10,12 @@ fn a_picture_is_kept_with_its_line_in_the_log_and_not_one_a_look() {
     unsafe { std::env::set_var("SANCTUM_DIR", &dir) };
     let mut minimap = Mat::new(210, 210, 3);
     minimap.data.iter_mut().enumerate().for_each(|(i, v)| *v = (i % 251) as u8);
+    // neither the helper's own switch nor aLogs' Diagnostic mode: nothing is kept, and the log has no line of it
+    proof::keep("layout", &minimap, Some(53), "kept with the switches off");
+    std::thread::sleep(std::time::Duration::from_millis(300));
+    assert!(!proof::dir().exists() && !std::fs::read_to_string(log::path()).unwrap_or_default().contains("switches off"));
+    // the helper's own switch on (aLogs' is read from hosted\diagnostics.json: diagnostics.rs has its own test)
+    alogs_sanctum::diagnostics::set_own(true);
     // three looks in a row with no place: one picture (the next is due five seconds on)
     for _ in 0..3 {
         proof::keep("lost", &minimap, Some(53), "no place in Layout 53 for 1 s: off 9.1 over 0.42");

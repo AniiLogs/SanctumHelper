@@ -474,7 +474,7 @@ impl Core {
             }
         } else if self.last_pose.is_some() && self.doors.last_map_open && since(self.last_pose_time) < 0.4 {
             pose = self.last_pose.clone(); // brief miss (animation, cursor over the map): keep the last fit
-        } else if self.settings().save_debug_frames
+        } else if crate::diagnostics::on()
             && let Some(f) = frame
         {
             self.save_debug(f, "nomatch");
