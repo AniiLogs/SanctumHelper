@@ -13,7 +13,10 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 # Lost Sanctum layouts, plus 3005 = the Egg Heist team-mode island around them.
 # Season 2 (game build 1.2.4157649) adds 20061-20062 and 20071-20080 to the Nightmare/Chaos pools (rob_egg_born_data 3005).
-SCENES = list(range(20031, 20063)) + list(range(20071, 20081)) + [3005]
+# 20100 (a test Sanctum) and 29999 ("special reward, six key rooms") have rooms and a map in the files but are in no
+# pool (build 4192295): kept in case the game turns them on (it can change its pools at sign-in without a new build).
+# 20063 has rooms but no map picture in the files.
+SCENES = list(range(20031, 20063)) + list(range(20071, 20081)) + [20100, 29999, 3005]
 
 
 def bundles(game):

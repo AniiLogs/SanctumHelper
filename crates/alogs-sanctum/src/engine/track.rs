@@ -171,20 +171,28 @@ impl Core {
             }
             // A wrong layout never matches. Only frames that show plenty of floor count (and not island-like ones: the
             // player may be walking out onto the island).
+            // (The map's colours fitting nowhere at all is the plainest sign of a wrong layout, and unknown in a right
+            // one: NOWHERE seconds of that are enough. A place that fits but is not told apart is no misfit by itself.)
+            let nowhere = self.minimap.last_info.starts_with("minimap: its colours fit nowhere");
             if pos.is_some() {
-                self.misfit_since = None;
+                (self.misfit_since, self.nowhere_since) = (None, None);
             } else if island_like || !self.hud_visible || self.minimap.last_info.starts_with("minimap: too little") {
                 // says nothing about the layout
-            } else if self.misfit_since.is_none() {
-                self.misfit_since = Some(now);
+            } else {
+                self.misfit_since.get_or_insert(now);
+                if nowhere {
+                    self.nowhere_since.get_or_insert(now);
+                } else {
+                    self.nowhere_since = None;
+                }
             }
-            if self.misfit_since.is_some_and(|m| m.elapsed().as_secs_f64() > 30.0)
+            if (self.misfit_since.is_some_and(|m| m.elapsed().as_secs_f64() > 30.0) || self.nowhere_since.is_some_and(|m| m.elapsed().as_secs_f64() > NOWHERE))
                 && self.settings().forced_layout == 0
                 && self.current_layout.is_some()
                 && self.layout_source != GAME_LOG_SOURCE
             {
-                crate::log::write(&format!("{} hasn't matched the minimap for 30 s: identifying the layout again, every difficulty", self.current_layout.as_ref().unwrap().title()));
-                self.misfit_since = None;
+                crate::log::write(&format!("{} hasn't matched the minimap for {:.0} s ({}): identifying the layout again, every difficulty", self.current_layout.as_ref().unwrap().title(), since(self.misfit_since), self.minimap.last_info));
+                (self.misfit_since, self.nowhere_since) = (None, None);
                 self.current_layout = None;
                 self.layout_source.clear();
                 self.last_pose = None;
@@ -777,6 +785,9 @@ impl Core {
         Some(scored[0].0)
     }
 }
+
+/// The layout's map fitting the minimap nowhere at all for this long (seconds) is a wrong layout.
+const NOWHERE: f64 = 8.0;
 
 /// Below this the island's colour match is weak: its spot may be a look-alike, so the paths are looked at too.
 const WEAK_COLOUR: f64 = 0.55;

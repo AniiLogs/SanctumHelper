@@ -25,6 +25,8 @@ pub struct Room {
     #[serde(rename = "imgRect")]
     pub img_rect: Option<Vec<f64>>,
     pub door: Option<Door>,
+    /// A key room no corridor leads to: reached only by a key room portal (`Marker::kind` "key_portal").
+    pub portal: bool,
     pub world: Vec<f64>,
     pub img: Vec<f64>,
     pub yaw: f64,
@@ -39,6 +41,8 @@ pub struct Marker {
     pub group: String,
     pub world: Vec<f64>,
     pub img: Vec<f64>,
+    /// A key room portal's spot is under water (the game's own tag on it).
+    pub underwater: bool,
 }
 
 #[derive(Clone, Debug, Default, Deserialize)]
@@ -150,6 +154,14 @@ impl Layout {
             (Some(x), Some(y)) => x.id != y.id && x.prefab == y.prefab && { let d = (x.yaw - y.yaw).rem_euclid(360.0); !(1.0..=359.0).contains(&d) },
             _ => false,
         }
+    }
+
+    /// The same spot in every other room built and turned like the one `p` is in (map-art px): there the map looks as
+    /// it does at `p`, as far as the room goes.
+    pub fn same_spots(&self, p: (f64, f64)) -> Vec<(f64, f64)> {
+        let Some(here) = self.room_at(p) else { return vec![] };
+        self.rooms.iter().filter(|r| r.id != here.id && r.prefab == here.prefab && { let d = (r.yaw - here.yaw).rem_euclid(360.0); !(1.0..=359.0).contains(&d) })
+            .map(|r| (p.0 + r.img[0] - here.img[0], p.1 + r.img[1] - here.img[1])).collect()
     }
 
     pub fn nest_count(&self) -> usize {

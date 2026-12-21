@@ -41,6 +41,11 @@ enum Art {
 }
 
 impl Sheet {
+    /// Its middle, and how far a search from there must reach to cover all of it.
+    pub fn middle(&self) -> (P2, i32) {
+        ((self.w as f64 / 2.0, self.h as f64 / 2.0), (self.w.max(self.h) / 2) as i32 + 8)
+    }
+
     /// The island's.
     pub fn whole(art: Arc<Mat>) -> Sheet {
         Sheet { w: art.w, h: art.h, art: Art::Whole(art), size: 1.0 }
@@ -220,6 +225,20 @@ pub fn camera(minimap: &Mat, near: Option<f64>) -> Option<f64> {
     Some((best.0 as f64 + sum / by).rem_euclid(360.0))
 }
 
+/// The way the camera looks where the cone's edges don't show (white on a white floor, `camera`): of the ways near
+/// `was`, the one with which the art fits best where the player is followed (`near`), if it fits at all.
+pub fn camera_by_fit(minimap: &Mat, ui: f64, zoom: f64, was: f64, art: &Sheet, near: P2) -> Option<f64> {
+    let fits = |way: f64| Look::new(minimap, ui, zoom, Some(way)).expected(art, near, 6);
+    let mut best = (-4..=4).map(|k| was + f64::from(k) * 12.0).map(|w| (w, fits(w))).min_by(|a, b| a.1.off.total_cmp(&b.1.off))?;
+    for way in [best.0 - 6.0, best.0 + 6.0] {
+        let fit = fits(way);
+        if fit.off < best.1.off {
+            best = (way, fit);
+        }
+    }
+    best.1.followed().then_some(best.0.rem_euclid(360.0))
+}
+
 /// Surely drawn over the map: darker than the veil lets anything be, as white as no art under it, or a colour stronger
 /// than any of the art's through it (icons, their frames, the player's arrow). What is missed here is off by more than
 /// MOST and counts little.
@@ -238,7 +257,7 @@ const NOTHING: f32 = 8.0;
 const NOTHING_SEEN: f32 = 3.0;
 /// Points are this many art pixels apart, and never more than ROOM of them.
 const EVERY: i32 = 3;
-const ROOM: usize = 1536;
+const ROOM: usize = 2048;
 
 /// A point of the minimap: where it is from the middle in art pixels, the art's colour worked back from it, and how
 /// much of that colour the picture holds (less under the cone).
@@ -252,11 +271,18 @@ struct Point {
     not_art: bool,
 }
 
+fn slice_of(p: &Point) -> u8 {
+    let way = f64::from(p.x).atan2(f64::from(p.y)).to_degrees().rem_euclid(360.0);
+    ((way / (360.0 / PARTS as f64)) as usize % PARTS) as u8
+}
+
 /// The minimap's points, ready to compare.
 pub struct Look {
     points: Vec<Point>,
     /// For each point one two steps on, or itself.
     beside: Vec<u32>,
+    /// The slice of the minimap each point is in (PARTS of them, like a cake's).
+    slice: Vec<u8>,
     /// The furthest one, in art pixels.
     half: i32,
     /// The same at a quarter of the size, for the whole map.
@@ -343,7 +369,8 @@ impl Look {
             let ways = if i % 2 == 0 { [(2, 0), (0, 2)] } else { [(0, 2), (2, 0)] };
             ways.iter().map(|(x, y)| index[spot(p.x + x * EVERY, p.y + y * EVERY)]).find(|i| *i != u32::MAX).unwrap_or(i as u32)
         }).collect();
-        Look { half: (r * OUT / by) as i32 + 1, quarter: if search { points(1, by * QUARTER as f64, 2.0) } else { vec![] }, points: fine, beside }
+        let slice = fine.iter().map(slice_of).collect();
+        Look { half: (r * OUT / by) as i32 + 1, quarter: if search { points(1, by * QUARTER as f64, 2.0) } else { vec![] }, points: fine, beside, slice }
     }
 
     /// Enough of the map shows to compare.
@@ -417,9 +444,14 @@ impl Look {
 
     /// As `off`, from every third point and by colour alone: enough to choose where to look closely.
     fn roughly_off(&self, p: &Patch, x: i32, y: i32) -> f32 {
+        self.roughly(p, x, y, 3)
+    }
+
+    /// ...from every `nth` point.
+    fn roughly(&self, p: &Patch, x: i32, y: i32, nth: usize) -> f32 {
         let shift = (y * p.side + x) * 4;
         let mut sum = 0.0f32;
-        for (&i, v) in p.at.iter().zip(&self.points).step_by(3) {
+        for (&i, v) in p.at.iter().zip(&self.points).step_by(nth) {
             let c = &p.data[(i + shift) as usize..][..4];
             let d = [0, 1, 2].map(|k| f32::from(c[k]) - v.art[k]);
             sum += if c[3] < 200 {
@@ -507,7 +539,59 @@ impl Look {
         let held = [(-6, 0), (6, 0), (0, -6), (0, 6), (-4, -4), (4, -4), (-4, 4), (4, 4), (-6, -2), (6, 2), (-2, -6), (2, 6), (-6, 2), (6, -2), (-2, 6), (2, -6)].map(|(dx, dy)| self.off(patch, x + dx, y + dy).sqrt()).into_iter().fold(f32::MAX, f32::min) - off.sqrt();
         Fit { at: (f64::from(cx + x) + 0.5 + fx, f64::from(cy + y) + 0.5 + fy), off: f64::from(off).sqrt(), held: f64::from(held), over: f64::from(over).sqrt(), share: f64::from(share) }
     }
+
+    /// How far off the art is at the best other place close by, 7 to RIVAL pixels from `at`: a search takes places this
+    /// close for one, yet a row of pillars or a long wall can fit as well a few metres on.
+    pub fn rival(&self, art: &Sheet, at: P2) -> f64 {
+        self.rival_under(art, at, None)
+    }
+
+    /// As `rival`, when all that is asked is whether one is off by less than `under`: looked for with fewer points, and
+    /// one far above it is not followed downhill. Half the work, for every fourth look while following.
+    fn rival_under(&self, art: &Sheet, at: P2, under: Option<f32>) -> f64 {
+        let (nth, kept) = if under.is_some() { (6, 12) } else { (3, 8) };
+        let (cx, cy) = ((at.0 - 0.5).round() as i32, (at.1 - 0.5).round() as i32);
+        let patch = &self.patch(art, (cx, cy), RIVAL);
+        let mut rough: Vec<(f32, i32, i32)> = (-RIVAL..=RIVAL).step_by(3).flat_map(|y| (-RIVAL..=RIVAL).step_by(3).map(move |x| (x, y)))
+            .filter(|(x, y)| (49..=RIVAL * RIVAL).contains(&(x * x + y * y))).map(|(x, y)| (self.roughly(patch, x, y, nth), x, y)).collect();
+        rough.sort_by(|a, b| a.0.total_cmp(&b.0));
+        // the few best of them closely, each downhill as far as it stays away
+        let mut least = f32::MAX;
+        for &(_, x, y) in rough.iter().take(kept) {
+            let mut best = (self.off(patch, x, y), x, y);
+            let far = under.is_some_and(|u| best.0.sqrt() > u * 1.5);
+            for _ in 0..if far { 0 } else { 4 } {
+                let (b, bx, by) = best;
+                for (dx, dy) in [(0, -1), (-1, 0), (1, 0), (0, 1)] {
+                    let (x, y) = (bx + dx, by + dy);
+                    if x * x + y * y >= 49 && x.abs() <= RIVAL && y.abs() <= RIVAL {
+                        let s = self.off(patch, x, y);
+                        if s < best.0 {
+                            best = (s, x, y);
+                        }
+                    }
+                }
+                if best.0 >= b {
+                    break;
+                }
+            }
+            least = least.min(best.0);
+            if under.is_some_and(|u| least.sqrt() < u) {
+                break;
+            }
+        }
+        least.sqrt().into()
+    }
+
+    /// No other place close by fits as well as this one (`rival`, FOUND).
+    pub fn alone(&self, art: &Sheet, fit: &Fit) -> bool {
+        let least = fit.off * FOUND.1;
+        self.rival_under(art, fit.at, Some(least as f32)) >= least
+    }
 }
+
+/// How far a rival close by is looked for (`rival`), in the sheet's pixels: as far as a search takes for one place.
+const RIVAL: i32 = 30;
 
 /// While following, a place is worth this much less a pixel away from where the player is expected: on bare ground,
 /// where everything looks alike, the map then keeps still instead of jumping about.
@@ -539,9 +623,9 @@ impl Fit {
         self.over <= FOLLOWED && self.share >= SHOWS
     }
 
-    /// The ground differs a few pixels away: the place is held by what shows, not only by where it was.
-    pub fn firm(&self) -> bool {
-        self.held >= 0.2
+    /// The ground pins the place down (HOLDS): it is held by what shows, not only by where it was.
+    pub fn holds(&self) -> bool {
+        self.held >= HOLDS.0 + HOLDS.1 * (self.off - 2.0).max(0.0)
     }
 
     /// As the scores of vision.rs' trackers go: 1 the same, about 0.8 the usual right place, 0.4 nothing alike.
@@ -551,13 +635,18 @@ impl Fit {
 }
 
 /// Followed while the art is no further off than this: half the minimap may be covered (fog over land not yet explored).
-const FOLLOWED: f64 = 8.5;
+pub const FOLLOWED: f64 = 8.5;
 /// The least of the minimap that must show the map's art.
 const SHOWS: f64 = 0.2;
 
-/// A place found by a whole search is taken when the art is no further off than this, and the next best place further by
-/// this many times and levels.
-const FOUND: (f64, f64, f64) = (8.5, 1.42, 1.1);
+/// A place found by a search is taken when the art is no further off than this, the next best place further by this many
+/// times, and the place holds (HOLDS) by this many times what it must.
+const FOUND: (f64, f64, f64) = (8.5, 1.06, 1.0);
+/// ...or by this much, when two searches a little way apart agree (Found::again).
+const LIKELY: (f64, f64, f64) = (9.0, 1.06, 0.6);
+/// A place holds when the art is further off a few pixels away (Fit::held) by this much, and this much more for each
+/// level it is off beyond 2. This is what tells a right place from a wrong one (measure.rs `margins`).
+const HOLDS: (f64, f64) = (0.2, 0.03);
 /// The small copy for a whole search is this many times smaller.
 const QUARTER: usize = 4;
 
@@ -602,8 +691,11 @@ impl Grid {
         out
     }
 
+    /// (A look is a few rows of the grid: the empty ones stay empty.)
     fn forward(&self, mut a: Vec<Complex32>) -> Vec<Complex32> {
-        self.rows[0].process(&mut a);
+        for row in a.chunks_exact_mut(self.w).filter(|r| r.iter().any(|v| v.re != 0.0 || v.im != 0.0)) {
+            self.rows[0].process(row);
+        }
         let mut t = Grid::over(&a, self.w, self.h);
         self.columns[0].process(&mut t);
         t
@@ -649,28 +741,80 @@ pub struct Found {
     pub at: P2,
     pub off: f64,
     pub next: f64,
+    /// As Fit's.
+    pub held: f64,
+    pub over: f64,
+    pub share: f64,
+    /// Where the next best place is, and how far off the best other place close by (`Look::rival`; looked for only when
+    /// all else is sure).
+    pub other: Option<P2>,
+    pub rival: f64,
+    /// How far off the next best place is where the map has art (Fit::over).
+    pub next_over: f64,
 }
 
 impl Found {
-    pub fn sure(&self) -> bool {
-        self.off <= FOUND.0 && self.next >= self.off * FOUND.1 && self.next >= self.off + FOUND.2
+    fn of(all: &[Fit]) -> Option<Found> {
+        let best = all.first()?;
+        let next = all.iter().find(|s| (s.at.0 - best.at.0).hypot(s.at.1 - best.at.1) > 24.0);
+        Some(Found { at: best.at, off: best.off, held: best.held, over: best.over, share: best.share, next: next.map_or(f64::from(MOST), |n| n.off), other: next.map(|n| n.at), rival: f64::MAX, next_over: next.map_or(f64::from(MOST), |n| n.over) })
     }
 
+    /// With the best other place close by looked at, when all else is sure.
+    fn alone(self, look: &Look, art: &Sheet) -> Found {
+        if self.sure() { Found { rival: look.rival(art, self.at), ..self } } else { self }
+    }
+
+    fn passes(&self, (off, times, holds): (f64, f64, f64)) -> bool {
+        self.off <= off && self.over <= off && self.share >= SHOWS && self.next >= self.off * times && self.held >= holds * (HOLDS.0 + HOLDS.1 * (self.off - 2.0).max(0.0))
+    }
+
+    pub fn sure(&self) -> bool {
+        self.passes(FOUND) && self.rival >= self.off * FOUND.1
+    }
+
+
+    /// Not sure by itself, but an earlier search `dt` seconds before said the same, seen from somewhere else: a look-alike
+    /// would have to lie the same way from a second look-alike. `fastest`: the sheet's pixels anyone gets in a second.
+    pub fn again(&self, before: &Found, dt: f64, fastest: f64) -> bool {
+        let gone = (self.at.0 - before.at.0).hypot(self.at.1 - before.at.1);
+        self.passes(LIKELY) && before.passes(LIKELY) && (APART..APART + fastest * dt).contains(&gone)
+    }
+
+    /// Fits and holds, whatever else fits as well: worth asking what else does.
+    pub fn passes_but_next(&self) -> bool {
+        Found { next: f64::MAX, ..*self }.passes(LIKELY)
+    }
+
+    /// Could be the place: counts with a second look (`again`).
+    pub fn likely(&self) -> bool {
+        self.passes(LIKELY)
+    }
 }
+
+/// Two searches that count as two: this many pixels apart.
+const APART: f64 = 10.0;
 
 impl Look {
     /// The places within `reach` pixels of `near` that fit best, a minimap's width of look-alikes apart, the best first.
     pub fn places_around(&self, art: &Sheet, near: P2, reach: i32) -> Vec<Fit> {
+        self.best_around(art, near, reach, 5, false)
+    }
+
+    /// ...the `most` best of them; `sliced`: chosen with the minimap in PARTS slices like a cake's, a slice off by CAPPED at
+    /// most. Something lying over part of it then spoils those slices alone; as one, the right place can be worse than a
+    /// wrong one.
+    fn best_around(&self, art: &Sheet, near: P2, reach: i32, most: usize, sliced: bool) -> Vec<Fit> {
         let (cx, cy) = ((near.0 - 0.5).round() as i32, (near.1 - 0.5).round() as i32);
         let patch = &self.patch(art, (cx, cy), reach);
         let n = reach / 4;
-        let mut rough: Vec<(f32, i32, i32)> = (-n..=n).flat_map(|y| (-n..=n).map(move |x| (x * 4, y * 4))).map(|(x, y)| (self.roughly_off(patch, x, y), x, y)).collect();
+        let mut rough: Vec<(f32, i32, i32)> = (-n..=n).flat_map(|y| (-n..=n).map(move |x| (x * 4, y * 4))).map(|(x, y)| (if sliced { self.roughly_sliced(patch, x, y) } else { self.roughly_off(patch, x, y) }, x, y)).collect();
         rough.sort_by(|a, b| a.0.total_cmp(&b.0));
         let mut kept: Vec<(i32, i32)> = vec![];
         for &(_, x, y) in &rough {
             if kept.iter().all(|k| (k.0 - x).abs().max((k.1 - y).abs()) >= 10) {
                 kept.push((x, y));
-                if kept.len() >= 5 {
+                if kept.len() >= most {
                     break;
                 }
             }
@@ -678,6 +822,127 @@ impl Look {
         let mut out: Vec<Fit> = kept.into_iter().map(|(x, y)| self.around(art, (near.0 + f64::from(x), near.1 + f64::from(y)), 5)).collect();
         out.sort_by(|a, b| a.off.total_cmp(&b.off));
         out
+    }
+
+    /// As `roughly_off`, the minimap in slices (`best_around`).
+    fn roughly_sliced(&self, p: &Patch, x: i32, y: i32) -> f32 {
+        let shift = (y * p.side + x) * 4;
+        let mut sums = [(0.0f32, 0.0f32); PARTS];
+        for ((&i, v), &part) in p.at.iter().zip(&self.points).zip(&self.slice).step_by(3) {
+            let c = &p.data[(i + shift) as usize..][..4];
+            let d = [0, 1, 2].map(|k| f32::from(c[k]) - v.art[k]);
+            let s = &mut sums[part as usize];
+            s.0 += if c[3] < 200 {
+                3.0 * if v.not_art { NOTHING_SEEN * NOTHING_SEEN } else { NOTHING * NOTHING }
+            } else if v.not_art {
+                3.0 * MOST * MOST
+            } else {
+                ((d[0] * d[0] + d[1] * d[1] + d[2] * d[2]) * v.part * v.part).min(3.0 * MOST * MOST)
+            };
+            s.1 += 1.0;
+        }
+        sums.iter().map(|s| s.0.min(3.0 * CAPPED * CAPPED * s.1)).sum::<f32>() * 3.0 / self.points.len().max(1) as f32
+    }
+
+    /// Within `reach` pixels of `near` (a whole level of a Sanctum, or where the player may have got to): the best place
+    /// and how it stands against the others. Plainly first; in slices too when that is not sure.
+    pub fn search_around(&self, art: &Sheet, near: P2, reach: i32) -> Option<Found> {
+        if !self.useful() {
+            return None;
+        }
+        // both ways, always: with something over part of the minimap the plain look can miss the right place and
+        // be sure of another (2 of 1,270 looks under a panel and thirty marks, measure.rs `margins`, hard)
+        let mut all = self.best_around(art, near, reach, AROUND, false);
+        all.extend(self.best_around(art, near, reach, AROUND, true));
+        all.sort_by(|a, b| a.off.total_cmp(&b.off));
+        // what is sure so far must also be the one place of its kind close by
+        Found::of(&all).map(|f| f.alone(self, art))
+    }
+}
+
+/// Places looked at closely by `search_around`.
+const AROUND: usize = 12;
+/// The slices a search takes the minimap in, and how far off a slice counts at most (grey levels).
+const PARTS: usize = 6;
+const CAPPED: f32 = 8.0;
+
+/// What following by the colours keeps between looks. A place is said only while it is pinned: the ground holds it
+/// (Fit::holds) and no other place close by fits as well (Look::alone). Otherwise it is carried on unseen as the player
+/// was going, for BLIND at most; after UNTOLD without a pin it is looked for anew and nothing counts until a search is
+/// sure of a place (Found::sure), or two of them a little way apart agree (Found::again).
+#[derive(Default)]
+pub struct Pins {
+    /// Looks since the place was last checked against others close by, and what that said.
+    looks: u8,
+    alone: bool,
+    /// Since when the place has not been pinned.
+    loose: Option<f64>,
+    /// Looked for anew.
+    pub sought: bool,
+    /// The last search that was not sure: what it found, when, and on which level.
+    before: Option<(Found, f64, usize)>,
+    searched: f64,
+}
+
+/// A place not pinned is carried on unseen for this long, and looked for anew after this long (seconds).
+pub const BLIND: f64 = 1.0;
+const UNTOLD: f64 = 0.4;
+/// A place this many pixels from where the player was expected is checked against others close by at once.
+const HOP: f64 = 3.0;
+/// Searches are this far apart (seconds): each costs as much as many looks.
+const SEARCH_EVERY: f64 = 0.25;
+
+impl Pins {
+    /// A place just set from outside (a door gone in by, the arrow on the full map): about right, to be found exactly.
+    pub fn seeded(&mut self) {
+        *self = Pins { sought: true, ..Pins::default() };
+    }
+
+    /// Followed on from where it was expected: `fit` from Look::expected. True when it is pinned.
+    pub fn follows(&mut self, look: &Look, art: &Sheet, fit: &Fit, expected: P2, t: f64) -> bool {
+        let hop = (fit.at.0 - expected.0).hypot(fit.at.1 - expected.1) > HOP;
+        self.looks = self.looks.saturating_add(1);
+        let pinned = fit.followed() && fit.holds() && {
+            if hop || self.looks >= 4 || !self.alone {
+                (self.alone, self.looks) = (look.alone(art, fit), 0);
+            }
+            self.alone
+        };
+        if pinned {
+            self.loose = None;
+        } else {
+            self.alone = false;
+            // nothing here looks like the map at all: another level, or the minimap is under something
+            if t - *self.loose.get_or_insert(t) > UNTOLD || !fit.followed() {
+                self.sought = true;
+            }
+        }
+        pinned
+    }
+
+    /// Time for a search (SEARCH_EVERY; `whole`: one over a whole level, four times as far apart).
+    pub fn search_due(&mut self, t: f64, whole: bool) -> bool {
+        let due = t - self.searched >= SEARCH_EVERY * if whole { 4.0 } else { 1.0 } || t < self.searched;
+        if due {
+            self.searched = t;
+        }
+        due
+    }
+
+    /// What a search found, on `level`: true when it is the player's place. `fastest`: the sheet's pixels anyone gets in
+    /// a second.
+    pub fn found(&mut self, f: &Found, sure: bool, level: usize, t: f64, fastest: f64) -> bool {
+        let again = self.before.is_some_and(|(b, t0, l)| l == level && t - t0 < 3.0 && f.again(&b, t - t0, fastest));
+        if sure || again {
+            *self = Pins { alone: true, ..Pins::default() };
+            return true;
+        }
+        // kept until the player has got far enough from it to count as a second look
+        let keep = self.before.is_some_and(|(b, t0, l)| l == level && t - t0 < 3.0 && b.likely() && (f.at.0 - b.at.0).hypot(f.at.1 - b.at.1) < APART);
+        if !keep {
+            self.before = Some((*f, t, level));
+        }
+        false
     }
 }
 
@@ -699,7 +964,7 @@ impl Doubts {
         let best = *all.first()?;
         let elsewhere = (best.at.0 - fit.at.0).hypot(best.at.1 - fit.at.1) > 8.0;
         let clear = |than: f64| than >= best.off * 1.2 + 0.2;
-        (elsewhere && best.followed() && best.firm() && clear(fit.off) && clear(next_best(&all))).then_some(best)
+        (elsewhere && best.followed() && best.holds() && clear(fit.off) && clear(next_best(&all)) && look.alone(sheet, &best)).then_some(best)
     }
 }
 
@@ -709,53 +974,98 @@ pub fn next_best(all: &[Fit]) -> f64 {
     all.iter().find(|s| (s.at.0 - best.at.0).hypot(s.at.1 - best.at.1) > 16.0).map_or(f64::from(MOST), |n| n.off)
 }
 
-/// Over the whole map: the places that fit best, the best first (`look` from Look::whole).
-pub fn places(look: &Look, art: &Sheet, small: &Small) -> Vec<Fit> {
-    let g = &small.grid;
-    if look.quarter.len() < 60 || !look.useful() {
-        return vec![];
-    }
-    // off(place) = sum of part² (seen - art - shift)², the shift of the colours free but dear: what is needed of the art
-    // at every place are sums of it under the look's points, which are correlations
-    let (mut a, mut b, mut m) = (vec![Complex32::default(); g.w * g.h], vec![Complex32::default(); g.w * g.h], vec![Complex32::default(); g.w * g.h]);
-    let (mut n, mut sum, mut power) = (0.0f32, [0.0f32; 3], 0.0f32);
-    for p in &look.quarter {
-        let w = p.part * p.part;
-        let v = p.art.map(|v| (v - MIDDLE) / SCALE);
-        let i = p.y.rem_euclid(g.h as i32) as usize * g.w + p.x.rem_euclid(g.w as i32) as usize;
-        a[i] = Complex32::new(v[0], v[1]) * w;
-        // red with red, and the squares with the points alone
-        b[i] = Complex32::new(v[2], -0.5) * w;
-        m[i] = Complex32::new(w, 0.0);
-        n += w;
-        (0..3).for_each(|c| sum[c] += w * v[c]);
-        power += w * v.iter().map(|v| v * v).sum::<f32>();
-    }
-    let (a, b, m) = (g.forward(a), g.forward(b), g.forward(m));
-    let k = 1.0 / (g.w * g.h) as f32;
-    let cross = g.back(small.bg.iter().zip(&a).zip(small.rs.iter().zip(&b)).map(|((x, a), (y, b))| (x * a.conj() + y * b.conj()) * k).collect());
-    let bg = g.back(small.bg.iter().zip(&m).map(|(x, m)| x * m.conj() * k).collect());
-    let r = g.back(small.rs.iter().zip(&m).map(|(x, m)| x * m.conj() * k).collect());
-    let mut off = vec![0.0f32; small.w * small.h];
-    for y in 0..small.h {
-        for x in 0..small.w {
-            let i = (y + PAD) * g.w + x + PAD;
-            let by = [bg[i].re, bg[i].im, r[i].re];
-            let shifted = (0..3).map(|c| (sum[c] - by[c]).powi(2)).sum::<f32>() / n;
-            off[y * small.w + x] = power - 2.0 * cross[i].re - shifted * SHIFTED;
+/// A whole search's sums over the art for some of the look's points, at every place of the small copy.
+struct Sums {
+    /// Each place's sum of part² (seen - art)², in the small copy's own units.
+    plain: Vec<f32>,
+    /// The art's colours summed under the points, and the points' own.
+    by: Vec<[f32; 3]>,
+    sum: [f32; 3],
+    n: f32,
+    count: usize,
+}
+
+impl Sums {
+    /// off(place) = sum of part² (seen - art - shift)², the shift of the colours free but dear: what is needed of the art
+    /// at every place are sums of it under the look's points, which are correlations.
+    fn new(points: &mut dyn Iterator<Item = &Point>, small: &Small, shifts: bool) -> Sums {
+        let g = &small.grid;
+        let size = g.w * g.h;
+        let (mut a, mut b, mut m) = (vec![Complex32::default(); size], vec![Complex32::default(); size], vec![Complex32::default(); size]);
+        let (mut n, mut sum, mut power, mut count) = (0.0f32, [0.0f32; 3], 0.0f32, 0);
+        for p in points {
+            let w = p.part * p.part;
+            let v = p.art.map(|v| (v - MIDDLE) / SCALE);
+            let i = p.y.rem_euclid(g.h as i32) as usize * g.w + p.x.rem_euclid(g.w as i32) as usize;
+            a[i] = Complex32::new(v[0], v[1]) * w;
+            // red with red, and the squares with the points alone
+            b[i] = Complex32::new(v[2], -0.5) * w;
+            m[i] = Complex32::new(w, 0.0);
+            n += w;
+            count += 1;
+            (0..3).for_each(|c| sum[c] += w * v[c]);
+            power += w * v.iter().map(|v| v * v).sum::<f32>();
         }
+        let (a, b) = (g.forward(a), g.forward(b));
+        let k = 1.0 / size as f32;
+        let cross = g.back(small.bg.iter().zip(&a).zip(small.rs.iter().zip(&b)).map(|((x, a), (y, b))| (x * a.conj() + y * b.conj()) * k).collect());
+        let at = |o: usize| (o / small.w + PAD) * g.w + o % small.w + PAD;
+        let plain = (0..small.w * small.h).map(|o| power - 2.0 * cross[at(o)].re).collect();
+        // the sums for a shift cost as much again: left out where it is not forgiven
+        let by = if shifts {
+            let m = g.forward(m);
+            let bg = g.back(small.bg.iter().zip(&m).map(|(x, m)| x * m.conj() * k).collect());
+            let r = g.back(small.rs.iter().zip(&m).map(|(x, m)| x * m.conj() * k).collect());
+            (0..small.w * small.h).map(|o| { let i = at(o); [bg[i].re, bg[i].im, r[i].re] }).collect()
+        } else {
+            vec![]
+        };
+        Sums { plain, by, sum, n, count }
     }
-    let mut out: Vec<Fit> = vec![];
+
+    /// How far off each place is, a shift of all the colours forgiven by `forgiven` of it.
+    fn off(&self, forgiven: f32) -> Vec<f32> {
+        self.plain.iter().zip(&self.by).map(|(p, by)| p - (0..3).map(|c| (self.sum[c] - by[c]).powi(2)).sum::<f32>() / self.n.max(1e-6) * forgiven).collect()
+    }
+}
+
+/// The places of the small copy that fit best: with the minimap as one, or (`sliced`) in PARTS slices, a slice off by
+/// CAPPED at most (`best_around`).
+fn spots(look: &Look, small: &Small, sliced: bool) -> Vec<P2> {
+    let mut off = if sliced {
+        let mut all = vec![0.0f32; small.w * small.h];
+        for part in 0..PARTS {
+            let s = Sums::new(&mut look.quarter.iter().filter(|p| slice_of(p) as usize == part), small, false);
+            if s.count < 8 {
+                continue;
+            }
+            let most = CAPPED * CAPPED * 3.0 * s.count as f32 / (SCALE * SCALE);
+            all.iter_mut().zip(&s.plain).for_each(|(a, o)| *a += o.min(most));
+        }
+        all
+    } else {
+        Sums::new(&mut look.quarter.iter(), small, true).off(SHIFTED)
+    };
+    let mut out = vec![];
     for _ in 0..KEPT {
         let Some((i, _)) = off.iter().enumerate().filter(|v| *v.1 < f32::MAX).min_by(|a, b| a.1.total_cmp(b.1)) else { break };
         let (x, y) = (i % small.w, i / small.w);
         let q = QUARTER as f64;
-        out.push(look.around(art, ((x as f64 + 0.5) * q, (y as f64 + 0.5) * q), 5));
+        out.push(((x as f64 + 0.5) * q, (y as f64 + 0.5) * q));
         // the next one from another part of the map
         for y in y.saturating_sub(5)..(y + 6).min(small.h) {
             off[y * small.w + x.saturating_sub(5)..y * small.w + (x + 6).min(small.w)].fill(f32::MAX);
         }
     }
+    out
+}
+
+/// Over the whole map: the places that fit best, the best first (`look` from Look::whole). `sliced`: see `spots`.
+pub fn places(look: &Look, art: &Sheet, small: &Small, sliced: bool) -> Vec<Fit> {
+    if look.quarter.len() < 60 || !look.useful() {
+        return vec![];
+    }
+    let mut out: Vec<Fit> = spots(look, small, sliced).into_iter().map(|at| look.around(art, at, 5)).collect();
     out.sort_by(|a, b| a.off.total_cmp(&b.off));
     out
 }
@@ -767,10 +1077,16 @@ const SHIFTED: f32 = 0.5;
 
 /// Over the whole map: the best place and how it stands against the others.
 pub fn search(look: &Look, art: &Sheet, small: &Small) -> Option<Found> {
-    let all = places(look, art, small);
-    let best = all.first()?;
-    let next = all.iter().find(|s| (s.at.0 - best.at.0).hypot(s.at.1 - best.at.1) > 24.0);
-    Some(Found { at: best.at, off: best.off, next: next.map_or(f64::from(MOST), |n| n.off) })
+    // what is sure so far must also be the one place of its kind close by
+    let mut all = places(look, art, small, false);
+    let first = Found::of(&all)?.alone(look, art);
+    if first.sure() {
+        return Some(first);
+    }
+    // not sure: something may lie over part of the minimap, and the right place not be among these at all
+    all.extend(places(look, art, small, true));
+    all.sort_by(|a, b| a.off.total_cmp(&b.off));
+    Found::of(&all).map(|f| f.alone(look, art))
 }
 
 /// The cone's shape, for drawing minimaps as the game does (measure.rs): how white it is there.
@@ -837,7 +1153,7 @@ mod tests {
             let look = Look::new(&mm, ui, 1.0, Some(seen));
             let near = (at.0 * SANCTUM + 5.0, at.1 * SANCTUM - 4.0);
             let fit = look.expected(&sheet, near, 12);
-            assert!(fit.followed() && fit.firm() && (fit.at.0 / SANCTUM - at.0).hypot(fit.at.1 / SANCTUM - at.1) < 2.5, "{ui}: {fit:?}");
+            assert!(fit.followed() && fit.holds() && (fit.at.0 / SANCTUM - at.0).hypot(fit.at.1 / SANCTUM - at.1) < 2.5, "{ui}: {fit:?}");
             // and stands out against everywhere around
             let all = look.places_around(&sheet, near, 70);
             assert!((all[0].at.0 / SANCTUM - at.0).hypot(all[0].at.1 / SANCTUM - at.1) < 2.5 && next_best(&all) > all[0].off * 1.25, "{ui}: {all:?}");
@@ -852,6 +1168,70 @@ mod tests {
         let right = look.places_around(&Sheet::sanctum(&here), (452.0 * SANCTUM, 389.0 * SANCTUM), 70)[0];
         let wrong = look.places_around(&other, (452.0 * SANCTUM, 389.0 * SANCTUM), 70)[0];
         assert!(wrong.off > right.off * 1.3, "{wrong:?} against {right:?}");
+    }
+
+    /// A corridor 700 px long with nothing beside it: all the minimap shows in its middle.
+    fn corridor() -> Mat {
+        let mut m = Mat::new(900, 900, 4);
+        for y in 410..490 {
+            for x in 100..800 {
+                m.data[(y * 900 + x) * 4..][..4].copy_from_slice(&[190, 195, 205, 255]);
+            }
+        }
+        m
+    }
+
+    #[test]
+    fn a_place_counts_only_where_the_ground_pins_it() {
+        // in a room: found over the whole level, sure, and pinned while followed
+        let art = rooms(1);
+        let sheet = Sheet::sanctum(&art);
+        let at = (452.0, 389.0);
+        let mm = minimap(&art, at, 1.0, 20.0);
+        let look = Look::new(&mm, 1.0, 1.0, camera(&mm, None));
+        let (middle, reach) = sheet.middle();
+        let found = look.search_around(&sheet, middle, reach).unwrap();
+        assert!(found.sure() && (found.at.0 / SANCTUM - at.0).hypot(found.at.1 / SANCTUM - at.1) < 2.5, "{found:?}");
+        let near = (at.0 * SANCTUM + 2.0, at.1 * SANCTUM - 1.0);
+        let fit = look.expected(&sheet, near, 12);
+        let mut pins = Pins::default();
+        assert!(pins.follows(&look, &sheet, &fit, near, 0.0) && !pins.sought, "{fit:?}");
+        // half way down a long corridor the map fits as well a few steps on: nothing holds the place, and after a
+        // moment of that the player is looked for anew
+        let art = corridor();
+        let sheet = Sheet::sanctum(&art);
+        let mm = minimap(&art, (450.0, 450.0), 1.0, 20.0);
+        let look = Look::new(&mm, 1.0, 1.0, camera(&mm, None));
+        let near = (450.0 * SANCTUM, 450.0 * SANCTUM);
+        let fit = look.expected(&sheet, near, 12);
+        assert!(fit.followed() && !(fit.holds() && look.alone(&sheet, &fit)), "{fit:?}");
+        let mut pins = Pins::default();
+        assert!(!pins.follows(&look, &sheet, &fit, near, 0.0) && !pins.sought);
+        assert!(!pins.follows(&look, &sheet, &fit, near, 0.5) && pins.sought);
+        let found = look.search_around(&sheet, near, 200).unwrap();
+        assert!(!found.sure(), "{found:?}");
+        assert!(!pins.found(&found, found.sure(), 0, 1.0, 60.0));
+    }
+
+    #[test]
+    fn a_place_is_found_with_a_quarter_of_the_minimap_covered() {
+        let art = rooms(1);
+        let sheet = Sheet::sanctum(&art);
+        let at = (452.0, 389.0);
+        let mut mm = minimap(&art, at, 1.0, 200.0);
+        // a panel over the quarter to the east
+        let side = mm.w;
+        let half = side as f64 / 2.0;
+        for (i, p) in mm.data.chunks_exact_mut(3).enumerate() {
+            let (dx, dy) = ((i % side) as f64 - half, (i / side) as f64 - half);
+            if dx.hypot(dy) > 0.2 * half && turned(dx.atan2(-dy).to_degrees(), 90.0).abs() < 45.0 {
+                p.copy_from_slice(&[118, 104, 96]);
+            }
+        }
+        let look = Look::new(&mm, 1.0, 1.0, camera(&mm, None));
+        let (middle, reach) = sheet.middle();
+        let found = look.search_around(&sheet, middle, reach).unwrap();
+        assert!(found.sure() && (found.at.0 / SANCTUM - at.0).hypot(found.at.1 / SANCTUM - at.1) < 2.5, "{found:?}");
     }
 
     /// A menu or the bare scene shows no cone, and without one nothing is compared (vision.rs, guess.rs).

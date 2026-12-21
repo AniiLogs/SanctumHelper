@@ -105624,7 +105624,8 @@
        454.9
       ],
       "color": "blue"
-     }
+     },
+     "portal": true
     }
    ],
    "markers": [
@@ -107111,6 +107112,86 @@
       416.3
      ],
      "group": "普通钥匙房"
+    },
+    {
+     "kind": "key_portal",
+     "name": "Key Room Entrance",
+     "room": 3,
+     "world": [
+      234.13,
+      -325.04
+     ],
+     "img": [
+      680.2,
+      1123.1
+     ],
+     "group": "",
+     "height": 4.44,
+     "underwater": false
+    },
+    {
+     "kind": "key_portal",
+     "name": "Key Room Entrance",
+     "room": 6,
+     "world": [
+      350.04,
+      -316.62
+     ],
+     "img": [
+      1856.3,
+      1037.9
+     ],
+     "group": "",
+     "height": 0.44,
+     "underwater": false
+    },
+    {
+     "kind": "key_portal",
+     "name": "Key Room Entrance",
+     "room": 16,
+     "world": [
+      322.88,
+      -307.79
+     ],
+     "img": [
+      1580.7,
+      948.5
+     ],
+     "group": "",
+     "height": 12.69,
+     "underwater": false
+    },
+    {
+     "kind": "key_exit",
+     "name": "Key Room Exit",
+     "room": 17,
+     "world": [
+      118.0,
+      -374.0
+     ],
+     "img": [
+      -498.0,
+      1618.6
+     ],
+     "group": "",
+     "height": 2,
+     "underwater": false
+    },
+    {
+     "kind": "key_exit",
+     "name": "Key Room Exit",
+     "room": 19,
+     "world": [
+      172.0,
+      -270.0
+     ],
+     "img": [
+      49.9,
+      566.0
+     ],
+     "group": "",
+     "height": 2,
+     "underwater": false
     }
    ]
   },
@@ -116957,7 +117038,8 @@
        1800.6
       ],
       "color": "golden"
-     }
+     },
+     "portal": true
     },
     {
      "id": 14,
@@ -116992,7 +117074,8 @@
        1598.0
       ],
       "color": "golden"
-     }
+     },
+     "portal": true
     },
     {
      "id": 15,
@@ -119389,11 +119472,11 @@
      "name": "Ornate Wooden Chest",
      "room": 31,
      "world": [
-      437.01,
+      438.7,
       -69.61
      ],
      "img": [
-      1529.7,
+      1541.1,
       535.5
      ],
      "group": "宝箱G60"
@@ -120545,6 +120628,166 @@
       404.4
      ],
      "group": "奖励G2"
+    },
+    {
+     "kind": "key_portal",
+     "name": "Key Room Entrance",
+     "room": 1,
+     "world": [
+      298.25,
+      -130.25
+     ],
+     "img": [
+      594.5,
+      944.9
+     ],
+     "group": "",
+     "height": 0.25,
+     "underwater": false
+    },
+    {
+     "kind": "key_portal",
+     "name": "Key Room Entrance",
+     "room": 5,
+     "world": [
+      489.29,
+      -151.93
+     ],
+     "img": [
+      1882.1,
+      1091.3
+     ],
+     "group": "",
+     "height": -5.42,
+     "underwater": false
+    },
+    {
+     "kind": "key_portal",
+     "name": "Key Room Entrance",
+     "room": 6,
+     "world": [
+      404.11,
+      -42.15
+     ],
+     "img": [
+      1308.0,
+      350.2
+     ],
+     "group": "",
+     "height": 0.89,
+     "underwater": false
+    },
+    {
+     "kind": "key_portal",
+     "name": "Key Room Entrance",
+     "room": 8,
+     "world": [
+      463.82,
+      -75.66
+     ],
+     "img": [
+      1710.4,
+      576.4
+     ],
+     "group": "",
+     "height": -5.91,
+     "underwater": true
+    },
+    {
+     "kind": "key_portal",
+     "name": "Key Room Entrance",
+     "room": 9,
+     "world": [
+      423.91,
+      -51.84
+     ],
+     "img": [
+      1441.4,
+      415.6
+     ],
+     "group": "",
+     "height": -11.78,
+     "underwater": true
+    },
+    {
+     "kind": "key_exit",
+     "name": "Key Room Exit",
+     "room": 10,
+     "world": [
+      388.0,
+      -258.0
+     ],
+     "img": [
+      1199.4,
+      1807.4
+     ],
+     "group": "",
+     "height": 2,
+     "underwater": false
+    },
+    {
+     "kind": "key_exit",
+     "name": "Key Room Exit",
+     "room": 11,
+     "world": [
+      378.0,
+      -228.0
+     ],
+     "img": [
+      1132.0,
+      1604.9
+     ],
+     "group": "",
+     "height": 2,
+     "underwater": false
+    },
+    {
+     "kind": "key_portal",
+     "name": "Key Room Entrance",
+     "room": 50,
+     "world": [
+      303.44,
+      -190.61
+     ],
+     "img": [
+      629.5,
+      1352.4
+     ],
+     "group": "",
+     "height": 7.68,
+     "underwater": false
+    },
+    {
+     "kind": "key_portal",
+     "name": "Key Room Entrance",
+     "room": 55,
+     "world": [
+      469.39,
+      -209.44
+     ],
+     "img": [
+      1748.0,
+      1479.6
+     ],
+     "group": "",
+     "height": 7.68,
+     "underwater": false
+    },
+    {
+     "kind": "key_portal",
+     "name": "Key Room Entrance",
+     "room": 66,
+     "world": [
+      396.0,
+      -156.0
+     ],
+     "img": [
+      1253.3,
+      1118.8
+     ],
+     "group": "",
+     "height": 0,
+     "underwater": false
     }
    ]
   },
@@ -120825,7 +121068,8 @@
        1142.8
       ],
       "color": "golden"
-     }
+     },
+     "portal": true
     },
     {
      "id": 14,
@@ -120860,7 +121104,8 @@
        465.7
       ],
       "color": "golden"
-     }
+     },
+     "portal": true
     },
     {
      "id": 15,
@@ -123365,11 +123610,11 @@
      "name": "Ornate Wooden Chest",
      "room": 31,
      "world": [
-      441.01,
+      442.7,
       -143.61
      ],
      "img": [
-      1591.2,
+      1601.5,
       666.4
      ],
      "group": "宝箱G60"
@@ -123905,6 +124150,150 @@
       531.5
      ],
      "group": "宝箱G3"
+    },
+    {
+     "kind": "key_portal",
+     "name": "Key Room Entrance",
+     "room": 1,
+     "world": [
+      292.25,
+      -214.25
+     ],
+     "img": [
+      681.8,
+      1101.1
+     ],
+     "group": "",
+     "height": 0.25,
+     "underwater": false
+    },
+    {
+     "kind": "key_portal",
+     "name": "Key Room Entrance",
+     "room": 5,
+     "world": [
+      473.29,
+      -265.93
+     ],
+     "img": [
+      1788.5,
+      1419.1
+     ],
+     "group": "",
+     "height": -5.42,
+     "underwater": false
+    },
+    {
+     "kind": "key_portal",
+     "name": "Key Room Entrance",
+     "room": 6,
+     "world": [
+      341.85,
+      -194.11
+     ],
+     "img": [
+      985.0,
+      977.1
+     ],
+     "group": "",
+     "height": 0.89,
+     "underwater": false
+    },
+    {
+     "kind": "key_portal",
+     "name": "Key Room Entrance",
+     "room": 8,
+     "world": [
+      463.66,
+      -140.18
+     ],
+     "img": [
+      1729.6,
+      645.3
+     ],
+     "group": "",
+     "height": -5.91,
+     "underwater": true
+    },
+    {
+     "kind": "key_portal",
+     "name": "Key Room Entrance",
+     "room": 9,
+     "world": [
+      460.66,
+      -215.06
+     ],
+     "img": [
+      1711.3,
+      1106.1
+     ],
+     "group": "",
+     "height": -12,
+     "underwater": false
+    },
+    {
+     "kind": "key_exit",
+     "name": "Key Room Exit",
+     "room": 10,
+     "world": [
+      418.0,
+      -232.0
+     ],
+     "img": [
+      1450.5,
+      1210.3
+     ],
+     "group": "",
+     "height": 2,
+     "underwater": false
+    },
+    {
+     "kind": "key_exit",
+     "name": "Key Room Exit",
+     "room": 11,
+     "world": [
+      252.0,
+      -112.0
+     ],
+     "img": [
+      435.8,
+      471.9
+     ],
+     "group": "",
+     "height": 2,
+     "underwater": false
+    },
+    {
+     "kind": "key_portal",
+     "name": "Key Room Entrance",
+     "room": 30,
+     "world": [
+      400.0,
+      -280.0
+     ],
+     "img": [
+      1340.5,
+      1505.7
+     ],
+     "group": "",
+     "height": 0,
+     "underwater": false
+    },
+    {
+     "kind": "key_portal",
+     "name": "Key Room Entrance",
+     "room": 50,
+     "world": [
+      308.61,
+      -290.56
+     ],
+     "img": [
+      781.8,
+      1570.6
+     ],
+     "group": "",
+     "height": 7.68,
+     "underwater": false
     }
    ]
   },
@@ -124134,7 +124523,8 @@
        645.8
       ],
       "color": "golden"
-     }
+     },
+     "portal": true
     },
     {
      "id": 10,
@@ -124186,7 +124576,8 @@
        831.6
       ],
       "color": "golden"
-     }
+     },
+     "portal": true
     },
     {
      "id": 12,
@@ -127053,6 +127444,166 @@
       552.7
      ],
      "group": "水下奖励G2"
+    },
+    {
+     "kind": "key_exit",
+     "name": "Key Room Exit",
+     "room": 2,
+     "world": [
+      290.0,
+      -100.0
+     ],
+     "img": [
+      375.5,
+      713.6
+     ],
+     "group": "",
+     "height": 2,
+     "underwater": false
+    },
+    {
+     "kind": "key_exit",
+     "name": "Key Room Exit",
+     "room": 5,
+     "world": [
+      512.0,
+      -130.0
+     ],
+     "img": [
+      1748.9,
+      899.4
+     ],
+     "group": "",
+     "height": 2,
+     "underwater": false
+    },
+    {
+     "kind": "key_portal",
+     "name": "Key Room Entrance",
+     "room": 6,
+     "world": [
+      412.71,
+      -196.07
+     ],
+     "img": [
+      1134.6,
+      1308.6
+     ],
+     "group": "",
+     "height": -5.42,
+     "underwater": false
+    },
+    {
+     "kind": "key_portal",
+     "name": "Key Room Entrance",
+     "room": 32,
+     "world": [
+      457.29,
+      -93.93
+     ],
+     "img": [
+      1410.4,
+      676.0
+     ],
+     "group": "",
+     "height": -5.42,
+     "underwater": false
+    },
+    {
+     "kind": "key_portal",
+     "name": "Key Room Entrance",
+     "room": 37,
+     "world": [
+      335.85,
+      -232.11
+     ],
+     "img": [
+      659.1,
+      1531.8
+     ],
+     "group": "",
+     "height": 0.89,
+     "underwater": false
+    },
+    {
+     "kind": "key_portal",
+     "name": "Key Room Entrance",
+     "room": 57,
+     "world": [
+      416.0,
+      -52.0
+     ],
+     "img": [
+      1155.0,
+      416.3
+     ],
+     "group": "",
+     "height": 0,
+     "underwater": false
+    },
+    {
+     "kind": "key_portal",
+     "name": "Key Room Entrance",
+     "room": 58,
+     "world": [
+      373.75,
+      -147.75
+     ],
+     "img": [
+      893.6,
+      1009.3
+     ],
+     "group": "",
+     "height": 0.25,
+     "underwater": false
+    },
+    {
+     "kind": "key_portal",
+     "name": "Key Room Entrance",
+     "room": 108,
+     "world": [
+      318.56,
+      -147.39
+     ],
+     "img": [
+      552.2,
+      1007.1
+     ],
+     "group": "",
+     "height": 7.68,
+     "underwater": false
+    },
+    {
+     "kind": "key_portal",
+     "name": "Key Room Entrance",
+     "room": 109,
+     "world": [
+      456.0,
+      -132.0
+     ],
+     "img": [
+      1402.4,
+      911.8
+     ],
+     "group": "",
+     "height": 0,
+     "underwater": false
+    },
+    {
+     "kind": "key_portal",
+     "name": "Key Room Entrance",
+     "room": 111,
+     "world": [
+      332.71,
+      -86.07
+     ],
+     "img": [
+      639.7,
+      627.3
+     ],
+     "group": "",
+     "height": -5.42,
+     "underwater": false
     }
    ]
   },
@@ -127282,7 +127833,8 @@
        1053.5
       ],
       "color": "golden"
-     }
+     },
+     "portal": true
     },
     {
      "id": 10,
@@ -127334,7 +127886,8 @@
        584.0
       ],
       "color": "golden"
-     }
+     },
+     "portal": true
     },
     {
      "id": 12,
@@ -130055,6 +130608,150 @@
       1317.3
      ],
      "group": "水下奖励G2"
+    },
+    {
+     "kind": "key_exit",
+     "name": "Key Room Exit",
+     "room": 2,
+     "world": [
+      270.0,
+      -150.0
+     ],
+     "img": [
+      314.2,
+      1117.7
+     ],
+     "group": "",
+     "height": 2,
+     "underwater": false
+    },
+    {
+     "kind": "key_exit",
+     "name": "Key Room Exit",
+     "room": 5,
+     "world": [
+      492.0,
+      -70.0
+     ],
+     "img": [
+      1638.0,
+      648.2
+     ],
+     "group": "",
+     "height": 2,
+     "underwater": false
+    },
+    {
+     "kind": "key_portal",
+     "name": "Key Room Entrance",
+     "room": 32,
+     "world": [
+      412.71,
+      -136.07
+     ],
+     "img": [
+      1165.2,
+      1035.9
+     ],
+     "group": "",
+     "height": -5.42,
+     "underwater": false
+    },
+    {
+     "kind": "key_portal",
+     "name": "Key Room Entrance",
+     "room": 37,
+     "world": [
+      335.85,
+      -232.11
+     ],
+     "img": [
+      706.9,
+      1599.5
+     ],
+     "group": "",
+     "height": 0.89,
+     "underwater": false
+    },
+    {
+     "kind": "key_portal",
+     "name": "Key Room Entrance",
+     "room": 38,
+     "world": [
+      416.16,
+      -201.91
+     ],
+     "img": [
+      1185.8,
+      1422.3
+     ],
+     "group": "",
+     "height": -11.78,
+     "underwater": true
+    },
+    {
+     "kind": "key_portal",
+     "name": "Key Room Entrance",
+     "room": 57,
+     "world": [
+      426.0,
+      -42.0
+     ],
+     "img": [
+      1244.4,
+      483.9
+     ],
+     "group": "",
+     "height": 0,
+     "underwater": false
+    },
+    {
+     "kind": "key_portal",
+     "name": "Key Room Entrance",
+     "room": 58,
+     "world": [
+      373.75,
+      -117.75
+     ],
+     "img": [
+      932.9,
+      928.4
+     ],
+     "group": "",
+     "height": 0.25,
+     "underwater": false
+    },
+    {
+     "kind": "key_portal",
+     "name": "Key Room Entrance",
+     "room": 108,
+     "world": [
+      301.44,
+      -82.61
+     ],
+     "img": [
+      501.7,
+      722.2
+     ],
+     "group": "",
+     "height": 7.68,
+     "underwater": false
+    },
+    {
+     "kind": "key_portal",
+     "name": "Key Room Entrance",
+     "room": 111,
+     "world": [
+      262.71,
+      -196.07
+     ],
+     "img": [
+      270.8,
+      1388.0
+     ],
+     "group": "",
+     "height": -5.42,
+     "underwater": false
     }
    ]
   },
@@ -131083,7 +131780,8 @@
        682.9
       ],
       "color": "golden"
-     }
+     },
+     "portal": true
     },
     {
      "id": 57,
@@ -131118,7 +131816,8 @@
        1414.0
       ],
       "color": "golden"
-     }
+     },
+     "portal": true
     },
     {
      "id": 58,
@@ -133474,6 +134173,166 @@
       1616.5
      ],
      "group": "奖励G2"
+    },
+    {
+     "kind": "key_portal",
+     "name": "Key Room Entrance",
+     "room": 11,
+     "world": [
+      31.44,
+      -252.61
+     ],
+     "img": [
+      265.4,
+      563.5
+     ],
+     "group": "",
+     "height": 7.68,
+     "underwater": false
+    },
+    {
+     "kind": "key_portal",
+     "name": "Key Room Entrance",
+     "room": 21,
+     "world": [
+      113.93,
+      -222.71
+     ],
+     "img": [
+      636.3,
+      428.4
+     ],
+     "group": "",
+     "height": -5.42,
+     "underwater": false
+    },
+    {
+     "kind": "key_portal",
+     "name": "Key Room Entrance",
+     "room": 33,
+     "world": [
+      175.34,
+      -246.94
+     ],
+     "img": [
+      912.4,
+      537.9
+     ],
+     "group": "",
+     "height": -12,
+     "underwater": false
+    },
+    {
+     "kind": "key_portal",
+     "name": "Key Room Entrance",
+     "room": 34,
+     "world": [
+      82.25,
+      -353.75
+     ],
+     "img": [
+      493.8,
+      1020.2
+     ],
+     "group": "",
+     "height": 0.25,
+     "underwater": false
+    },
+    {
+     "kind": "key_portal",
+     "name": "Key Room Entrance",
+     "room": 40,
+     "world": [
+      206.0,
+      -282.0
+     ],
+     "img": [
+      1050.2,
+      696.2
+     ],
+     "group": "",
+     "height": 0,
+     "underwater": false
+    },
+    {
+     "kind": "key_portal",
+     "name": "Key Room Entrance",
+     "room": 50,
+     "world": [
+      211.91,
+      -473.84
+     ],
+     "img": [
+      1076.8,
+      1562.5
+     ],
+     "group": "",
+     "height": -11.78,
+     "underwater": true
+    },
+    {
+     "kind": "key_portal",
+     "name": "Key Room Entrance",
+     "room": 52,
+     "world": [
+      143.06,
+      -335.34
+     ],
+     "img": [
+      767.3,
+      937.1
+     ],
+     "group": "",
+     "height": -12,
+     "underwater": false
+    },
+    {
+     "kind": "key_exit",
+     "name": "Key Room Exit",
+     "room": 58,
+     "world": [
+      390.0,
+      -290.0
+     ],
+     "img": [
+      1877.5,
+      732.3
+     ],
+     "group": "",
+     "height": 2,
+     "underwater": false
+    },
+    {
+     "kind": "key_exit",
+     "name": "Key Room Exit",
+     "room": 59,
+     "world": [
+      370.0,
+      -430.0
+     ],
+     "img": [
+      1787.6,
+      1364.6
+     ],
+     "group": "",
+     "height": 2,
+     "underwater": false
+    },
+    {
+     "kind": "key_portal",
+     "name": "Key Room Entrance",
+     "room": 60,
+     "world": [
+      222.11,
+      -434.15
+     ],
+     "img": [
+      1122.7,
+      1383.3
+     ],
+     "group": "",
+     "height": 0.89,
+     "underwater": false
     }
    ]
   },
@@ -133600,7 +134459,8 @@
        876.1
       ],
       "color": "golden"
-     }
+     },
+     "portal": true
     },
     {
      "id": 5,
@@ -133669,7 +134529,8 @@
        1344.2
       ],
       "color": "golden"
-     }
+     },
+     "portal": true
     },
     {
      "id": 8,
@@ -137332,11 +138193,11 @@
      "name": "Ornate Wooden Chest",
      "room": 14,
      "world": [
-      252.99,
+      251.3,
       -278.39
      ],
      "img": [
-      880.7,
+      872.9,
       629.7
      ],
      "group": "宝箱G60"
@@ -137486,11 +138347,11 @@
      "name": "Ornate Wooden Chest",
      "room": 15,
      "world": [
-      273.01,
+      274.7,
       -311.61
      ],
      "img": [
-      972.3,
+      980.1,
       785.3
      ],
      "group": "宝箱G60"
@@ -137690,6 +138551,134 @@
       1550.4
      ],
      "group": "噩梦钥匙房0"
+    },
+    {
+     "kind": "key_portal",
+     "name": "Key Room Entrance",
+     "room": 6,
+     "world": [
+      270.71,
+      -386.07
+     ],
+     "img": [
+      961.8,
+      1133.8
+     ],
+     "group": "",
+     "height": -5.42,
+     "underwater": false
+    },
+    {
+     "kind": "key_portal",
+     "name": "Key Room Entrance",
+     "room": 8,
+     "world": [
+      336.56,
+      -437.39
+     ],
+     "img": [
+      1263.4,
+      1374.1
+     ],
+     "group": "",
+     "height": 7.68,
+     "underwater": false
+    },
+    {
+     "kind": "key_portal",
+     "name": "Key Room Entrance",
+     "room": 9,
+     "world": [
+      102.0,
+      -418.0
+     ],
+     "img": [
+      189.1,
+      1283.3
+     ],
+     "group": "",
+     "height": 0,
+     "underwater": false
+    },
+    {
+     "kind": "key_portal",
+     "name": "Key Room Entrance",
+     "room": 10,
+     "world": [
+      244.25,
+      -412.25
+     ],
+     "img": [
+      840.6,
+      1256.4
+     ],
+     "group": "",
+     "height": 0.25,
+     "underwater": false
+    },
+    {
+     "kind": "key_portal",
+     "name": "Key Room Entrance",
+     "room": 11,
+     "world": [
+      171.06,
+      -435.34
+     ],
+     "img": [
+      505.4,
+      1364.5
+     ],
+     "group": "",
+     "height": -12,
+     "underwater": false
+    },
+    {
+     "kind": "key_portal",
+     "name": "Key Room Entrance",
+     "room": 12,
+     "world": [
+      225.66,
+      -268.18
+     ],
+     "img": [
+      755.5,
+      581.9
+     ],
+     "group": "",
+     "height": -5.91,
+     "underwater": true
+    },
+    {
+     "kind": "key_exit",
+     "name": "Key Room Exit",
+     "room": 95,
+     "world": [
+      430.0,
+      -332.0
+     ],
+     "img": [
+      1691.4,
+      880.7
+     ],
+     "group": "",
+     "height": 2,
+     "underwater": false
+    },
+    {
+     "kind": "key_exit",
+     "name": "Key Room Exit",
+     "room": 96,
+     "world": [
+      430.0,
+      -432.0
+     ],
+     "img": [
+      1691.4,
+      1348.9
+     ],
+     "group": "",
+     "height": 2,
+     "underwater": false
     }
    ]
   },
@@ -137919,7 +138908,8 @@
        1738.3
       ],
       "color": "golden"
-     }
+     },
+     "portal": true
     },
     {
      "id": 10,
@@ -137971,7 +138961,8 @@
        320.8
       ],
       "color": "golden"
-     }
+     },
+     "portal": true
     },
     {
      "id": 12,
@@ -141592,6 +142583,182 @@
       781.7
      ],
      "group": "奖励G3"
+    },
+    {
+     "kind": "key_exit",
+     "name": "Key Room Exit",
+     "room": 2,
+     "world": [
+      350.0,
+      -378.0
+     ],
+     "img": [
+      1161.9,
+      1743.6
+     ],
+     "group": "",
+     "height": 2,
+     "underwater": false
+    },
+    {
+     "kind": "key_exit",
+     "name": "Key Room Exit",
+     "room": 5,
+     "world": [
+      208.0,
+      -114.0
+     ],
+     "img": [
+      399.5,
+      326.2
+     ],
+     "group": "",
+     "height": 2,
+     "underwater": false
+    },
+    {
+     "kind": "key_portal",
+     "name": "Key Room Entrance",
+     "room": 7,
+     "world": [
+      261.82,
+      -337.66
+     ],
+     "img": [
+      688.5,
+      1527.0
+     ],
+     "group": "",
+     "height": -5.91,
+     "underwater": true
+    },
+    {
+     "kind": "key_portal",
+     "name": "Key Room Entrance",
+     "room": 10,
+     "world": [
+      416.0,
+      -202.0
+     ],
+     "img": [
+      1516.3,
+      798.7
+     ],
+     "group": "",
+     "height": 0,
+     "underwater": false
+    },
+    {
+     "kind": "key_portal",
+     "name": "Key Room Entrance",
+     "room": 16,
+     "world": [
+      293.75,
+      -287.75
+     ],
+     "img": [
+      859.9,
+      1259.1
+     ],
+     "group": "",
+     "height": 0.25,
+     "underwater": false
+    },
+    {
+     "kind": "key_portal",
+     "name": "Key Room Entrance",
+     "room": 19,
+     "world": [
+      392.11,
+      -284.15
+     ],
+     "img": [
+      1388.0,
+      1239.7
+     ],
+     "group": "",
+     "height": 0.89,
+     "underwater": false
+    },
+    {
+     "kind": "key_portal",
+     "name": "Key Room Entrance",
+     "room": 28,
+     "world": [
+      368.56,
+      -167.39
+     ],
+     "img": [
+      1261.6,
+      612.9
+     ],
+     "group": "",
+     "height": 7.68,
+     "underwater": false
+    },
+    {
+     "kind": "key_portal",
+     "name": "Key Room Entrance",
+     "room": 29,
+     "world": [
+      253.75,
+      -187.75
+     ],
+     "img": [
+      645.1,
+      722.2
+     ],
+     "group": "",
+     "height": 0.25,
+     "underwater": false
+    },
+    {
+     "kind": "key_portal",
+     "name": "Key Room Entrance",
+     "room": 32,
+     "world": [
+      383.93,
+      -132.71
+     ],
+     "img": [
+      1344.1,
+      426.7
+     ],
+     "group": "",
+     "height": -5.42,
+     "underwater": false
+    },
+    {
+     "kind": "key_portal",
+     "name": "Key Room Entrance",
+     "room": 108,
+     "world": [
+      212.61,
+      -228.56
+     ],
+     "img": [
+      424.3,
+      941.3
+     ],
+     "group": "",
+     "height": 7.68,
+     "underwater": false
+    },
+    {
+     "kind": "key_portal",
+     "name": "Key Room Entrance",
+     "room": 111,
+     "world": [
+      297.29,
+      -133.93
+     ],
+     "img": [
+      878.9,
+      433.2
+     ],
+     "group": "",
+     "height": -5.42,
+     "underwater": false
     }
    ]
   },
@@ -141821,7 +142988,8 @@
        1232.4
       ],
       "color": "golden"
-     }
+     },
+     "portal": true
     },
     {
      "id": 10,
@@ -141873,7 +143041,8 @@
        702.1
       ],
       "color": "golden"
-     }
+     },
+     "portal": true
     },
     {
      "id": 12,
@@ -145460,6 +146629,182 @@
       791.4
      ],
      "group": "奖励G3"
+    },
+    {
+     "kind": "key_exit",
+     "name": "Key Room Exit",
+     "room": 2,
+     "world": [
+      204.0,
+      -278.0
+     ],
+     "img": [
+      413.8,
+      1238.1
+     ],
+     "group": "",
+     "height": 2,
+     "underwater": false
+    },
+    {
+     "kind": "key_exit",
+     "name": "Key Room Exit",
+     "room": 5,
+     "world": [
+      420.0,
+      -184.0
+     ],
+     "img": [
+      1635.6,
+      707.7
+     ],
+     "group": "",
+     "height": 2,
+     "underwater": false
+    },
+    {
+     "kind": "key_portal",
+     "name": "Key Room Entrance",
+     "room": 7,
+     "world": [
+      261.82,
+      -337.66
+     ],
+     "img": [
+      740.9,
+      1574.7
+     ],
+     "group": "",
+     "height": -5.91,
+     "underwater": true
+    },
+    {
+     "kind": "key_portal",
+     "name": "Key Room Entrance",
+     "room": 10,
+     "world": [
+      204.0,
+      -248.0
+     ],
+     "img": [
+      413.8,
+      1068.8
+     ],
+     "group": "",
+     "height": 0,
+     "underwater": false
+    },
+    {
+     "kind": "key_portal",
+     "name": "Key Room Entrance",
+     "room": 16,
+     "world": [
+      293.75,
+      -287.75
+     ],
+     "img": [
+      921.5,
+      1293.1
+     ],
+     "group": "",
+     "height": 0.25,
+     "underwater": false
+    },
+    {
+     "kind": "key_portal",
+     "name": "Key Room Entrance",
+     "room": 19,
+     "world": [
+      392.11,
+      -284.15
+     ],
+     "img": [
+      1477.8,
+      1272.8
+     ],
+     "group": "",
+     "height": 0.89,
+     "underwater": false
+    },
+    {
+     "kind": "key_portal",
+     "name": "Key Room Entrance",
+     "room": 28,
+     "world": [
+      368.56,
+      -167.39
+     ],
+     "img": [
+      1344.6,
+      614.0
+     ],
+     "group": "",
+     "height": 7.68,
+     "underwater": false
+    },
+    {
+     "kind": "key_portal",
+     "name": "Key Room Entrance",
+     "room": 29,
+     "world": [
+      253.75,
+      -187.75
+     ],
+     "img": [
+      695.2,
+      728.9
+     ],
+     "group": "",
+     "height": 0.25,
+     "underwater": false
+    },
+    {
+     "kind": "key_portal",
+     "name": "Key Room Entrance",
+     "room": 32,
+     "world": [
+      212.71,
+      -356.07
+     ],
+     "img": [
+      463.1,
+      1678.6
+     ],
+     "group": "",
+     "height": -5.42,
+     "underwater": false
+    },
+    {
+     "kind": "key_portal",
+     "name": "Key Room Entrance",
+     "room": 108,
+     "world": [
+      402.61,
+      -328.56
+     ],
+     "img": [
+      1537.2,
+      1523.4
+     ],
+     "group": "",
+     "height": 7.68,
+     "underwater": false
+    },
+    {
+     "kind": "key_portal",
+     "name": "Key Room Entrance",
+     "room": 111,
+     "world": [
+      297.29,
+      -133.93
+     ],
+     "img": [
+      941.5,
+      425.2
+     ],
+     "group": "",
+     "height": -5.42,
+     "underwater": false
     }
    ]
   },
@@ -145689,7 +147034,8 @@
        302.7
       ],
       "color": "golden"
-     }
+     },
+     "portal": true
     },
     {
      "id": 10,
@@ -145741,7 +147087,8 @@
        358.8
       ],
       "color": "golden"
-     }
+     },
+     "portal": true
     },
     {
      "id": 12,
@@ -148948,6 +150295,182 @@
       314.7
      ],
      "group": "奖励G3"
+    },
+    {
+     "kind": "key_exit",
+     "name": "Key Room Exit",
+     "room": 2,
+     "world": [
+      350.0,
+      -90.0
+     ],
+     "img": [
+      1273.9,
+      308.3
+     ],
+     "group": "",
+     "height": 2,
+     "underwater": false
+    },
+    {
+     "kind": "key_exit",
+     "name": "Key Room Exit",
+     "room": 5,
+     "world": [
+      232.0,
+      -110.0
+     ],
+     "img": [
+      615.0,
+      419.7
+     ],
+     "group": "",
+     "height": 2,
+     "underwater": false
+    },
+    {
+     "kind": "key_portal",
+     "name": "Key Room Entrance",
+     "room": 7,
+     "world": [
+      261.82,
+      -337.66
+     ],
+     "img": [
+      781.5,
+      1688.9
+     ],
+     "group": "",
+     "height": -5.91,
+     "underwater": true
+    },
+    {
+     "kind": "key_portal",
+     "name": "Key Room Entrance",
+     "room": 10,
+     "world": [
+      366.0,
+      -162.0
+     ],
+     "img": [
+      1363.2,
+      709.6
+     ],
+     "group": "",
+     "height": 0,
+     "underwater": false
+    },
+    {
+     "kind": "key_portal",
+     "name": "Key Room Entrance",
+     "room": 16,
+     "world": [
+      302.25,
+      -123.75
+     ],
+     "img": [
+      1007.2,
+      496.4
+     ],
+     "group": "",
+     "height": 0.25,
+     "underwater": false
+    },
+    {
+     "kind": "key_portal",
+     "name": "Key Room Entrance",
+     "room": 19,
+     "world": [
+      392.11,
+      -284.15
+     ],
+     "img": [
+      1509.0,
+      1390.6
+     ],
+     "group": "",
+     "height": 0.89,
+     "underwater": false
+    },
+    {
+     "kind": "key_portal",
+     "name": "Key Room Entrance",
+     "room": 29,
+     "world": [
+      253.75,
+      -187.75
+     ],
+     "img": [
+      736.4,
+      853.2
+     ],
+     "group": "",
+     "height": 0.25,
+     "underwater": false
+    },
+    {
+     "kind": "key_portal",
+     "name": "Key Room Entrance",
+     "room": 32,
+     "world": [
+      383.93,
+      -182.71
+     ],
+     "img": [
+      1463.3,
+      825.1
+     ],
+     "group": "",
+     "height": -5.42,
+     "underwater": false
+    },
+    {
+     "kind": "key_portal",
+     "name": "Key Room Entrance",
+     "room": 37,
+     "world": [
+      235.85,
+      -302.11
+     ],
+     "img": [
+      636.5,
+      1490.7
+     ],
+     "group": "",
+     "height": 0.89,
+     "underwater": false
+    },
+    {
+     "kind": "key_portal",
+     "name": "Key Room Entrance",
+     "room": 108,
+     "world": [
+      212.61,
+      -228.56
+     ],
+     "img": [
+      506.7,
+      1080.7
+     ],
+     "group": "",
+     "height": 7.68,
+     "underwater": false
+    },
+    {
+     "kind": "key_portal",
+     "name": "Key Room Entrance",
+     "room": 111,
+     "world": [
+      212.71,
+      -156.07
+     ],
+     "img": [
+      507.2,
+      676.6
+     ],
+     "group": "",
+     "height": -5.42,
+     "underwater": false
     }
    ]
   },
@@ -149177,7 +150700,8 @@
        581.9
       ],
       "color": "golden"
-     }
+     },
+     "portal": true
     },
     {
      "id": 10,
@@ -149229,7 +150753,8 @@
        1346.5
       ],
       "color": "golden"
-     }
+     },
+     "portal": true
     },
     {
      "id": 12,
@@ -152737,6 +154262,2679 @@
       500.0
      ],
      "group": "水下奖励G2"
+    },
+    {
+     "kind": "key_exit",
+     "name": "Key Room Exit",
+     "room": 2,
+     "world": [
+      430.0,
+      -150.0
+     ],
+     "img": [
+      1653.0,
+      587.3
+     ],
+     "group": "",
+     "height": 2,
+     "underwater": false
+    },
+    {
+     "kind": "key_exit",
+     "name": "Key Room Exit",
+     "room": 5,
+     "world": [
+      210.0,
+      -290.0
+     ],
+     "img": [
+      454.6,
+      1352.0
+     ],
+     "group": "",
+     "height": 2,
+     "underwater": false
+    },
+    {
+     "kind": "key_portal",
+     "name": "Key Room Entrance",
+     "room": 12,
+     "world": [
+      442.34,
+      -341.82
+     ],
+     "img": [
+      1720.2,
+      1635.1
+     ],
+     "group": "",
+     "height": -5.91,
+     "underwater": true
+    },
+    {
+     "kind": "key_portal",
+     "name": "Key Room Entrance",
+     "room": 15,
+     "world": [
+      413.93,
+      -202.71
+     ],
+     "img": [
+      1565.5,
+      875.2
+     ],
+     "group": "",
+     "height": -5.42,
+     "underwater": false
+    },
+    {
+     "kind": "key_portal",
+     "name": "Key Room Entrance",
+     "room": 16,
+     "world": [
+      243.75,
+      -127.75
+     ],
+     "img": [
+      638.5,
+      465.7
+     ],
+     "group": "",
+     "height": 0.25,
+     "underwater": false
+    },
+    {
+     "kind": "key_portal",
+     "name": "Key Room Entrance",
+     "room": 19,
+     "world": [
+      282.11,
+      -284.15
+     ],
+     "img": [
+      847.4,
+      1320.1
+     ],
+     "group": "",
+     "height": 0.89,
+     "underwater": false
+    },
+    {
+     "kind": "key_portal",
+     "name": "Key Room Entrance",
+     "room": 32,
+     "world": [
+      187.29,
+      -223.93
+     ],
+     "img": [
+      330.9,
+      991.1
+     ],
+     "group": "",
+     "height": -5.42,
+     "underwater": false
+    },
+    {
+     "kind": "key_portal",
+     "name": "Key Room Entrance",
+     "room": 37,
+     "world": [
+      405.85,
+      -312.11
+     ],
+     "img": [
+      1521.5,
+      1472.8
+     ],
+     "group": "",
+     "height": 0.89,
+     "underwater": false
+    },
+    {
+     "kind": "key_portal",
+     "name": "Key Room Entrance",
+     "room": 38,
+     "world": [
+      162.0,
+      -194.0
+     ],
+     "img": [
+      193.2,
+      827.6
+     ],
+     "group": "",
+     "height": 0,
+     "underwater": false
+    },
+    {
+     "kind": "key_portal",
+     "name": "Key Room Entrance",
+     "room": 39,
+     "world": [
+      278.56,
+      -197.39
+     ],
+     "img": [
+      828.1,
+      846.2
+     ],
+     "group": "",
+     "height": 7.68,
+     "underwater": false
+    },
+    {
+     "kind": "key_portal",
+     "name": "Key Room Entrance",
+     "room": 65,
+     "world": [
+      372.25,
+      -153.75
+     ],
+     "img": [
+      1338.4,
+      607.8
+     ],
+     "group": "",
+     "height": 0.25,
+     "underwater": false
+    },
+    {
+     "kind": "key_portal",
+     "name": "Key Room Entrance",
+     "room": 108,
+     "world": [
+      212.61,
+      -228.56
+     ],
+     "img": [
+      468.8,
+      1016.4
+     ],
+     "group": "",
+     "height": 7.68,
+     "underwater": false
+    },
+    {
+     "kind": "key_portal",
+     "name": "Key Room Entrance",
+     "room": 111,
+     "world": [
+      192.71,
+      -146.07
+     ],
+     "img": [
+      360.5,
+      565.8
+     ],
+     "group": "",
+     "height": -5.42,
+     "underwater": false
+    }
+   ]
+  },
+  {
+   "scene": 20100,
+   "layout": 100,
+   "difficulties": [],
+   "image": "maps/20100.png",
+   "layers": [
+    "maps/20100_1_2_0.png"
+   ],
+   "imageSize": [
+    2048,
+    2048
+   ],
+   "worldToImage": {
+    "ox": -2885.433333333333,
+    "oy": -3991.8192318798738,
+    "sx": 12.858333333333333,
+    "sz": 12.79237655212244
+   },
+   "doorVector": {
+    "angle": 180.0,
+    "distance": 30.0
+   },
+   "miniMapImageScale": [
+    1.5,
+    2.5
+   ],
+   "mapImageScale": [
+    4,
+    3.696,
+    3.415,
+    3.155,
+    2.916,
+    2.695,
+    1.58
+   ],
+   "rooms": [
+    {
+     "id": 1,
+     "type": 6,
+     "kind": "challenge",
+     "depth": 3,
+     "prefab": "Level_Room_40_001",
+     "yaw": 0,
+     "world": [
+      352,
+      -248
+     ],
+     "img": [
+      1640.7,
+      -819.3
+     ],
+     "links": 1
+    },
+    {
+     "id": 2,
+     "type": 6,
+     "kind": "challenge",
+     "depth": 2,
+     "prefab": "Level_Room_40_001",
+     "yaw": 0,
+     "world": [
+      272,
+      -258
+     ],
+     "img": [
+      612.0,
+      -691.4
+     ],
+     "links": 2
+    },
+    {
+     "id": 3,
+     "type": 3,
+     "kind": "orange",
+     "depth": 0,
+     "prefab": "Level_Room_30_001",
+     "yaw": 0,
+     "world": [
+      277,
+      -193
+     ],
+     "img": [
+      676.3,
+      -1522.9
+     ],
+     "links": 3
+    },
+    {
+     "id": 4,
+     "type": 4,
+     "kind": "blue",
+     "depth": 1,
+     "prefab": "Level_Room_30_002",
+     "yaw": 0,
+     "world": [
+      277,
+      -223
+     ],
+     "img": [
+      676.3,
+      -1139.1
+     ],
+     "links": 3
+    },
+    {
+     "id": 5,
+     "type": 6,
+     "kind": "challenge",
+     "depth": 1,
+     "prefab": "Level_Room_40_001",
+     "yaw": 0,
+     "world": [
+      290,
+      -158
+     ],
+     "img": [
+      843.5,
+      -1970.6
+     ],
+     "links": 1
+    },
+    {
+     "id": 6,
+     "type": 6,
+     "kind": "challenge",
+     "depth": 3,
+     "prefab": "Level_Room_40_001",
+     "yaw": 90,
+     "world": [
+      232,
+      -246
+     ],
+     "img": [
+      97.7,
+      -844.9
+     ],
+     "links": 1
+    },
+    {
+     "id": 7,
+     "type": 6,
+     "kind": "challenge",
+     "depth": 1,
+     "prefab": "Level_Room_40_001",
+     "yaw": 90,
+     "world": [
+      242,
+      -188
+     ],
+     "img": [
+      226.3,
+      -1586.9
+     ],
+     "links": 1
+    },
+    {
+     "id": 16,
+     "type": 6,
+     "kind": "challenge",
+     "depth": 2,
+     "prefab": "Level_Room_40_001",
+     "yaw": 90,
+     "world": [
+      312,
+      -236
+     ],
+     "img": [
+      1126.4,
+      -972.8
+     ],
+     "links": 2
+    }
+   ],
+   "markers": [
+    {
+     "kind": "nest",
+     "name": "Egg Nest - Egg Drop",
+     "room": 1,
+     "world": [
+      363.63,
+      -248.65
+     ],
+     "img": [
+      1790.2,
+      -811.0
+     ],
+     "group": "测试用必刷蛋巢"
+    },
+    {
+     "kind": "luxurious",
+     "name": "Deluxe Ruins Chest",
+     "room": 1,
+     "world": [
+      352.88,
+      -249.0
+     ],
+     "img": [
+      1652.0,
+      -806.5
+     ],
+     "group": "测试用必刷蛋巢"
+    },
+    {
+     "kind": "simple",
+     "name": "Simple Relic Chest",
+     "room": 1,
+     "world": [
+      354.04,
+      -242.89
+     ],
+     "img": [
+      1666.9,
+      -884.7
+     ],
+     "group": "奖励G1一个蓝宝箱"
+    },
+    {
+     "kind": "simple",
+     "name": "Simple Relic Chest",
+     "room": 1,
+     "world": [
+      352.83,
+      -242.95
+     ],
+     "img": [
+      1651.4,
+      -883.9
+     ],
+     "group": "奖励G2  两个蓝宝箱"
+    },
+    {
+     "kind": "exquisite",
+     "name": "Exquisite Relic Chest",
+     "room": 1,
+     "world": [
+      353.11,
+      -241.62
+     ],
+     "img": [
+      1655.0,
+      -900.9
+     ],
+     "group": "奖励G3  一个紫宝箱"
+    },
+    {
+     "kind": "exquisite",
+     "name": "Exquisite Relic Chest",
+     "room": 1,
+     "world": [
+      354.4,
+      -241.62
+     ],
+     "img": [
+      1671.6,
+      -900.9
+     ],
+     "group": "奖励G4  两个紫宝箱"
+    },
+    {
+     "kind": "luxurious",
+     "name": "Deluxe Ruins Chest",
+     "room": 1,
+     "world": [
+      353.88,
+      -240.01
+     ],
+     "img": [
+      1664.9,
+      -921.5
+     ],
+     "group": "奖励G5  一个金宝箱"
+    },
+    {
+     "kind": "nest",
+     "name": "Egg Nest - Egg Drop",
+     "room": 2,
+     "world": [
+      283.63,
+      -258.65
+     ],
+     "img": [
+      761.6,
+      -683.1
+     ],
+     "group": "测试用必刷蛋巢"
+    },
+    {
+     "kind": "luxurious",
+     "name": "Deluxe Ruins Chest",
+     "room": 2,
+     "world": [
+      272.88,
+      -259.0
+     ],
+     "img": [
+      623.3,
+      -678.6
+     ],
+     "group": "测试用必刷蛋巢"
+    },
+    {
+     "kind": "simple",
+     "name": "Simple Relic Chest",
+     "room": 2,
+     "world": [
+      274.04,
+      -252.89
+     ],
+     "img": [
+      638.3,
+      -756.8
+     ],
+     "group": "奖励G1一个蓝宝箱"
+    },
+    {
+     "kind": "simple",
+     "name": "Simple Relic Chest",
+     "room": 2,
+     "world": [
+      272.83,
+      -252.95
+     ],
+     "img": [
+      622.7,
+      -756.0
+     ],
+     "group": "奖励G2  两个蓝宝箱"
+    },
+    {
+     "kind": "exquisite",
+     "name": "Exquisite Relic Chest",
+     "room": 2,
+     "world": [
+      273.11,
+      -251.62
+     ],
+     "img": [
+      626.3,
+      -773.0
+     ],
+     "group": "奖励G3  一个紫宝箱"
+    },
+    {
+     "kind": "exquisite",
+     "name": "Exquisite Relic Chest",
+     "room": 2,
+     "world": [
+      274.4,
+      -251.62
+     ],
+     "img": [
+      642.9,
+      -773.0
+     ],
+     "group": "奖励G4  两个紫宝箱"
+    },
+    {
+     "kind": "luxurious",
+     "name": "Deluxe Ruins Chest",
+     "room": 2,
+     "world": [
+      273.88,
+      -250.01
+     ],
+     "img": [
+      636.2,
+      -793.6
+     ],
+     "group": "奖励G5  一个金宝箱"
+    },
+    {
+     "kind": "orange",
+     "name": "Lost Sanctum Exit",
+     "room": 3,
+     "world": [
+      277.0,
+      -193.0
+     ],
+     "img": [
+      676.3,
+      -1522.9
+     ],
+     "group": "入口传送门"
+    },
+    {
+     "kind": "blue",
+     "name": "Lost Sanctum Exit",
+     "room": 4,
+     "world": [
+      276.84,
+      -222.74
+     ],
+     "img": [
+      674.3,
+      -1142.4
+     ],
+     "group": "地宫传送门"
+    },
+    {
+     "kind": "nest",
+     "name": "Egg Nest - Egg Drop",
+     "room": 5,
+     "world": [
+      301.63,
+      -158.65
+     ],
+     "img": [
+      993.0,
+      -1962.3
+     ],
+     "group": "测试用必刷蛋巢"
+    },
+    {
+     "kind": "luxurious",
+     "name": "Deluxe Ruins Chest",
+     "room": 5,
+     "world": [
+      290.88,
+      -159.0
+     ],
+     "img": [
+      854.8,
+      -1957.8
+     ],
+     "group": "测试用必刷蛋巢"
+    },
+    {
+     "kind": "simple",
+     "name": "Simple Relic Chest",
+     "room": 5,
+     "world": [
+      292.04,
+      -152.89
+     ],
+     "img": [
+      869.7,
+      -2036.0
+     ],
+     "group": "奖励G1一个蓝宝箱"
+    },
+    {
+     "kind": "simple",
+     "name": "Simple Relic Chest",
+     "room": 5,
+     "world": [
+      290.83,
+      -152.95
+     ],
+     "img": [
+      854.2,
+      -2035.2
+     ],
+     "group": "奖励G2  两个蓝宝箱"
+    },
+    {
+     "kind": "exquisite",
+     "name": "Exquisite Relic Chest",
+     "room": 5,
+     "world": [
+      291.11,
+      -151.62
+     ],
+     "img": [
+      857.8,
+      -2052.2
+     ],
+     "group": "奖励G3  一个紫宝箱"
+    },
+    {
+     "kind": "exquisite",
+     "name": "Exquisite Relic Chest",
+     "room": 5,
+     "world": [
+      292.4,
+      -151.62
+     ],
+     "img": [
+      874.3,
+      -2052.2
+     ],
+     "group": "奖励G4  两个紫宝箱"
+    },
+    {
+     "kind": "luxurious",
+     "name": "Deluxe Ruins Chest",
+     "room": 5,
+     "world": [
+      291.88,
+      -150.01
+     ],
+     "img": [
+      867.7,
+      -2072.8
+     ],
+     "group": "奖励G5  一个金宝箱"
+    },
+    {
+     "kind": "nest",
+     "name": "Egg Nest - Egg Drop",
+     "room": 6,
+     "world": [
+      231.35,
+      -257.63
+     ],
+     "img": [
+      89.3,
+      -696.1
+     ],
+     "group": "测试用必刷蛋巢"
+    },
+    {
+     "kind": "luxurious",
+     "name": "Deluxe Ruins Chest",
+     "room": 6,
+     "world": [
+      231.0,
+      -246.88
+     ],
+     "img": [
+      84.8,
+      -833.6
+     ],
+     "group": "测试用必刷蛋巢"
+    },
+    {
+     "kind": "simple",
+     "name": "Simple Relic Chest",
+     "room": 6,
+     "world": [
+      237.11,
+      -248.04
+     ],
+     "img": [
+      163.4,
+      -818.8
+     ],
+     "group": "奖励G1一个蓝宝箱"
+    },
+    {
+     "kind": "simple",
+     "name": "Simple Relic Chest",
+     "room": 6,
+     "world": [
+      237.05,
+      -246.83
+     ],
+     "img": [
+      162.6,
+      -834.3
+     ],
+     "group": "奖励G2  两个蓝宝箱"
+    },
+    {
+     "kind": "exquisite",
+     "name": "Exquisite Relic Chest",
+     "room": 6,
+     "world": [
+      238.38,
+      -247.11
+     ],
+     "img": [
+      179.7,
+      -830.7
+     ],
+     "group": "奖励G3  一个紫宝箱"
+    },
+    {
+     "kind": "exquisite",
+     "name": "Exquisite Relic Chest",
+     "room": 6,
+     "world": [
+      238.38,
+      -248.4
+     ],
+     "img": [
+      179.7,
+      -814.2
+     ],
+     "group": "奖励G4  两个紫宝箱"
+    },
+    {
+     "kind": "luxurious",
+     "name": "Deluxe Ruins Chest",
+     "room": 6,
+     "world": [
+      239.99,
+      -247.88
+     ],
+     "img": [
+      200.4,
+      -820.8
+     ],
+     "group": "奖励G5  一个金宝箱"
+    },
+    {
+     "kind": "nest",
+     "name": "Egg Nest - Egg Drop",
+     "room": 7,
+     "world": [
+      241.35,
+      -199.63
+     ],
+     "img": [
+      217.9,
+      -1438.1
+     ],
+     "group": "测试用必刷蛋巢"
+    },
+    {
+     "kind": "luxurious",
+     "name": "Deluxe Ruins Chest",
+     "room": 7,
+     "world": [
+      241.0,
+      -188.88
+     ],
+     "img": [
+      213.4,
+      -1575.6
+     ],
+     "group": "测试用必刷蛋巢"
+    },
+    {
+     "kind": "simple",
+     "name": "Simple Relic Chest",
+     "room": 7,
+     "world": [
+      247.11,
+      -190.04
+     ],
+     "img": [
+      292.0,
+      -1560.8
+     ],
+     "group": "奖励G1一个蓝宝箱"
+    },
+    {
+     "kind": "simple",
+     "name": "Simple Relic Chest",
+     "room": 7,
+     "world": [
+      247.05,
+      -188.83
+     ],
+     "img": [
+      291.2,
+      -1576.2
+     ],
+     "group": "奖励G2  两个蓝宝箱"
+    },
+    {
+     "kind": "exquisite",
+     "name": "Exquisite Relic Chest",
+     "room": 7,
+     "world": [
+      248.38,
+      -189.11
+     ],
+     "img": [
+      308.3,
+      -1572.7
+     ],
+     "group": "奖励G3  一个紫宝箱"
+    },
+    {
+     "kind": "exquisite",
+     "name": "Exquisite Relic Chest",
+     "room": 7,
+     "world": [
+      248.38,
+      -190.4
+     ],
+     "img": [
+      308.3,
+      -1556.2
+     ],
+     "group": "奖励G4  两个紫宝箱"
+    },
+    {
+     "kind": "luxurious",
+     "name": "Deluxe Ruins Chest",
+     "room": 7,
+     "world": [
+      249.99,
+      -189.88
+     ],
+     "img": [
+      329.0,
+      -1562.8
+     ],
+     "group": "奖励G5  一个金宝箱"
+    },
+    {
+     "kind": "nest",
+     "name": "Egg Nest - Egg Drop",
+     "room": 16,
+     "world": [
+      311.35,
+      -247.63
+     ],
+     "img": [
+      1118.0,
+      -824.0
+     ],
+     "group": "测试用必刷蛋巢"
+    },
+    {
+     "kind": "luxurious",
+     "name": "Deluxe Ruins Chest",
+     "room": 16,
+     "world": [
+      311.0,
+      -236.88
+     ],
+     "img": [
+      1113.5,
+      -961.6
+     ],
+     "group": "测试用必刷蛋巢"
+    },
+    {
+     "kind": "simple",
+     "name": "Simple Relic Chest",
+     "room": 16,
+     "world": [
+      317.11,
+      -238.04
+     ],
+     "img": [
+      1192.1,
+      -946.7
+     ],
+     "group": "奖励G1一个蓝宝箱"
+    },
+    {
+     "kind": "simple",
+     "name": "Simple Relic Chest",
+     "room": 16,
+     "world": [
+      317.05,
+      -236.83
+     ],
+     "img": [
+      1191.3,
+      -962.2
+     ],
+     "group": "奖励G2  两个蓝宝箱"
+    },
+    {
+     "kind": "exquisite",
+     "name": "Exquisite Relic Chest",
+     "room": 16,
+     "world": [
+      318.38,
+      -237.11
+     ],
+     "img": [
+      1208.4,
+      -958.6
+     ],
+     "group": "奖励G3  一个紫宝箱"
+    },
+    {
+     "kind": "exquisite",
+     "name": "Exquisite Relic Chest",
+     "room": 16,
+     "world": [
+      318.38,
+      -238.4
+     ],
+     "img": [
+      1208.4,
+      -942.1
+     ],
+     "group": "奖励G4  两个紫宝箱"
+    },
+    {
+     "kind": "luxurious",
+     "name": "Deluxe Ruins Chest",
+     "room": 16,
+     "world": [
+      319.99,
+      -237.88
+     ],
+     "img": [
+      1229.1,
+      -948.8
+     ],
+     "group": "奖励G5  一个金宝箱"
+    }
+   ]
+  },
+  {
+   "scene": 29999,
+   "layout": 9999,
+   "difficulties": [],
+   "image": "maps/29999.png",
+   "layers": [
+    "maps/29999_1_2_0.png"
+   ],
+   "imageSize": [
+    2048,
+    2048
+   ],
+   "worldToImage": {
+    "ox": -2875.2999999999997,
+    "oy": -3944.6560785446145,
+    "sx": 12.825,
+    "sz": 12.67686976609876
+   },
+   "doorVector": {
+    "angle": 90.0,
+    "distance": 90.0
+   },
+   "miniMapImageScale": [
+    1.5,
+    2.5
+   ],
+   "mapImageScale": [
+    4,
+    3.696,
+    3.415,
+    3.155,
+    2.916,
+    2.695,
+    1.58
+   ],
+   "rooms": [
+    {
+     "id": 1,
+     "type": 3,
+     "kind": "orange",
+     "depth": 0,
+     "prefab": "Level_Room_30_001",
+     "yaw": 0,
+     "world": [
+      259,
+      -391
+     ],
+     "img": [
+      446.4,
+      1012.0
+     ],
+     "links": 3
+    },
+    {
+     "id": 2,
+     "type": 4,
+     "kind": "blue",
+     "depth": 2,
+     "prefab": "Level_Room_30_002",
+     "yaw": 0,
+     "world": [
+      349,
+      -391
+     ],
+     "img": [
+      1600.6,
+      1012.0
+     ],
+     "links": 3
+    },
+    {
+     "id": 3,
+     "type": 5,
+     "kind": "key",
+     "depth": 1,
+     "prefab": "Level_Room_20_005_Key",
+     "yaw": 270,
+     "world": [
+      254,
+      -416
+     ],
+     "img": [
+      382.2,
+      1328.9
+     ],
+     "links": 1,
+     "size": 20,
+     "imgRect": [
+      254.0,
+      1202.2,
+      510.5,
+      1455.7
+     ],
+     "door": {
+      "world": [
+       258.96,
+       -406.96
+      ],
+      "img": [
+       445.9,
+       1214.3
+      ],
+      "color": "golden"
+     }
+    },
+    {
+     "id": 28,
+     "type": 1,
+     "kind": "room",
+     "depth": 1,
+     "prefab": "Level_Room_60_001",
+     "yaw": 0,
+     "world": [
+      304,
+      -392
+     ],
+     "img": [
+      1023.5,
+      1024.7
+     ],
+     "links": 4
+    },
+    {
+     "id": 58,
+     "type": 5,
+     "kind": "key",
+     "depth": 3,
+     "prefab": "Level_Room_20_005_Key",
+     "yaw": 90,
+     "world": [
+      354,
+      -366
+     ],
+     "img": [
+      1664.8,
+      695.1
+     ],
+     "links": 1,
+     "size": 20,
+     "imgRect": [
+      1536.5,
+      568.3,
+      1793.0,
+      821.8
+     ],
+     "door": {
+      "world": [
+       349.0,
+       -375.02
+      ],
+      "img": [
+       1600.6,
+       809.4
+      ],
+      "color": "blue"
+     }
+    },
+    {
+     "id": 59,
+     "type": 5,
+     "kind": "key",
+     "depth": 2,
+     "prefab": "Level_Room_40_004_Key",
+     "yaw": 90,
+     "world": [
+      314,
+      -442
+     ],
+     "img": [
+      1151.8,
+      1658.5
+     ],
+     "links": 1,
+     "size": 40,
+     "imgRect": [
+      895.2,
+      1405.0,
+      1408.3,
+      1912.1
+     ],
+     "door": {
+      "world": [
+       302.99,
+       -422.94
+      ],
+      "img": [
+       1010.5,
+       1416.9
+      ],
+      "color": "golden"
+     }
+    },
+    {
+     "id": 60,
+     "type": 1,
+     "kind": "key",
+     "depth": 2,
+     "prefab": "Level_Room_40_005_Key",
+     "yaw": 180,
+     "world": [
+      302,
+      -342
+     ],
+     "img": [
+      997.8,
+      390.8
+     ],
+     "links": 1,
+     "size": 40,
+     "imgRect": [
+      741.3,
+      137.3,
+      1254.3,
+      644.4
+     ],
+     "door": {
+      "world": [
+       302.99,
+       -361.02
+      ],
+      "img": [
+       1010.5,
+       631.9
+      ],
+      "color": "purple"
+     }
+    },
+    {
+     "id": 62,
+     "type": 5,
+     "kind": "key",
+     "depth": 3,
+     "prefab": "Level_Room_20_005_Key",
+     "yaw": 270,
+     "world": [
+      344,
+      -416
+     ],
+     "img": [
+      1536.5,
+      1328.9
+     ],
+     "links": 1,
+     "size": 20,
+     "imgRect": [
+      1408.3,
+      1202.2,
+      1664.8,
+      1455.7
+     ],
+     "door": {
+      "world": [
+       348.96,
+       -406.96
+      ],
+      "img": [
+       1600.1,
+       1214.3
+      ],
+      "color": "golden"
+     }
+    },
+    {
+     "id": 63,
+     "type": 5,
+     "kind": "key",
+     "depth": 1,
+     "prefab": "Level_Room_20_005_Key",
+     "yaw": 90,
+     "world": [
+      264,
+      -366
+     ],
+     "img": [
+      510.5,
+      695.1
+     ],
+     "links": 1,
+     "size": 20,
+     "imgRect": [
+      382.2,
+      568.3,
+      638.8,
+      821.8
+     ],
+     "door": {
+      "world": [
+       259.04,
+       -375.04
+      ],
+      "img": [
+       446.9,
+       809.7
+      ],
+      "color": "golden"
+     }
+    }
+   ],
+   "markers": [
+    {
+     "kind": "orange",
+     "name": "Lost Sanctum Exit",
+     "room": 1,
+     "world": [
+      259.0,
+      -391.0
+     ],
+     "img": [
+      446.4,
+      1012.0
+     ],
+     "group": "入口传送门"
+    },
+    {
+     "kind": "blue",
+     "name": "Lost Sanctum Exit",
+     "room": 2,
+     "world": [
+      348.84,
+      -390.74
+     ],
+     "img": [
+      1598.6,
+      1008.7
+     ],
+     "group": "地宫传送门"
+    },
+    {
+     "kind": "luxurious",
+     "name": "Deluxe Ruins Chest",
+     "room": 3,
+     "world": [
+      252.32,
+      -410.7
+     ],
+     "img": [
+      360.7,
+      1261.7
+     ],
+     "group": "噩梦钥匙房"
+    },
+    {
+     "kind": "nest",
+     "name": "Egg Nest - Egg Drop",
+     "room": 3,
+     "world": [
+      250.43,
+      -422.63
+     ],
+     "img": [
+      336.5,
+      1413.0
+     ],
+     "group": "噩梦钥匙房"
+    },
+    {
+     "kind": "luxurious",
+     "name": "Deluxe Ruins Chest",
+     "room": 3,
+     "world": [
+      257.14,
+      -424.29
+     ],
+     "img": [
+      422.5,
+      1434.0
+     ],
+     "group": "噩梦钥匙房"
+    },
+    {
+     "kind": "exquisite",
+     "name": "Exquisite Relic Chest",
+     "room": 3,
+     "world": [
+      252.26,
+      -413.41
+     ],
+     "img": [
+      359.9,
+      1296.1
+     ],
+     "group": "噩梦钥匙房"
+    },
+    {
+     "kind": "exquisite",
+     "name": "Exquisite Relic Chest",
+     "room": 3,
+     "world": [
+      257.52,
+      -410.78
+     ],
+     "img": [
+      427.4,
+      1262.7
+     ],
+     "group": "噩梦钥匙房"
+    },
+    {
+     "kind": "pile",
+     "name": "Fossil Pile",
+     "room": 3,
+     "world": [
+      254.95,
+      -410.69
+     ],
+     "img": [
+      394.4,
+      1261.6
+     ],
+     "group": "噩梦钥匙房"
+    },
+    {
+     "kind": "exquisite",
+     "name": "Exquisite Relic Chest",
+     "room": 3,
+     "world": [
+      254.96,
+      -410.78
+     ],
+     "img": [
+      394.6,
+      1262.7
+     ],
+     "group": "噩梦钥匙房"
+    },
+    {
+     "kind": "legendary",
+     "name": "Legendary Sarcophagus",
+     "room": 3,
+     "world": [
+      245.75,
+      -416.0
+     ],
+     "img": [
+      276.4,
+      1328.9
+     ],
+     "group": "噩梦钥匙房"
+    },
+    {
+     "kind": "simple",
+     "name": "Simple Relic Chest",
+     "room": 28,
+     "world": [
+      304.18,
+      -389.67
+     ],
+     "img": [
+      1025.8,
+      995.1
+     ],
+     "group": "G1宝箱"
+    },
+    {
+     "kind": "exquisite",
+     "name": "Exquisite Relic Chest",
+     "room": 28,
+     "world": [
+      305.57,
+      -390.62
+     ],
+     "img": [
+      1043.6,
+      1007.2
+     ],
+     "group": "G2宝箱"
+    },
+    {
+     "kind": "simple",
+     "name": "Simple Relic Chest",
+     "room": 28,
+     "world": [
+      306.35,
+      -392.54
+     ],
+     "img": [
+      1053.6,
+      1031.5
+     ],
+     "group": "G2宝箱"
+    },
+    {
+     "kind": "simple",
+     "name": "Simple Relic Chest",
+     "room": 28,
+     "world": [
+      301.18,
+      -392.23
+     ],
+     "img": [
+      987.3,
+      1027.6
+     ],
+     "group": "G2宝箱"
+    },
+    {
+     "kind": "simple",
+     "name": "Simple Relic Chest",
+     "room": 28,
+     "world": [
+      319.78,
+      -404.06
+     ],
+     "img": [
+      1225.9,
+      1177.6
+     ],
+     "group": "G2宝箱"
+    },
+    {
+     "kind": "simple",
+     "name": "Simple Relic Chest",
+     "room": 28,
+     "world": [
+      284.97,
+      -419.62
+     ],
+     "img": [
+      779.4,
+      1374.8
+     ],
+     "group": "G2宝箱"
+    },
+    {
+     "kind": "simple",
+     "name": "Worn Wooden Chest",
+     "room": 28,
+     "world": [
+      317.84,
+      -415.97
+     ],
+     "img": [
+      1201.0,
+      1328.5
+     ],
+     "group": "G2宝箱"
+    },
+    {
+     "kind": "pile",
+     "name": "Clutter Pile",
+     "room": 28,
+     "world": [
+      291.57,
+      -370.08
+     ],
+     "img": [
+      864.1,
+      746.8
+     ],
+     "group": "G2宝箱"
+    },
+    {
+     "kind": "pile",
+     "name": "Hollow Stump",
+     "room": 28,
+     "world": [
+      325.52,
+      -379.36
+     ],
+     "img": [
+      1299.5,
+      864.4
+     ],
+     "group": "G2宝箱"
+    },
+    {
+     "kind": "exquisite",
+     "name": "Exquisite Relic Chest",
+     "room": 28,
+     "world": [
+      306.35,
+      -392.52
+     ],
+     "img": [
+      1053.6,
+      1031.3
+     ],
+     "group": "G3宝箱"
+    },
+    {
+     "kind": "exquisite",
+     "name": "Exquisite Relic Chest",
+     "room": 28,
+     "world": [
+      301.2,
+      -392.23
+     ],
+     "img": [
+      987.6,
+      1027.6
+     ],
+     "group": "G3宝箱"
+    },
+    {
+     "kind": "simple",
+     "name": "Simple Relic Chest",
+     "room": 28,
+     "world": [
+      323.79,
+      -380.34
+     ],
+     "img": [
+      1277.3,
+      876.9
+     ],
+     "group": "G3宝箱"
+    },
+    {
+     "kind": "simple",
+     "name": "Simple Relic Chest",
+     "room": 28,
+     "world": [
+      325.79,
+      -380.34
+     ],
+     "img": [
+      1303.0,
+      876.9
+     ],
+     "group": "G3宝箱"
+    },
+    {
+     "kind": "simple",
+     "name": "Simple Relic Chest",
+     "room": 28,
+     "world": [
+      276.14,
+      -412.23
+     ],
+     "img": [
+      666.2,
+      1281.1
+     ],
+     "group": "G3宝箱"
+    },
+    {
+     "kind": "exquisite",
+     "name": "Ornate Wooden Chest",
+     "room": 28,
+     "world": [
+      317.72,
+      -416.21
+     ],
+     "img": [
+      1199.5,
+      1331.6
+     ],
+     "group": "G3宝箱"
+    },
+    {
+     "kind": "exquisite",
+     "name": "Simple Iron Chest",
+     "room": 28,
+     "world": [
+      325.6,
+      -379.36
+     ],
+     "img": [
+      1300.5,
+      864.4
+     ],
+     "group": "G3宝箱"
+    },
+    {
+     "kind": "simple",
+     "name": "Worn Wooden Chest",
+     "room": 28,
+     "world": [
+      318.18,
+      -376.53
+     ],
+     "img": [
+      1205.4,
+      828.6
+     ],
+     "group": "G3宝箱"
+    },
+    {
+     "kind": "pile",
+     "name": "Clutter Pile",
+     "room": 28,
+     "world": [
+      284.08,
+      -378.42
+     ],
+     "img": [
+      768.0,
+      852.5
+     ],
+     "group": "G3宝箱"
+    },
+    {
+     "kind": "simple",
+     "name": "Worn Wooden Chest",
+     "room": 28,
+     "world": [
+      278.76,
+      -420.38
+     ],
+     "img": [
+      699.8,
+      1384.4
+     ],
+     "group": "G3宝箱"
+    },
+    {
+     "kind": "exquisite",
+     "name": "Exquisite Relic Chest",
+     "room": 28,
+     "world": [
+      304.25,
+      -389.76
+     ],
+     "img": [
+      1026.7,
+      996.3
+     ],
+     "group": "G4宝箱"
+    },
+    {
+     "kind": "luxurious",
+     "name": "Deluxe Ruins Chest",
+     "room": 28,
+     "world": [
+      305.63,
+      -390.72
+     ],
+     "img": [
+      1044.4,
+      1008.5
+     ],
+     "group": "G4宝箱"
+    },
+    {
+     "kind": "exquisite",
+     "name": "Exquisite Relic Chest",
+     "room": 28,
+     "world": [
+      323.8,
+      -380.37
+     ],
+     "img": [
+      1277.4,
+      877.2
+     ],
+     "group": "G4宝箱"
+    },
+    {
+     "kind": "simple",
+     "name": "Simple Relic Chest",
+     "room": 28,
+     "world": [
+      291.51,
+      -373.62
+     ],
+     "img": [
+      863.3,
+      791.7
+     ],
+     "group": "G4宝箱"
+    },
+    {
+     "kind": "simple",
+     "name": "Simple Relic Chest",
+     "room": 28,
+     "world": [
+      287.22,
+      -378.02
+     ],
+     "img": [
+      808.3,
+      847.5
+     ],
+     "group": "G4宝箱"
+    },
+    {
+     "kind": "simple",
+     "name": "Simple Relic Chest",
+     "room": 28,
+     "world": [
+      317.77,
+      -413.22
+     ],
+     "img": [
+      1200.1,
+      1293.7
+     ],
+     "group": "G4宝箱"
+    },
+    {
+     "kind": "simple",
+     "name": "Simple Relic Chest",
+     "room": 28,
+     "world": [
+      322.19,
+      -404.18
+     ],
+     "img": [
+      1256.8,
+      1179.1
+     ],
+     "group": "G4宝箱"
+    },
+    {
+     "kind": "exquisite",
+     "name": "Exquisite Relic Chest",
+     "room": 28,
+     "world": [
+      284.96,
+      -419.6
+     ],
+     "img": [
+      779.3,
+      1374.6
+     ],
+     "group": "G4宝箱"
+    },
+    {
+     "kind": "simple",
+     "name": "Simple Relic Chest",
+     "room": 28,
+     "world": [
+      281.89,
+      -419.59
+     ],
+     "img": [
+      739.9,
+      1374.4
+     ],
+     "group": "G4宝箱"
+    },
+    {
+     "kind": "exquisite",
+     "name": "Simple Iron Chest",
+     "room": 28,
+     "world": [
+      291.48,
+      -370.47
+     ],
+     "img": [
+      862.9,
+      751.7
+     ],
+     "group": "G4宝箱"
+    },
+    {
+     "kind": "pile",
+     "name": "Clutter Pile",
+     "room": 28,
+     "world": [
+      318.88,
+      -404.17
+     ],
+     "img": [
+      1214.3,
+      1179.0
+     ],
+     "group": "G4宝箱"
+    },
+    {
+     "kind": "exquisite",
+     "name": "Ornate Wooden Chest",
+     "room": 28,
+     "world": [
+      278.84,
+      -420.39
+     ],
+     "img": [
+      700.8,
+      1384.6
+     ],
+     "group": "G4宝箱"
+    },
+    {
+     "kind": "pile",
+     "name": "Clutter Pile",
+     "room": 28,
+     "world": [
+      275.91,
+      -416.17
+     ],
+     "img": [
+      663.2,
+      1331.1
+     ],
+     "group": "G4宝箱"
+    },
+    {
+     "kind": "luxurious",
+     "name": "Deluxe Ruins Chest",
+     "room": 28,
+     "world": [
+      304.19,
+      -389.72
+     ],
+     "img": [
+      1025.9,
+      995.8
+     ],
+     "group": "G5宝箱"
+    },
+    {
+     "kind": "exquisite",
+     "name": "Exquisite Relic Chest",
+     "room": 28,
+     "world": [
+      325.8,
+      -380.34
+     ],
+     "img": [
+      1303.1,
+      876.9
+     ],
+     "group": "G5宝箱"
+    },
+    {
+     "kind": "luxurious",
+     "name": "Deluxe Ruins Chest",
+     "room": 28,
+     "world": [
+      323.7,
+      -380.36
+     ],
+     "img": [
+      1276.2,
+      877.1
+     ],
+     "group": "G5宝箱"
+    },
+    {
+     "kind": "exquisite",
+     "name": "Exquisite Relic Chest",
+     "room": 28,
+     "world": [
+      322.42,
+      -379.55
+     ],
+     "img": [
+      1259.7,
+      866.8
+     ],
+     "group": "G5宝箱"
+    },
+    {
+     "kind": "luxurious",
+     "name": "Ornate Iron Chest",
+     "room": 28,
+     "world": [
+      325.61,
+      -379.34
+     ],
+     "img": [
+      1300.6,
+      864.2
+     ],
+     "group": "G5宝箱"
+    },
+    {
+     "kind": "exquisite",
+     "name": "Simple Stone Sarcophagus",
+     "room": 28,
+     "world": [
+      287.56,
+      -378.19
+     ],
+     "img": [
+      812.7,
+      849.6
+     ],
+     "group": "G5宝箱"
+    },
+    {
+     "kind": "luxurious",
+     "name": "Ornate Stone Sarcophagus",
+     "room": 28,
+     "world": [
+      323.07,
+      -419.91
+     ],
+     "img": [
+      1268.1,
+      1378.5
+     ],
+     "group": "G6宝箱"
+    },
+    {
+     "kind": "exquisite",
+     "name": "Ornate Wooden Chest",
+     "room": 28,
+     "world": [
+      319.68,
+      -419.97
+     ],
+     "img": [
+      1224.6,
+      1379.2
+     ],
+     "group": "G6宝箱"
+    },
+    {
+     "kind": "exquisite",
+     "name": "Exquisite Relic Chest",
+     "room": 28,
+     "world": [
+      286.72,
+      -363.57
+     ],
+     "img": [
+      801.9,
+      664.3
+     ],
+     "group": "G6宝箱"
+    },
+    {
+     "kind": "exquisite",
+     "name": "Exquisite Relic Chest",
+     "room": 28,
+     "world": [
+      276.13,
+      -414.84
+     ],
+     "img": [
+      666.1,
+      1314.2
+     ],
+     "group": "G6宝箱"
+    },
+    {
+     "kind": "legendary",
+     "name": "Legendary Sarcophagus",
+     "room": 28,
+     "world": [
+      283.73,
+      -363.42
+     ],
+     "img": [
+      763.5,
+      662.4
+     ],
+     "group": "G6宝箱"
+    },
+    {
+     "kind": "exquisite",
+     "name": "Exquisite Relic Chest",
+     "room": 58,
+     "world": [
+      350.47,
+      -371.2
+     ],
+     "img": [
+      1619.5,
+      761.0
+     ],
+     "group": "普通钥匙房"
+    },
+    {
+     "kind": "exquisite",
+     "name": "Exquisite Relic Chest",
+     "room": 58,
+     "world": [
+      355.72,
+      -371.2
+     ],
+     "img": [
+      1686.8,
+      761.0
+     ],
+     "group": "普通钥匙房"
+    },
+    {
+     "kind": "pile",
+     "name": "Fossil Pile",
+     "room": 58,
+     "world": [
+      353.01,
+      -371.33
+     ],
+     "img": [
+      1652.1,
+      762.6
+     ],
+     "group": "普通钥匙房"
+    },
+    {
+     "kind": "exquisite",
+     "name": "Exquisite Relic Chest",
+     "room": 58,
+     "world": [
+      350.84,
+      -357.68
+     ],
+     "img": [
+      1624.2,
+      589.6
+     ],
+     "group": "普通钥匙房"
+    },
+    {
+     "kind": "nest",
+     "name": "Egg Nest - Egg Drop",
+     "room": 58,
+     "world": [
+      357.25,
+      -359.22
+     ],
+     "img": [
+      1706.4,
+      609.1
+     ],
+     "group": "普通钥匙房"
+    },
+    {
+     "kind": "luxurious",
+     "name": "Deluxe Ruins Chest",
+     "room": 58,
+     "world": [
+      345.83,
+      -362.81
+     ],
+     "img": [
+      1560.0,
+      654.6
+     ],
+     "group": "普通钥匙房"
+    },
+    {
+     "kind": "exquisite",
+     "name": "Exquisite Relic Chest",
+     "room": 58,
+     "world": [
+      352.97,
+      -371.2
+     ],
+     "img": [
+      1651.5,
+      761.0
+     ],
+     "group": "普通钥匙房"
+    },
+    {
+     "kind": "pot",
+     "name": "Ornate Clay Vat",
+     "room": 59,
+     "world": [
+      306.66,
+      -424.32
+     ],
+     "img": [
+      1057.6,
+      1434.4
+     ],
+     "group": "噩梦钥匙房"
+    },
+    {
+     "kind": "pot",
+     "name": "Ornate Clay Vat",
+     "room": 59,
+     "world": [
+      306.66,
+      -425.82
+     ],
+     "img": [
+      1057.6,
+      1453.4
+     ],
+     "group": "噩梦钥匙房"
+    },
+    {
+     "kind": "pot",
+     "name": "Ornate Clay Vat",
+     "room": 59,
+     "world": [
+      306.66,
+      -427.32
+     ],
+     "img": [
+      1057.6,
+      1472.4
+     ],
+     "group": "噩梦钥匙房"
+    },
+    {
+     "kind": "pile",
+     "name": "Fossil Pile",
+     "room": 59,
+     "world": [
+      300.55,
+      -429.11
+     ],
+     "img": [
+      979.3,
+      1495.1
+     ],
+     "group": "噩梦钥匙房"
+    },
+    {
+     "kind": "nest",
+     "name": "Egg Nest - Egg Drop",
+     "room": 59,
+     "world": [
+      314.97,
+      -443.04
+     ],
+     "img": [
+      1164.2,
+      1671.7
+     ],
+     "group": "噩梦钥匙房"
+    },
+    {
+     "kind": "luxurious",
+     "name": "Deluxe Ruins Chest",
+     "room": 59,
+     "world": [
+      313.99,
+      -448.79
+     ],
+     "img": [
+      1151.6,
+      1744.6
+     ],
+     "group": "噩梦钥匙房"
+    },
+    {
+     "kind": "luxurious",
+     "name": "Deluxe Ruins Chest",
+     "room": 59,
+     "world": [
+      320.44,
+      -443.47
+     ],
+     "img": [
+      1234.3,
+      1677.2
+     ],
+     "group": "噩梦钥匙房"
+    },
+    {
+     "kind": "exquisite",
+     "name": "Exquisite Relic Chest",
+     "room": 59,
+     "world": [
+      313.55,
+      -456.64
+     ],
+     "img": [
+      1146.0,
+      1844.1
+     ],
+     "group": "噩梦钥匙房"
+    },
+    {
+     "kind": "exquisite",
+     "name": "Exquisite Relic Chest",
+     "room": 59,
+     "world": [
+      328.78,
+      -443.36
+     ],
+     "img": [
+      1341.3,
+      1675.8
+     ],
+     "group": "噩梦钥匙房"
+    },
+    {
+     "kind": "exquisite",
+     "name": "Exquisite Relic Chest",
+     "room": 59,
+     "world": [
+      314.79,
+      -427.41
+     ],
+     "img": [
+      1161.9,
+      1473.6
+     ],
+     "group": "噩梦钥匙房"
+    },
+    {
+     "kind": "exquisite",
+     "name": "Exquisite Relic Chest",
+     "room": 59,
+     "world": [
+      313.97,
+      -437.35
+     ],
+     "img": [
+      1151.4,
+      1599.6
+     ],
+     "group": "噩梦钥匙房"
+    },
+    {
+     "kind": "luxurious",
+     "name": "Deluxe Ruins Chest",
+     "room": 59,
+     "world": [
+      315.75,
+      -443.25
+     ],
+     "img": [
+      1174.2,
+      1674.4
+     ],
+     "group": "噩梦钥匙房"
+    },
+    {
+     "kind": "legendary",
+     "name": "Legendary Sarcophagus",
+     "room": 59,
+     "world": [
+      299.46,
+      -442.71
+     ],
+     "img": [
+      965.3,
+      1667.5
+     ],
+     "group": "噩梦钥匙房"
+    },
+    {
+     "kind": "luxurious",
+     "name": "Deluxe Ruins Chest",
+     "room": 60,
+     "world": [
+      283.7,
+      -344.81
+     ],
+     "img": [
+      763.2,
+      426.5
+     ],
+     "group": "困难钥匙门"
+    },
+    {
+     "kind": "exquisite",
+     "name": "Exquisite Relic Chest",
+     "room": 60,
+     "world": [
+      313.84,
+      -350.85
+     ],
+     "img": [
+      1149.7,
+      503.0
+     ],
+     "group": "困难钥匙门"
+    },
+    {
+     "kind": "exquisite",
+     "name": "Exquisite Relic Chest",
+     "room": 60,
+     "world": [
+      291.49,
+      -350.09
+     ],
+     "img": [
+      863.1,
+      493.4
+     ],
+     "group": "困难钥匙门"
+    },
+    {
+     "kind": "exquisite",
+     "name": "Exquisite Relic Chest",
+     "room": 60,
+     "world": [
+      284.99,
+      -350.09
+     ],
+     "img": [
+      779.7,
+      493.4
+     ],
+     "group": "困难钥匙门"
+    },
+    {
+     "kind": "nest",
+     "name": "Egg Nest - Egg Drop",
+     "room": 60,
+     "world": [
+      287.43,
+      -356.7
+     ],
+     "img": [
+      811.0,
+      577.2
+     ],
+     "group": "困难钥匙门"
+    },
+    {
+     "kind": "pot",
+     "name": "Ornate Clay Pot",
+     "room": 60,
+     "world": [
+      299.74,
+      -359.78
+     ],
+     "img": [
+      968.9,
+      616.2
+     ],
+     "group": "困难钥匙门"
+    },
+    {
+     "kind": "pot",
+     "name": "Ornate Clay Pot",
+     "room": 60,
+     "world": [
+      299.74,
+      -358.28
+     ],
+     "img": [
+      968.9,
+      597.2
+     ],
+     "group": "困难钥匙门"
+    },
+    {
+     "kind": "pot",
+     "name": "Ornate Clay Pot",
+     "room": 60,
+     "world": [
+      299.74,
+      -356.78
+     ],
+     "img": [
+      968.9,
+      578.2
+     ],
+     "group": "困难钥匙门"
+    },
+    {
+     "kind": "pile",
+     "name": "Fossil Pile",
+     "room": 60,
+     "world": [
+      306.61,
+      -358.7
+     ],
+     "img": [
+      1057.0,
+      602.5
+     ],
+     "group": "困难钥匙门"
+    },
+    {
+     "kind": "luxurious",
+     "name": "Deluxe Ruins Chest",
+     "room": 62,
+     "world": [
+      342.32,
+      -410.7
+     ],
+     "img": [
+      1515.0,
+      1261.7
+     ],
+     "group": "噩梦钥匙房"
+    },
+    {
+     "kind": "nest",
+     "name": "Egg Nest - Egg Drop",
+     "room": 62,
+     "world": [
+      340.43,
+      -422.63
+     ],
+     "img": [
+      1490.7,
+      1413.0
+     ],
+     "group": "噩梦钥匙房"
+    },
+    {
+     "kind": "luxurious",
+     "name": "Deluxe Ruins Chest",
+     "room": 62,
+     "world": [
+      347.14,
+      -424.29
+     ],
+     "img": [
+      1576.8,
+      1434.0
+     ],
+     "group": "噩梦钥匙房"
+    },
+    {
+     "kind": "exquisite",
+     "name": "Exquisite Relic Chest",
+     "room": 62,
+     "world": [
+      342.26,
+      -413.41
+     ],
+     "img": [
+      1514.2,
+      1296.1
+     ],
+     "group": "噩梦钥匙房"
+    },
+    {
+     "kind": "exquisite",
+     "name": "Exquisite Relic Chest",
+     "room": 62,
+     "world": [
+      347.52,
+      -410.78
+     ],
+     "img": [
+      1581.6,
+      1262.7
+     ],
+     "group": "噩梦钥匙房"
+    },
+    {
+     "kind": "pile",
+     "name": "Fossil Pile",
+     "room": 62,
+     "world": [
+      344.95,
+      -410.69
+     ],
+     "img": [
+      1548.7,
+      1261.6
+     ],
+     "group": "噩梦钥匙房"
+    },
+    {
+     "kind": "exquisite",
+     "name": "Exquisite Relic Chest",
+     "room": 62,
+     "world": [
+      344.96,
+      -410.78
+     ],
+     "img": [
+      1548.8,
+      1262.7
+     ],
+     "group": "噩梦钥匙房"
+    },
+    {
+     "kind": "legendary",
+     "name": "Legendary Sarcophagus",
+     "room": 62,
+     "world": [
+      335.75,
+      -416.0
+     ],
+     "img": [
+      1430.7,
+      1328.9
+     ],
+     "group": "噩梦钥匙房"
+    },
+    {
+     "kind": "luxurious",
+     "name": "Deluxe Ruins Chest",
+     "room": 63,
+     "world": [
+      265.68,
+      -371.3
+     ],
+     "img": [
+      532.0,
+      762.3
+     ],
+     "group": "噩梦钥匙房"
+    },
+    {
+     "kind": "nest",
+     "name": "Egg Nest - Egg Drop",
+     "room": 63,
+     "world": [
+      267.57,
+      -359.37
+     ],
+     "img": [
+      556.3,
+      611.0
+     ],
+     "group": "噩梦钥匙房"
+    },
+    {
+     "kind": "luxurious",
+     "name": "Deluxe Ruins Chest",
+     "room": 63,
+     "world": [
+      260.86,
+      -357.71
+     ],
+     "img": [
+      470.2,
+      590.0
+     ],
+     "group": "噩梦钥匙房"
+    },
+    {
+     "kind": "exquisite",
+     "name": "Exquisite Relic Chest",
+     "room": 63,
+     "world": [
+      265.74,
+      -368.59
+     ],
+     "img": [
+      532.8,
+      727.9
+     ],
+     "group": "噩梦钥匙房"
+    },
+    {
+     "kind": "exquisite",
+     "name": "Exquisite Relic Chest",
+     "room": 63,
+     "world": [
+      260.48,
+      -371.22
+     ],
+     "img": [
+      465.4,
+      761.3
+     ],
+     "group": "噩梦钥匙房"
+    },
+    {
+     "kind": "pile",
+     "name": "Fossil Pile",
+     "room": 63,
+     "world": [
+      263.05,
+      -371.31
+     ],
+     "img": [
+      498.3,
+      762.4
+     ],
+     "group": "噩梦钥匙房"
+    },
+    {
+     "kind": "exquisite",
+     "name": "Exquisite Relic Chest",
+     "room": 63,
+     "world": [
+      263.04,
+      -371.22
+     ],
+     "img": [
+      498.2,
+      761.3
+     ],
+     "group": "噩梦钥匙房"
+    },
+    {
+     "kind": "legendary",
+     "name": "Legendary Sarcophagus",
+     "room": 63,
+     "world": [
+      272.25,
+      -366.0
+     ],
+     "img": [
+      616.3,
+      695.1
+     ],
+     "group": "噩梦钥匙房"
     }
    ]
   },

@@ -3,12 +3,13 @@
 //! explored floor), the game's own icons, and which way the player faces. Port of `Vision.cs` with every Dev switch
 //! off (Sanctum Helper's default). The ORB matcher (MapMatcher) is in `features.rs`.
 
-use crate::exact::{self, Fit, Look, Sheet, Small};
+use crate::exact::{self, Look, Sheet, Small};
 use crate::cv::{self, Interp, Mat, MatF};
 use crate::cv2::{self, Kernel, Masked};
 use crate::layout_db::{Layout, LayoutDb};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
 pub type P2 = (f64, f64);
@@ -24,6 +25,40 @@ fn now() -> f64 {
     }
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0.0, |d| d.as_secs_f64())
 }
+
+/// What the colours of the map say of a look at the minimap (exact.rs).
+#[derive(Clone, Copy)]
+enum Colours {
+    /// The player's place, pinned down by what shows.
+    Pinned(P2),
+    /// The map fits, but what shows doesn't tell one place from the next: nothing is said.
+    Unpinned,
+    /// Nothing to go by: no minimap, too little of the map on it, or its colours fit nowhere.
+    Blind,
+}
+
+/// The colours have pinned a place on this screen: they read it right, and the shapes and the likeness (as before
+/// 1.0.18, right less often and at times wrong) no longer stand in where the colours say nothing.
+static PROVEN: AtomicBool = AtomicBool::new(false);
+
+/// Lost for this long on the island, all of it is searched (seconds); a place put from outside is right to this many
+/// art pixels (in a Sanctum, on the island); nobody gets further in a second (art pixels); a search that reaches this
+/// far in a Sanctum goes over all of it.
+const LOST: f64 = 3.0;
+const WHOLE: f64 = 1100.0;
+/// A pinned place this many art pixels from where the player was expected is taken as it is.
+const TURNED: f64 = 5.0;
+const SEEDED: f64 = 40.0;
+/// Against another room built and turned like the one a found place is in, the place must fit this many times
+/// better: two such rooms differ by what lies around them and by what the picture is off by itself, which reached 1.18
+/// (measure.rs `portals`: wrong looks at 1.06, 1.12 and 1.18, none at 1.25 on three sets).
+const TWINS: f64 = 1.25;
+/// A player last pinned within this many art pixels of a key room portal's spot (or its exit) may have gone through
+/// it: looked for this far around the places it leads to.
+const PORTAL_NEAR: f64 = 70.0;
+const I_SEEDED: f64 = 60.0;
+const FASTEST: f64 = 100.0;
+const FASTEST_RIDE: f64 = 80.0;
 
 /// Where a layout's map image sits on screen: screen = image * scale + (tx, ty), in client pixels.
 #[derive(Clone, Debug, PartialEq)]
@@ -385,6 +420,13 @@ pub struct MinimapTracker {
     /// The way the camera looked in the last picture, and the checks on the place (exact.rs).
     cone: Option<f64>,
     doubts: exact::Doubts,
+    pins: exact::Pins,
+    cone_was: Option<f64>,
+    /// Where the player was when last pinned, and the key room portal spot they were last pinned beside.
+    pinned: Option<P2>,
+    entered: Option<P2>,
+    /// What the last search by the colours came to.
+    sought: Colours,
     /// Off for the shapes alone, as before (measure.rs).
     pub colours: bool,
 }
@@ -429,13 +471,14 @@ impl MinimapTracker {
         MinimapTracker {
             arts, art_floor: HashMap::new(), floor: 0, pending_floor: 0, floor_votes: 0, scale: None, last: None, jump_candidate: None,
             last_ok: 0.0, seeded_at: 0.0, other_floors_at: 0.0, floor_vote_since: 0.0, jump_since: 0.0, last_score: 0.0, last_info: String::new(),
-            vel: (0.0, 0.0), filter_time: 0.0, seed_spot: None, cone: None, doubts: Default::default(), colours: true,
+            vel: (0.0, 0.0), filter_time: 0.0, seed_spot: None, cone: None, doubts: Default::default(), pins: Default::default(), cone_was: None, pinned: None, entered: None, sought: Colours::Unpinned, colours: true,
         }
     }
 
     pub fn reset(&mut self) {
         self.scale = None;
         self.last = None;
+        (self.pinned, self.entered) = (None, None);
         self.last_score = 0.0;
         self.vel = (0.0, 0.0);
         self.floor = 0;
@@ -460,6 +503,7 @@ impl MinimapTracker {
         self.vel = (0.0, 0.0);
         self.seeded_at = now();
         self.filter_time = self.seeded_at;
+        self.pins.seeded();
     }
 
     /// Start tracking from a known spot at a known scale (replays of saved minimap pictures, which log both).
@@ -526,67 +570,176 @@ impl MinimapTracker {
         Some(small)
     }
 
-    /// Follows the player by the art's own colours (exact.rs): right to a fraction of a pixel where the minimap shows
-    /// enough of the map near where they were. None leaves it to the shapes below.
-    fn by_colours(&mut self, minimap: &Mat, layout: &Layout, ui: f64) -> Option<P2> {
-        let last = self.last.filter(|_| self.colours)?;
+    /// Pinned beside a spot a key room portal can stand at: remembered as the way in.
+    fn beside_portal(&mut self, layout: &Layout) {
+        if let Some(p) = self.pinned
+            && let Some(m) = layout.markers.iter().find(|m| m.kind == "key_portal" && (m.img[0] - p.0).hypot(m.img[1] - p.1) < PORTAL_NEAR)
+        {
+            self.entered = Some((m.img[0], m.img[1]));
+        }
+    }
+
+    /// Follows the player by the art's own colours (exact.rs): right to a fraction of a pixel, and said only while the
+    /// place is pinned (exact::Pins). Lost, or just put somewhere (`seed`), the player is looked for around where they
+    /// may have got to, on every level; after LOST seconds over all of the layout.
+    fn by_colours(&mut self, minimap: &Mat, layout: &Layout, ui: f64) -> Colours {
+        if !self.colours {
+            return Colours::Blind;
+        }
         let t = now();
         self.cone = exact::camera(minimap, self.cone);
-        let look = Look::new(minimap, ui, 1.0, Some(self.cone?));
+        let since = (t - self.last_ok.max(self.seeded_at)).max(0.0);
+        let gap = (t - self.filter_time).clamp(0.005, 0.5);
+        let pred = self.last.map(|l| (l.0 + self.vel.0 * gap, l.1 + self.vel.1 * gap));
+        let following = !self.pins.sought && t - self.last_ok < exact::BLIND;
+        // the cone's edges don't show over a white floor: then by what fits where the player is followed
+        if self.cone.is_none()
+            && let (Some(was), Some(pred), true) = (self.cone_was, pred, following)
+            && let Some(sheet) = self.arts.sheet(layout, self.floor)
+        {
+            self.cone = exact::camera_by_fit(minimap, ui, 1.0, was, &sheet, (pred.0 * sheet.size, pred.1 * sheet.size));
+        }
+        let Some(cone) = self.cone else {
+            self.last_info = "minimap: too little to go by (no view cone)".into();
+            return Colours::Blind;
+        };
+        self.cone_was = Some(cone);
+        let look = Look::new(minimap, ui, 1.0, Some(cone));
         if !look.useful() {
-            return None;
+            self.last_info = "minimap: too little of the map shows".into();
+            return Colours::Blind;
         }
-        let since = (t - self.last_ok.max(self.seeded_at)).clamp(0.0, 8.0);
-        let dt = (t - self.filter_time).clamp(0.005, 0.5);
-        let pred = (last.0 + self.vel.0 * dt, last.1 + self.vel.1 * dt);
-        // as far as anyone gets meanwhile, in art pixels; a wider look must beat its look-alikes
-        let reach = 15.0 + 200.0 * since.min(0.6) + 60.0 * since;
-        let mut best: Option<(Fit, usize, f64)> = None;
+        if let (Some(pred), Some(last)) = (pred, self.last)
+            && following
+            && let Some(sheet) = self.arts.sheet(layout, self.floor)
+            // as far as anyone gets between two looks; after a longer gap the player is looked for
+            && ((15.0 + 260.0 * gap) * sheet.size) as i32 <= 24
+        {
+            let size = sheet.size;
+            let near = (pred.0 * size, pred.1 * size);
+            let mut fit = look.expected(&sheet, near, ((15.0 + 260.0 * gap) * size) as i32);
+            if self.pins.follows(&look, &sheet, &fit, near, t) {
+                let moved = self.doubts.better(&look, &sheet, &fit, 140, t);
+                if let Some(b) = moved {
+                    fit = b;
+                }
+                let at = (fit.at.0 / size, fit.at.1 / size);
+                let miss = (at.0 - pred.0, at.1 - pred.1);
+                if moved.is_none() && miss.0.hypot(miss.1) < 60.0 {
+                    // a pinned place well off where the player was expected is where they are: they turned or stopped
+                    let trust = if miss.0.hypot(miss.1) > TURNED { 1.0 } else { (0.15 + fit.held * 0.6).clamp(0.15, 0.75) };
+                    let to = (pred.0 + trust * miss.0, pred.1 + trust * miss.1);
+                    let ease = (gap / 0.2 * trust / 0.75).min(1.0).max(if trust >= 1.0 { 0.6 } else { 0.0 });
+                    for (v, (n, o)) in [(&mut self.vel.0, (to.0, last.0)), (&mut self.vel.1, (to.1, last.1))] {
+                        *v = (*v + ((n - o) / gap - *v) * ease).clamp(-200.0, 200.0);
+                    }
+                    self.last = Some(to);
+                } else {
+                    (self.last, self.vel) = (Some(at), (0.0, 0.0));
+                }
+                self.last_score = fit.score();
+                self.last_info = format!("minimap {:.2} by its colours, off {:.1}, holds by {:.2}, at ({:.0},{:.0}) level {}, {:.0}% of it map", fit.score(), fit.over, fit.held, at.0, at.1, self.floor, fit.share * 100.0);
+                (self.last_ok, self.filter_time, self.scale) = (t, t, Some(exact::SANCTUM));
+                (self.jump_candidate, self.floor_votes) = (None, 0);
+                PROVEN.store(true, Ordering::Relaxed);
+                self.pinned = self.last;
+                self.beside_portal(layout);
+                return Colours::Pinned(self.last.unwrap_or(at));
+            }
+            if fit.followed() {
+                // carried on unseen as the player was going
+                (self.last, self.filter_time, self.last_score) = (Some(pred), t, fit.score());
+                self.last_info = format!("minimap: fits, but the place is not told apart (off {:.1}, holds by {:.2}, at ({:.0},{:.0}) level {})", fit.over, fit.held, fit.at.0 / size, fit.at.1 / size, self.floor);
+                return Colours::Unpinned;
+            }
+        }
+        self.pins.sought = true;
+        // as far as the player can have got: a room built like this one further off than that is not where they are.
+        // All of the layout once that covers it, or when nothing within reach fits at all
+        let reach = SEEDED + FASTEST * since;
+        let pred = pred.filter(|_| reach < WHOLE && !matches!(self.sought, Colours::Blind));
+        if !self.pins.search_due(t, pred.is_none() || reach > WHOLE / 3.0) {
+            if let Some(p) = pred.filter(|_| t - self.last_ok < exact::BLIND) {
+                (self.last, self.filter_time) = (Some(p), t);
+            }
+            return self.sought;
+        }
+        self.filter_time = t;
+        // every level's best place; the best of them must stand clear of the others' too
         let floors = LayoutDb::floor_count(layout);
-        let here = self.floor;
-        for fl in (0..floors).map(|f| (f + here) % floors) {
-            // another floor only when this one doesn't fit
-            if best.is_some_and(|b| b.0.followed() && b.0.over < 6.0) {
-                break;
-            }
-            let Some(sheet) = self.arts.sheet(layout, fl) else { continue };
-            let near = (pred.0 * sheet.size, pred.1 * sheet.size);
-            let wide = (reach * sheet.size) as i32;
-            // where the ground looks alike (a big bare floor, water) the player goes on as they went: better than a guess
-            let (fit, clear) = if wide <= 24 {
-                (look.expected(&sheet, near, wide), true)
-            } else {
-                let all = look.places_around(&sheet, near, wide);
-                let Some(&fit) = all.first() else { continue };
-                (fit, fit.firm() && exact::next_best(&all) >= fit.off * 1.25 + 0.3)
+        let mut all: Vec<(exact::Found, usize, Arc<Sheet>)> = (0..floors).map(|f| (f + self.floor) % floors).filter_map(|fl| {
+            let sheet = self.arts.sheet(layout, fl)?;
+            let (near, reach) = match pred {
+                Some(p) => ((p.0 * sheet.size, p.1 * sheet.size), (reach * sheet.size) as i32),
+                None => sheet.middle(),
             };
-            if clear && fit.followed() && best.is_none_or(|b| fit.off < b.0.off) {
-                best = Some((fit, fl, sheet.size));
+            Some((look.search_around(&sheet, near, reach)?, fl, sheet))
+        }).collect();
+        // a key room portal takes the player from one of its spots to a key room's exit, and that exit back to a spot:
+        // last seen beside one of them, they may be at any of the others (in the exit rooms of two key rooms built
+        // alike nothing pins them, so from a spot they can be back at a spot)
+        let portal = |m: &&crate::layout_db::Marker| m.kind == "key_portal" || m.kind == "key_exit";
+        if let (Some(was), Some(sheet)) = (self.pinned, self.arts.sheet(layout, 0))
+            && layout.markers.iter().filter(portal).any(|m| (m.img[0] - was.0).hypot(m.img[1] - was.1) < PORTAL_NEAR)
+        {
+            // (back from a key room it is the spot they went in by, when that is known: never another one)
+            let spots = layout.markers.iter().filter(portal).map(|m| (m.kind == "key_exit", (m.img[0], m.img[1])));
+            for (_, p) in spots.filter(|(exit, p)| *exit || self.entered.is_none_or(|e| (e.0 - p.0).hypot(e.1 - p.1) < 1.0)) {
+                if let Some(f) = look.search_around(&sheet, (p.0 * sheet.size, p.1 * sheet.size), (PORTAL_NEAR * sheet.size) as i32) {
+                    all.push((f, 0, sheet.clone()));
+                }
             }
         }
-        let (mut fit, fl, size) = best?;
-        let moved = self.arts.sheet(layout, fl).and_then(|s| self.doubts.better(&look, &s, &fit, 140, t));
-        if let Some(b) = moved {
-            fit = b;
+        all.sort_by(|a, b| a.0.off.total_cmp(&b.0.off));
+        // where two levels are drawn alike the same place fits on both: the level the player was on, unless the other
+        // fits clearly better
+        let same = |a: &exact::Found, b: &exact::Found| (a.at.0 - b.at.0).hypot(a.at.1 - b.at.1) < 12.0;
+        if let Some(i) = all.iter().position(|a| a.1 == self.floor)
+            && i > 0
+            && same(&all[i].0, &all[0].0)
+            && all[i].0.off <= all[0].0.off * 1.06
+        {
+            all.swap(0, i);
         }
-        let at = (fit.at.0 / size, fit.at.1 / size);
-        let miss = (at.0 - pred.0, at.1 - pred.1);
-        if moved.is_none() && t - self.last_ok < 1.0 && miss.0.hypot(miss.1) < 60.0 {
-            let trust = (0.15 + fit.held * 0.6).clamp(0.15, 0.75);
-            let to = (pred.0 + trust * miss.0, pred.1 + trust * miss.1);
-            let ease = (dt / 0.2 * trust / 0.75).min(1.0);
-            for (v, (n, o)) in [(&mut self.vel.0, (to.0, last.0)), (&mut self.vel.1, (to.1, last.1))] {
-                *v = (*v + ((n - o) / dt - *v) * ease).clamp(-200.0, 200.0);
-            }
-            self.last = Some(to);
-        } else {
-            (self.last, self.vel) = (Some(at), (0.0, 0.0));
+        let Some((mut found, fl, sheet)) = all.first().cloned() else {
+            self.last_info = "minimap: too little of the map shows".into();
+            self.sought = Colours::Blind;
+            return Colours::Blind;
+        };
+        let size = sheet.size;
+        if let Some(other) = all.iter().skip(1).filter(|o| !same(&o.0, &found)).map(|o| o.0.off).min_by(f64::total_cmp) {
+            found.next = found.next.min(other);
         }
-        self.last_score = fit.score();
-        self.last_info = format!("minimap {:.2} by its colours, off {:.1} at ({:.0},{:.0}) level {fl}, {:.0}% of it map", fit.score(), fit.over, at.0, at.1, fit.share * 100.0);
-        (self.last_ok, self.filter_time, self.scale, self.floor) = (t, t, Some(exact::SANCTUM), fl);
-        (self.jump_candidate, self.floor_votes) = (None, 0);
-        self.last
+        // a Sanctum is built of rooms used over and over: in another room built and turned like this one the map fits as
+        // well but for what the picture itself is off by, so against those the place must stand TWINS times clear
+        let at = (found.at.0 / size, found.at.1 / size);
+        let twin = if found.passes_but_next() { layout.same_spots(at).into_iter().map(|p| look.around(&sheet, (p.0 * size, p.1 * size), 6).off).fold(f64::MAX, f64::min) } else { f64::MAX };
+        // ...unless it is the portal spot the player went into a key room by: its exit brings them back there, not to
+        // another room built like it (the owner, 20 Dec 2026: the same portal)
+        let detached = |p: P2| layout.room_at(p).is_some_and(|r| r.portal) || layout.markers.iter().any(|m| m.kind == "key_exit" && (m.img[0] - p.0).hypot(m.img[1] - p.1) < PORTAL_NEAR);
+        let back = self.entered.is_some_and(|e| (e.0 - at.0).hypot(e.1 - at.1) < PORTAL_NEAR && self.pinned.is_some_and(|p| detached(p) || (p.0 - e.0).hypot(p.1 - e.1) < PORTAL_NEAR));
+        let alike = twin < found.off * TWINS && !back;
+        let sure = found.sure() && !alike;
+        self.last_score = 1.0 - found.over / 20.0;
+        let next = found.other.map_or(String::new(), |o| format!(" at ({:.0},{:.0})", o.0 / size, o.1 / size));
+        let twins = if twin < f64::MAX { format!(", a room built alike {twin:.1}") } else { String::new() };
+        let rival = found.rival.min(99.0);
+        let told = format!("off {:.1} (next {:.1}{next}, close by {:.1}{twins}), holds by {:.2}, at ({:.0},{:.0}) level {fl}, {:.0}% of it map", found.off, found.next, rival, found.held, at.0, at.1, found.share * 100.0);
+        // (a room built alike counts against two looks too: its copy of the place moves as the player does)
+        if self.pins.found(&if alike { exact::Found { next: 0.0, ..found } } else { found }, sure, fl, t, FASTEST * size) {
+            (self.last, self.vel, self.floor) = (Some(at), (0.0, 0.0), fl);
+            self.last_info = format!("minimap {:.2} by its colours, found: {told}", self.last_score);
+            (self.last_ok, self.scale) = (t, Some(exact::SANCTUM));
+            (self.jump_candidate, self.floor_votes) = (None, 0);
+            PROVEN.store(true, Ordering::Relaxed);
+            self.pinned = Some(at);
+            self.beside_portal(layout);
+            return Colours::Pinned(at);
+        }
+        // something fits, but not surely: nothing is said. Nothing fits at all: the colours can't tell here
+        self.sought = if found.over <= exact::FOLLOWED { Colours::Unpinned } else { Colours::Blind };
+        self.last_info = if found.over <= exact::FOLLOWED { format!("minimap: fits, but the place is not told apart ({told})") } else { format!("minimap: its colours fit nowhere ({told})") };
+        self.sought
     }
 
     /// The player's position in map-art pixels from the square minimap crop (centred on the arrow); ui = client
@@ -595,8 +748,12 @@ impl MinimapTracker {
         if minimap.w < 40 {
             return None;
         }
-        if let Some(p) = self.by_colours(minimap, layout, ui) {
-            return Some(p);
+        match self.by_colours(minimap, layout, ui) {
+            Colours::Pinned(p) => return Some(p),
+            Colours::Unpinned => return None,
+            // the colours have told a place on this screen before: what they can't tell now, the shapes can't either
+            Colours::Blind if self.colours && PROVEN.load(Ordering::Relaxed) => return None,
+            Colours::Blind => {}
         }
         let tracking = self.last.is_some();
         let work = if tracking && self.scale.is_some() { TRACK_WORK } else { SEARCH_WORK };
@@ -1134,6 +1291,9 @@ pub struct IslandTracker {
     all: Option<Arc<Small>>,
     cone: Option<f64>,
     doubts: exact::Doubts,
+    pins: exact::Pins,
+    cone_was: Option<f64>,
+    sought: Colours,
     pub colours: bool,
 }
 
@@ -1144,11 +1304,13 @@ impl IslandTracker {
     pub fn new(arts: Arc<MapArtCache>) -> IslandTracker {
         IslandTracker { arts, art: HashMap::new(), scale: None, last_full_best: None, last: None, jump_candidate: None, vel: (0.0, 0.0), last_ok: 0.0,
             filter_time: 0.0, jump_since: 0.0, last_score: 0.0, last_second: 0.0, last_info: String::new(),
-            all: None, cone: None, doubts: Default::default(), colours: true }
+            all: None, cone: None, doubts: Default::default(), pins: Default::default(), cone_was: None, sought: Colours::Unpinned, colours: true }
     }
 
+    /// Followed, or just lost: after a while without a place (longer by the likeness, which loses it more often) the
+    /// whole island is searched again.
     pub fn tracking(&self) -> bool {
-        self.last.is_some() && now() - self.last_ok < 20.0
+        self.last.is_some() && now() - self.last_ok < if self.colours && PROVEN.load(Ordering::Relaxed) { LOST } else { 20.0 }
     }
 
     pub fn velocity(&self) -> P2 {
@@ -1177,6 +1339,7 @@ impl IslandTracker {
         self.vel = (0.0, 0.0);
         self.last_ok = now();
         self.filter_time = self.last_ok;
+        self.pins.seeded();
     }
 
     fn art(&mut self, island: &Layout, s: f64, work: f64) -> Option<Arc<Mat>> {
@@ -1189,65 +1352,110 @@ impl IslandTracker {
         Some(m)
     }
 
-    /// The player by the island art's own colours (exact.rs): near where they were, or anywhere on it. None leaves it to
-    /// the likeness below.
-    fn by_colours(&mut self, minimap: &Mat, island: &Layout, ui: f64, tracking: bool) -> Option<P2> {
+    /// The player by the island art's own colours (exact.rs): followed while the place is pinned (exact::Pins), looked
+    /// for around where they may have got to when it is not, or (`tracking` false) over all of the island.
+    fn by_colours(&mut self, minimap: &Mat, island: &Layout, ui: f64, tracking: bool) -> Colours {
         if !self.colours {
-            return None;
+            return Colours::Blind;
         }
         let t = now();
         self.cone = exact::camera(minimap, self.cone);
-        let cone = Some(self.cone?);
-        let art = self.arts.get(island, 0)?.bgr();
+        let Some(art) = self.arts.get(island, 0).map(|a| a.bgr()) else { return Colours::Blind };
         let sheet = Sheet::whole(art.clone());
+        if self.cone.is_none()
+            && let (Some(was), Some(last), true) = (self.cone_was, self.last, tracking && !self.pins.sought && t - self.last_ok < exact::BLIND)
+        {
+            let gap = (t - self.filter_time).clamp(0.005, 0.5);
+            self.cone = exact::camera_by_fit(minimap, ui, exact::ISLAND, was, &sheet, (last.0 + self.vel.0 * gap, last.1 + self.vel.1 * gap));
+        }
+        let Some(cone) = self.cone else {
+            self.last_info = "island: too little to go by (no view cone)".into();
+            return Colours::Blind;
+        };
+        self.cone_was = Some(cone);
+        let found = |me: &mut IslandTracker, found: exact::Found, whole: bool| {
+            me.last_score = 1.0 - found.over / 20.0;
+            me.last_second = 1.0 - found.next.min(found.rival) / 12.0;
+            let told = format!("off {:.1} (next {:.1}), holds by {:.2}, at ({:.0},{:.0})", found.off, found.next.min(found.rival), found.held, found.at.0, found.at.1);
+            if me.pins.found(&found, found.sure(), 0, t, FASTEST_RIDE) {
+                me.last_info = format!("island {:.2} by its colours, found: {told}", me.last_score);
+                (me.last, me.vel, me.last_ok, me.filter_time, me.scale) = (Some(found.at), (0.0, 0.0), t, t, Some(exact::ISLAND));
+                me.jump_candidate = None;
+                if whole {
+                    me.last_full_best = Some(found.at);
+                }
+                PROVEN.store(true, Ordering::Relaxed);
+                return Colours::Pinned(found.at);
+            }
+            let fits = found.over <= exact::FOLLOWED;
+            me.last_info = if fits { format!("island: fits, but the place is not told apart ({told})") } else { format!("island: its colours fit nowhere ({told})") };
+            if fits { Colours::Unpinned } else { Colours::Blind }
+        };
         if !tracking {
             let all = self.all.get_or_insert_with(|| Arc::new(Small::new(&art))).clone();
-            let found = exact::search(&Look::whole(minimap, ui, exact::ISLAND, cone), &sheet, &all).filter(|f| f.sure())?;
-            (self.last_score, self.last_second) = (1.0 - found.off / 20.0, 1.0 - found.next / 12.0);
-            self.last_info = format!("island {:.2} by its colours, off {:.1} (next {:.1}) at ({:.0},{:.0})", self.last_score, found.off, found.next, found.at.0, found.at.1);
-            (self.last, self.vel, self.last_ok, self.filter_time, self.scale) = (Some(found.at), (0.0, 0.0), t, t, Some(exact::ISLAND));
-            (self.jump_candidate, self.last_full_best) = (None, Some(found.at));
-            return self.last;
+            let Some(f) = exact::search(&Look::whole(minimap, ui, exact::ISLAND, Some(cone)), &sheet, &all) else {
+                self.last_info = "island: too little of the map shows".into();
+                return Colours::Blind;
+            };
+            return found(self, f, true);
         }
-        let last = self.last?;
-        let look = Look::new(minimap, ui, exact::ISLAND, cone);
+        let Some(last) = self.last else { return Colours::Blind };
+        let look = Look::new(minimap, ui, exact::ISLAND, Some(cone));
         if !look.useful() {
-            return None;
+            self.last_info = "island: too little of the map shows".into();
+            return Colours::Blind;
         }
         let since = (t - self.last_ok).clamp(0.0, 8.0);
-        let dt = (t - self.filter_time).clamp(0.005, 0.5);
-        let pred = (last.0 + self.vel.0 * dt, last.1 + self.vel.1 * dt);
-        let reach = (10.0 + 150.0 * since.min(0.6) + 60.0 * since) as i32;
-        // (on bare ground or water near by the player goes on as they went)
-        let (mut fit, next) = if reach <= 40 {
-            (look.expected(&sheet, pred, reach), f64::MAX)
-        } else {
-            let all = look.places_around(&sheet, pred, reach);
-            (*all.first()?, exact::next_best(&all))
-        };
-        if !fit.followed() || next < f64::MAX && (!fit.firm() || next < fit.off * 1.25 + 0.3) {
-            return None;
-        }
-        let moved = self.doubts.better(&look, &sheet, &fit, 160, t);
-        if let Some(b) = moved {
-            fit = b;
-        }
-        let miss = (fit.at.0 - pred.0, fit.at.1 - pred.1);
-        if moved.is_none() && since < 1.0 && miss.0.hypot(miss.1) < 60.0 {
-            let trust = (0.15 + fit.held * 0.6).clamp(0.15, 0.75);
-            let to = (pred.0 + trust * miss.0, pred.1 + trust * miss.1);
-            let ease = (dt / 0.2 * trust / 0.75).min(1.0);
-            for (v, (n, o)) in [(&mut self.vel.0, (to.0, last.0)), (&mut self.vel.1, (to.1, last.1))] {
-                *v = (*v + ((n - o) / dt - *v) * ease).clamp(-200.0, 200.0);
+        let gap = (t - self.filter_time).clamp(0.005, 0.5);
+        let pred = (last.0 + self.vel.0 * gap, last.1 + self.vel.1 * gap);
+        let wide = (10.0 + 200.0 * gap) as i32;
+        if !self.pins.sought && since < exact::BLIND && wide <= 40 {
+            let mut fit = look.expected(&sheet, pred, wide);
+            if self.pins.follows(&look, &sheet, &fit, pred, t) {
+                let moved = self.doubts.better(&look, &sheet, &fit, 160, t);
+                if let Some(b) = moved {
+                    fit = b;
+                }
+                let miss = (fit.at.0 - pred.0, fit.at.1 - pred.1);
+                if moved.is_none() && miss.0.hypot(miss.1) < 60.0 {
+                    // a pinned place well off where the player was expected is where they are: they turned or stopped
+                    let trust = if miss.0.hypot(miss.1) > TURNED { 1.0 } else { (0.15 + fit.held * 0.6).clamp(0.15, 0.75) };
+                    let to = (pred.0 + trust * miss.0, pred.1 + trust * miss.1);
+                    let ease = (gap / 0.2 * trust / 0.75).min(1.0).max(if trust >= 1.0 { 0.6 } else { 0.0 });
+                    for (v, (n, o)) in [(&mut self.vel.0, (to.0, last.0)), (&mut self.vel.1, (to.1, last.1))] {
+                        *v = (*v + ((n - o) / gap - *v) * ease).clamp(-200.0, 200.0);
+                    }
+                    self.last = Some(to);
+                } else {
+                    (self.last, self.vel) = (Some(fit.at), (0.0, 0.0));
+                }
+                (self.last_score, self.last_second) = (fit.score(), 0.0);
+                self.last_info = format!("island {:.2} by its colours, off {:.1}, holds by {:.2}, at ({:.0},{:.0})", fit.score(), fit.over, fit.held, fit.at.0, fit.at.1);
+                (self.last_ok, self.filter_time, self.scale, self.jump_candidate) = (t, t, Some(exact::ISLAND), None);
+                PROVEN.store(true, Ordering::Relaxed);
+                return Colours::Pinned(self.last.unwrap_or(fit.at));
             }
-            self.last = Some(to);
-        } else {
-            (self.last, self.vel) = (Some(fit.at), (0.0, 0.0));
+            if fit.followed() {
+                // carried on unseen as the player was going
+                (self.last, self.filter_time, self.last_score) = (Some(pred), t, fit.score());
+                self.last_info = format!("island: fits, but the place is not told apart (off {:.1}, holds by {:.2}, at ({:.0},{:.0}))", fit.over, fit.held, fit.at.0, fit.at.1);
+                return Colours::Unpinned;
+            }
         }
-        (self.last_score, self.last_second) = (fit.score(), 0.0);
-        self.last_info = format!("island {:.2} by its colours, off {:.1} at ({:.0},{:.0})", fit.score(), fit.over, fit.at.0, fit.at.1);
-        (self.last_ok, self.filter_time, self.scale, self.jump_candidate) = (t, t, Some(exact::ISLAND), None);
-        self.last
+        self.pins.sought = true;
+        if !self.pins.search_due(t, false) {
+            if since < exact::BLIND {
+                (self.last, self.filter_time) = (Some(pred), t);
+            }
+            return self.sought;
+        }
+        self.filter_time = t;
+        let Some(f) = look.search_around(&sheet, pred, (I_SEEDED + 150.0 * since.min(0.6) + 60.0 * since) as i32) else {
+            self.sought = Colours::Blind;
+            return Colours::Blind;
+        };
+        self.sought = found(self, f, false);
+        self.sought
     }
 
     /// The player's position in island-art pixels, or None. A whole-island search is slow; the caller says when.
@@ -1256,8 +1464,11 @@ impl IslandTracker {
         if !tracking && !allow_full {
             return None;
         }
-        if let Some(p) = self.by_colours(minimap, island, ui, tracking) {
-            return Some(p);
+        match self.by_colours(minimap, island, ui, tracking) {
+            Colours::Pinned(p) => return Some(p),
+            Colours::Unpinned => return None,
+            Colours::Blind if self.colours && PROVEN.load(Ordering::Relaxed) => return None,
+            Colours::Blind => {}
         }
         let work = if tracking && self.scale.is_some() { I_TRACK_WORK } else { I_SEARCH_WORK };
         let small = cv::resize(minimap, 0, 0, work / ui, work / ui, Interp::Area);
