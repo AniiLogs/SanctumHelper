@@ -576,7 +576,7 @@ fn tell_found(all: &[(i64, Vec<[Option<f64>; 2]>)], far: f64) {
 }
 
 /// Through a key room portal (`MEASURE=portals`): the player walks up to each spot a portal can stand at, is next at
-/// one of the layout's key room exits, walks a little there and goes back by it to another spot. How long until the
+/// one of the layout's key room exits, walks a little there and comes back by it to the same spot. How long until the
 /// place is said again after each jump, and whether anything wrong is said meanwhile.
 fn portals(db: &Arc<LayoutDb>, arts: &Arc<MapArtCache>) {
     let layouts: Vec<Layout> = db.candidates(None).into_iter().filter(|l| l.markers.iter().any(|m| m.kind == "key_exit")).cloned().collect();
@@ -591,7 +591,8 @@ fn portals(db: &Arc<LayoutDb>, arts: &Arc<MapArtCache>) {
         let mut jumps: Vec<(Option<f64>, usize)> = vec![];
         for (i, &spot) in ins.iter().enumerate() {
             let exit = outs[i % outs.len()];
-            let back = ins[(i + 1 + (r.f() * (ins.len() - 1) as f64) as usize) % ins.len()];
+            // (the exit brings the player back to the portal they went in by: the owner, 20 Dec 2026)
+            let back = spot;
             let ui = [1.0, 4.0 / 3.0, 2.0][(n + i) % 3];
             let way = r.f() * 360.0;
             let (s, c) = way.to_radians().sin_cos();
