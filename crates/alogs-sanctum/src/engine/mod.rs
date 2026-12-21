@@ -335,6 +335,18 @@ pub struct Core {
     /// Since when looks at the minimap have come to no place (in the Sanctum, on the island): None while pinned.
     pub unpinned_since: Option<Instant>,
     pub island_unpinned_since: Option<Instant>,
+    /// The Sanctum just became known and no look has pinned a place in it yet: where the player is expected (the door
+    /// gone in by, or where the minimap had them as it told the layout), and since when the map is up on that.
+    pub expected: Option<P2>,
+    pub expected_shown: Option<Instant>,
+    /// The island door of this entry into a Sanctum is known (track.rs remember_entry_door).
+    pub entry_fresh: bool,
+    /// For the helper's log: when the game's log last said the player went into a Sanctum, when the game's screen came
+    /// back after that, when the layout became known, and whether the map coming up has been written down.
+    pub sanctum_entered: Option<Instant>,
+    pub sanctum_screen: Option<Instant>,
+    pub layout_known_at: Option<Instant>,
+    pub map_up_said: bool,
     pub sanctum_ok_time: Option<Instant>,
     pub island_pose: Option<MapPose>,
     pub last_island_search: Option<Instant>,
@@ -388,6 +400,19 @@ pub struct Core {
     pub preload_due: Option<Instant>,
     /// Tells a load of candidates under way which layout became known.
     pub preload_known: Option<Arc<AtomicI64>>,
+    /// The game's Player.log as given at the start (None: where the game keeps it), for finding the installed game.
+    pub player_log: Option<std::path::PathBuf>,
+    /// Which Sanctums each of the game's level bundles holds (named.rs `layout_from_bundle`): read from the installed
+    /// game once a visit to a Sanctum, in the background.
+    pub levels: Option<crate::game_layouts::Levels>,
+    pub levels_read: Option<(i64, JoinHandle<Result<crate::game_layouts::Levels, String>>)>,
+    pub levels_visit: i64,
+    pub levels_said: String,
+    /// The Sanctum scenes of the bundle the game's log named for this visit: (the visit, the scenes).
+    pub bundle_scenes: Option<(i64, Vec<i64>)>,
+    /// A layout taken with the bundle's help did not match the minimap: for the rest of that visit the bundle says
+    /// nothing.
+    pub bundle_doubted: Option<i64>,
     /// A scene the log named that no layout has: said once.
     pub unknown_scene: Option<i64>,
     /// A line naming a Sanctum scene in a wording not read: said once.
@@ -563,6 +588,8 @@ impl Core {
         }
         self.current_layout = Some(l.clone());
         self.layout_source = source.to_string();
+        self.layout_known_at = Some(Instant::now());
+        (self.expected, self.expected_shown) = (None, None);
         self.disproof.clear();
         (self.misfit_since, self.nowhere_since) = (None, None);
         self.end_preload(Some(l.number));
@@ -595,6 +622,7 @@ impl Core {
         self.disproof.clear();
         self.sh.toggled.store(false, Ordering::SeqCst); // a new run starts with the overlay off in toggle mode
         self.current_layout = None;
+        (self.expected, self.expected_shown) = (None, None);
         self.last_pose = None;
         self.player = None;
         self.minimap.reset();
@@ -991,7 +1019,7 @@ impl Engine {
             });
         }
         let use_log = settings.read().unwrap().use_game_log;
-        let mut game_log = GameLog::new(player_log);
+        let mut game_log = GameLog::new(player_log.clone());
         if use_log {
             game_log.poll();
             game_log.changes.clear(); // what it already held is the starting point, not news
@@ -1040,6 +1068,13 @@ impl Engine {
             island_sure: None,
             unpinned_since: None,
             island_unpinned_since: None,
+            expected: None,
+            expected_shown: None,
+            entry_fresh: false,
+            sanctum_entered: None,
+            sanctum_screen: None,
+            layout_known_at: None,
+            map_up_said: false,
             sanctum_ok_time: None,
             island_pose: None,
             last_island_search: None,
@@ -1080,6 +1115,13 @@ impl Engine {
             guess_task: None,
             preload_due: None,
             preload_known: None,
+            player_log,
+            levels: None,
+            levels_read: None,
+            levels_visit: -1,
+            levels_said: String::new(),
+            bundle_scenes: None,
+            bundle_doubted: None,
             unknown_scene: None,
             unread_mention: None,
             timer_template: None,

@@ -18,7 +18,7 @@ pub type P2 = (f64, f64);
 #[cfg(test)]
 thread_local!(pub static CLOCK: std::cell::Cell<Option<f64>> = const { std::cell::Cell::new(None) });
 
-fn now() -> f64 {
+pub(crate) fn now() -> f64 {
     #[cfg(test)]
     if let Some(t) = CLOCK.get() {
         return t;
@@ -40,6 +40,17 @@ enum Colours {
 /// The colours have pinned a place on this screen: they read it right, and the shapes and the likeness (as before
 /// 1.0.18, right less often and at times wrong) no longer stand in where the colours say nothing.
 static PROVEN: AtomicBool = AtomicBool::new(false);
+
+/// The colours have pinned a place on this screen (since the helper started).
+pub(crate) fn colours_proven() -> bool {
+    PROVEN.load(Ordering::Relaxed)
+}
+
+/// For measure.rs: as on a screen where the colours have pinned a place, or not yet.
+#[cfg(test)]
+pub(crate) fn prove_colours(proven: bool) {
+    PROVEN.store(proven, Ordering::Relaxed);
+}
 
 /// Lost for this long on the island, all of it is searched (seconds); a place put from outside is right to this many
 /// art pixels (in a Sanctum, on the island); nobody gets further in a second (art pixels); a search that reaches this

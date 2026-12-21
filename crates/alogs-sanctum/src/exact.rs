@@ -830,6 +830,16 @@ impl Look {
         self.best_around(art, near, reach, 5, false)
     }
 
+    /// The best place within `reach` pixels of `near`, looked for both plainly and in slices (as `search_around` looks):
+    /// with something lying over part of the minimap the plain look alone can miss the right place and take one a
+    /// hundred pixels off that fits worse, and a layout that is not the Sanctum then fits better than the one that is
+    /// (measure.rs `rounds`, under a panel and thirty marks).
+    pub fn best_place(&self, art: &Sheet, near: P2, reach: i32) -> Option<Fit> {
+        let mut all = self.best_around(art, near, reach, 5, false);
+        all.extend(self.best_around(art, near, reach, 5, true));
+        all.into_iter().min_by(|a, b| a.off.total_cmp(&b.off))
+    }
+
     /// ...the `most` best of them; `sliced`: chosen with the minimap in PARTS slices like a cake's, a slice off by CAPPED at
     /// most. Something lying over part of it then spoils those slices alone; as one, the right place can be worse than a
     /// wrong one.

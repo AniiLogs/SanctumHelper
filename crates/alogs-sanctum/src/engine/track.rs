@@ -71,6 +71,10 @@ impl Core {
             // the HUD is up if either the Esc button or the run timer shows; gone only after half a second of neither
             if self.last_timer_seen || self.hud_visible_in(&small) {
                 self.hud_last_seen = Some(Instant::now());
+                // (for the helper's log: when the game's screen came back after going into the Sanctum)
+                if !self.hud_visible && self.sanctum_entered.is_some() && self.sanctum_screen.is_none() && self.game_log_place() == Place::Sanctum {
+                    self.sanctum_screen = Some(Instant::now());
+                }
                 self.hud_visible = true;
             } else if since(self.hud_last_seen) > 0.5 {
                 self.hud_visible = false;
@@ -191,7 +195,7 @@ impl Core {
             let says_nothing = island_like || !self.hud_visible || self.minimap.last_info.starts_with("minimap: too little");
             let dt = self.disproof_at.replace(now).map_or(0.0, |t| now.saturating_duration_since(t).as_secs_f64());
             let disproven = self.layout_source == "minimap"
-                && !self.db.unmapped.is_empty()
+                && self.missing_sanctum_possible(self.effective_difficulty().filter(|_| !self.difficulty_doubted).as_deref())
                 && self.settings().forced_layout == 0
                 && (pos.is_some() || !says_nothing)
                 && self.disproof.look(dt, pos.is_some(), self.minimap.fits_in_three, (self.minimap.fit_note.0, self.minimap.fit_note.1), nowhere);
@@ -201,6 +205,7 @@ impl Core {
                 self.disproof.clear();
                 (self.misfit_since, self.nowhere_since) = (None, None);
                 self.current_layout = None;
+                (self.expected, self.expected_shown) = (None, None);
                 self.layout_source.clear();
                 self.last_pose = None;
                 self.player = None;
@@ -230,12 +235,15 @@ impl Core {
                 crate::log::write(&format!("{} hasn't matched the minimap for {:.0} s ({}): identifying the layout again, every difficulty", self.current_layout.as_ref().unwrap().title(), since(self.misfit_since), self.minimap.last_info));
                 (self.misfit_since, self.nowhere_since) = (None, None);
                 self.current_layout = None;
+                (self.expected, self.expected_shown) = (None, None);
                 self.layout_source.clear();
                 self.last_pose = None;
                 self.player = None;
                 self.minimap.reset();
                 self.settings_mut().run_layout = 0;
                 self.difficulty_doubted = true;
+                // ...and whatever the level's bundle said of it
+                self.bundle_doubted = Some(self.game_log.visit);
                 self.clear_guesses();
                 self.sh.emit_status();
                 return;
@@ -667,7 +675,18 @@ impl Core {
         // Into a Sanctum with its layout still unknown: the candidates' map art is loaded in the background, once the
         // log has had its moment to name the one layout that's needed (named.rs).
         if place == Place::Sanctum && self.current_layout.is_none() && forced == 0 {
-            self.preload_due = Some(Instant::now() + super::named::NAME_WAIT);
+            // ...and which Sanctums each level bundle holds is read from the installed game, ready for the line that
+            // names this Sanctum's bundle half a second to two seconds from now (named.rs `layout_from_bundle`)
+            self.read_levels();
+            // (where the game's bundles could be read last time, the line naming this Sanctum's is waited for: then
+            // only that bundle's maps are loaded)
+            let wait = if self.levels.is_some() { super::named::BUNDLE_WAIT } else if self.log_names_sanctums() { super::named::NAME_WAIT } else { Duration::ZERO };
+            self.preload_due = Some(Instant::now() + wait);
+        }
+        if place == Place::Sanctum {
+            (self.sanctum_entered, self.sanctum_screen, self.map_up_said) = (Some(Instant::now()), None, false);
+            // which door it was is known again only once `remember_entry_door` finds it
+            self.entry_fresh = false;
         }
         match place {
             Place::Sanctum if self.on_island => {
@@ -710,9 +729,13 @@ impl Core {
                 self.island_door_kind = Some(d.kind.clone());
                 crate::log::write(&format!("island: went into the Sanctum by the {} at ({:.0},{:.0})", door_name(Some(&d.kind)), d.img[0], d.img[1]));
                 self.save_run_places();
+                self.entry_fresh = true;
                 if let Some(l) = self.current_layout.clone().filter(|l| !l.is_island()) {
                     let e = self.sanctum_entry(&l);
                     self.minimap.seed(e);
+                    // back into a Sanctum already known: its map is up at that door as soon as the loading screen goes
+                    self.player = None;
+                    (self.expected, self.expected_shown) = (self.sure_entry(&l), None);
                 }
             }
         }
@@ -734,6 +757,17 @@ impl Core {
     /// Where the Sanctum map starts: its orange door; its blue door when the island's blue door was gone in by.
     pub fn sanctum_entry(&self, l: &Layout) -> P2 {
         self.entry_spot(l).unwrap_or((0.0, 0.0))
+    }
+
+    /// The Sanctum door the player surely came in at: `entry_spot`, but None for a layout with both doors when the
+    /// island door just gone in by is not known (the island had lost the player): then it is one of two, and a map put
+    /// up at the wrong one would show the wrong end of the Sanctum.
+    pub fn sure_entry(&self, l: &Layout) -> Option<P2> {
+        let both = l.rooms.iter().any(|r| r.kind == "blue") && l.rooms.iter().any(|r| r.kind == "orange");
+        if both && !self.entry_fresh {
+            return None;
+        }
+        self.entry_spot(l)
     }
 
     /// The Sanctum door the player comes in at (sanctum_entry), None when the layout has neither door.

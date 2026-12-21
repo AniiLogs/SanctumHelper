@@ -304,6 +304,24 @@ fn scene_bundles_are_noted_with_the_place() {
     g.poll();
     assert_eq!(g.place, Place::Sanctum);
     assert_eq!(g.scene_bundles, vec![("mres_level_runtime_exunity_0".to_string(), Place::Sanctum)]);
+    // every bundle of scenes loaded since the player came into this Sanctum, with the count the game gave: its level is
+    // in one of them (one Sanctum's of build 4192295 is in a bundle with another kind of name)
+    add("[ABDIAG] cached scene paths name='ar_leve_randomleve_level__10d262df_uni_4.uab' count=1");
+    g.poll();
+    let loads: Vec<(&str, usize)> = g.sanctum_loads.iter().map(|l| (l.0.as_str(), l.1)).collect();
+    assert_eq!(loads, vec![("mres_level_runtime_exunity_0", 25), ("xpt21_mres_exunity_0", 1), ("ar_leve_randomleve_level__10d262df_uni_4", 1)]);
+    assert!(g.sanctum_loads.iter().all(|l| l.2 == 104.0), "when the log said so");
+    // a bundle loaded later in the visit is something else's
+    *t.lock().unwrap() += 10.0;
+    add("[ABDIAG] cached scene paths name='mres_level_runtime_exunity_2.uab' count=29");
+    g.poll();
+    assert_eq!(g.sanctum_loads.len(), 3);
+    // out on the island again: what was loaded for the Sanctum says nothing of the next place
+    add("createVoxelScene new>>>id:islandA");
+    add("[ABDIAG] cached scene paths name='mres_level_runtime_exunity_1.uab' count=40");
+    g.poll();
+    assert_eq!(g.place, Place::Island);
+    assert!(g.sanctum_loads.is_empty());
 }
 
 /// A PC on build 4157649 whose log names no area's server and writes no light-probe level lines (11 Dec 2026): the log

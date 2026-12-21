@@ -27,6 +27,7 @@ use crate::lang;
 use crate::layout_db::Layout;
 use crate::vision::{self, MapArtCache, MinimapTracker, P2};
 use std::collections::{BTreeMap, VecDeque};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
@@ -77,6 +78,8 @@ pub struct Guesses {
     widened: bool,
     /// The held-back layout last written to the log.
     held_said: i64,
+    /// That a Sanctum these maps lack holds the win back has been written to the log.
+    cautious_said: bool,
     lookalike_said: Option<(i64, i64)>,
     /// During a whole-layout search: the layout that won the last rounds on scores, and how many rounds in a row.
     streak: (i64, u32),
@@ -137,11 +140,17 @@ pub struct Evidence {
     /// By the maps' colours: where each candidate has the player (map-art px), the one that stands out and for
     /// how many rounds in a row, and the way the camera looked.
     pub colours: BTreeMap<i64, P2>,
-    pub ahead: (i64, u32),
+    pub ahead: (i64, f64),
+    /// Since when, for how many looks in a row, a layout has stood out clearly (and which); when the last round that
+    /// counted for `ahead` was.
+    pub clearly: Option<(f64, u32, i64)>,
+    pub last_round: Option<f64>,
     pub cone: Option<f64>,
     /// Rounds the colours were compared, and what the last one said: how far off the best one's map is where it has art
     /// and in all, and the next one's.
     pub colour_rounds: u32,
+    /// When the colours were first compared (vision::now).
+    pub begun: Option<f64>,
     pub said: (f64, f64, f64),
     /// The shapes alone, as before (measure.rs).
     pub shapes_only: bool,
@@ -150,9 +159,40 @@ pub struct Evidence {
     /// player's way; where it took the lead.
     pub cautious: bool,
     pub ahead_from: Option<P2>,
+    /// The last round's fits, the best first.
+    pub fits: Vec<(i64, exact::Fit)>,
+    /// When each candidate's place (`colours`) was last told (vision::now).
+    pub placed: BTreeMap<i64, f64>,
+    /// A layout that is no candidate (another difficulty's) got as far ahead as a winner must.
+    pub other_ahead: Option<i64>,
+    /// No layout fit from the door gone in by: whole layouts are searched (guess_layout's restart).
+    pub whole: bool,
 }
 
 impl Evidence {
+    /// One round by the colours at time `t` (seconds): layout `n` fits best, standing out clearly, by less, or not.
+    /// Is it far enough ahead to win, and did its lead begin with this round?
+    ///
+    /// As before 1.0.21, a clear round counts for two, one by less for one, and six win: counted on rounds ROUND_APART
+    /// apart, as rounds then were. Rounds now come as fast as the looks do, and the looks in between are neither
+    /// counted nor do they break the count: six looks in a blink are not six rounds. New is the win at once: clearly
+    /// ahead at CLEARLY.0 looks in a row over CLEARLY.1 seconds (measure.rs `rounds`: a look that stood out clearly
+    /// was the right layout's every time, on four sets of walks). Not while a Sanctum these maps lack may be the one
+    /// (`cautious`): then only as before.
+    pub fn stood_out(&mut self, n: i64, clear: bool, less: bool, t: f64) -> (bool, bool) {
+        let counted = self.last_round.is_none_or(|last| t - last >= ROUND_APART - 1e-6);
+        let mut begins = false;
+        if counted {
+            self.last_round = Some(t);
+            let so_far = if self.ahead.0 == n { self.ahead.1 } else { 0.0 };
+            begins = so_far == 0.0;
+            self.ahead = (n, if clear { so_far + 2.0 } else if less { so_far + 1.0 } else { 0.0 });
+        }
+        self.clearly = clear.then(|| self.clearly.filter(|c| c.2 == n).map_or((t, 1, n), |(since, looks, _)| (since, looks + 1, n)));
+        let at_once = !as_1020() && !self.cautious && self.clearly.is_some_and(|(since, looks, _)| looks >= CLEARLY.0 && t - since >= CLEARLY.1 - 1e-6);
+        ((counted && self.ahead.0 == n && self.ahead.1 >= 6.0) || at_once, begins)
+    }
+
     fn add_fit(&mut self, n: i64, on: f64, off: f64) {
         let r = self.round;
         let f = self.fit.entry(n).or_default();
@@ -220,9 +260,12 @@ impl Evidence {
         self.pairs.clear();
         self.fit.clear();
         self.colours.clear();
-        self.ahead = (0, 0);
+        self.placed.clear();
+        self.ahead = (0, 0.0);
+        (self.clearly, self.last_round) = (None, None);
         self.ahead_from = None;
         self.colour_rounds = 0;
+        self.begun = None;
     }
 }
 
@@ -244,6 +287,10 @@ pub struct Round {
     pub ranked: Vec<(i64, f64)>,
     /// Time spent on the where-they-differ evidence this round (the rest is the trackers' own looks).
     pub evidence_time: Duration,
+    /// The colours were asked alone and said nothing yet: the next round may start on the next picture.
+    pub quick: bool,
+    /// A layout of another difficulty the colours put as far ahead as a winner (`Evidence::other_ahead`).
+    pub other: Option<i64>,
 }
 
 fn avg(v: &[f64]) -> f64 {
@@ -375,14 +422,38 @@ impl Disproof {
 /// be: by this many times and levels (exact.rs Fit::off), three rounds in a row; or by less, six in a row.
 const COLOURS: (f64, f64, f64) = (7.0, 1.2, 0.5);
 const COLOURS_LESS: (f64, f64, f64) = (7.5, 1.1, 0.3);
+/// What a round counts for is measured against rounds this far apart (seconds), as they were before 1.0.21.
+const ROUND_APART: f64 = 0.6;
+/// A layout clearly ahead (COLOURS) at this many looks in a row, over at least this many seconds, wins at once.
+const CLEARLY: (u32, f64) = (3, 0.2);
+/// A layout of another difficulty clearly ahead at this many looks in a row, over this many seconds, says the
+/// difficulty was read wrong: every layout is then tried.
+const OTHER: (u32, f64) = (8, 0.5);
 /// With a Sanctum in the game's pools that these maps lack (`Evidence::cautious`), a layout must stay ahead over this
 /// much of the player's way (map-art px; 50 m): past the rooms it may share with the one that is missing.
 const CAUTIOUS_FAR: f64 = 300.0;
-/// This many rounds the colours are asked alone: they mostly know by the third, and the shapes of every candidate take
-/// half a second of a core a round, and their art some 400 MB.
-const COLOURS_ALONE: u32 = 5;
+/// For this long (seconds) the colours are asked alone, a round on every new picture: they mostly know at once, and the
+/// shapes of every candidate take half a second of a core a round, and their art some 400 MB. (It was five rounds 0.6 s
+/// apart.) After that a round every 0.6 s, as before.
+const COLOURS_ALONE: f64 = 3.0;
 /// How far anyone gets between two rounds (map-art px), and from the door before the first.
 const ROUND_REACH: f64 = 130.0;
+/// ...between rounds a moment apart: this far from where the layout last had the player and this much a second (as
+/// vision.rs has it for its own tracker), never more than ROUND_REACH.
+const ROUND_NEAR: (f64, f64) = (40.0, 100.0);
+/// A round's maps are compared on this many threads at once.
+const ROUND_THREADS: usize = 3;
+
+// For measure.rs: each map searched as far around every round as 1.0.20 searched it.
+#[cfg(test)]
+thread_local!(pub static AS_1020: std::cell::Cell<bool> = const { std::cell::Cell::new(false) });
+
+fn as_1020() -> bool {
+    #[cfg(test)]
+    return AS_1020.get();
+    #[cfg(not(test))]
+    false
+}
 
 /// The layout by the colours of its map: each candidate's is laid under the minimap near where the player would be on
 /// it, gone in by its door, and one must fit clearly better than all others. Layouts that look the same around there
@@ -397,44 +468,73 @@ pub fn colours_round(live: &[(i64, Layout, Guess)], others: &[(Layout, P2)], ev:
     }
     ev.cone = exact::camera(shot, ev.cone);
     let look = exact::Look::new(shot, ui, 1.0, Some(ev.cone?));
-    if !look.useful() || live.len() < 2 {
+    if !look.useful() || live.len() + others.len() < 2 {
         return None;
     }
-    let mut fits: Vec<(i64, exact::Fit)> = vec![];
+    let t = vision::now();
+    // each layout: near where it last had the player, as far as anyone gets since then (from its door before that)
     let candidates = live.iter().filter_map(|(_, l, g)| Some((l, g.lock().unwrap().0.seed_spot?)));
-    for (l, door) in candidates.chain(others.iter().map(|(l, d)| (l, *d))) {
-        let n = &l.number;
-        let near = ev.colours.get(n).copied().unwrap_or(door);
+    let asked: Vec<(&Layout, P2, f64)> = candidates
+        .chain(others.iter().map(|(l, d)| (l, *d)))
+        .map(|(l, door)| {
+            let near = ev.colours.get(&l.number).copied().unwrap_or(door);
+            let reach = ev.placed.get(&l.number).filter(|_| !as_1020()).map_or(ROUND_REACH, |at| (ROUND_NEAR.0 + ROUND_NEAR.1 * (t - at).max(0.0)).min(ROUND_REACH));
+            (l, near, reach)
+        })
+        .collect();
+    // (a few at once: thirty to forty maps at 5 ms each would be most of the time a win takes)
+    let next = AtomicUsize::new(0);
+    let fit_one = |(l, near, reach): &(&Layout, P2, f64)| -> Option<(i64, exact::Fit)> {
         // the ground floor, where both doors are
-        let Some(sheet) = arts.sheet(l, 0) else { continue };
+        let sheet = arts.sheet(l, 0)?;
         let at = (near.0 * sheet.size, near.1 * sheet.size);
-        if let Some(f) = look.places_around(&sheet, at, (ROUND_REACH * sheet.size) as i32).first() {
-            fits.push((*n, exact::Fit { at: (f.at.0 / sheet.size, f.at.1 / sheet.size), ..*f }));
-        }
-    }
-    fits.sort_by(|a, b| a.1.off.total_cmp(&b.1.off));
+        let f = if as_1020() { *look.places_around(&sheet, at, (reach * sheet.size) as i32).first()? } else { look.best_place(&sheet, at, (reach * sheet.size) as i32)? };
+        Some((l.number, exact::Fit { at: (f.at.0 / sheet.size, f.at.1 / sheet.size), ..f }))
+    };
+    let mut fits: Vec<(i64, exact::Fit)> = std::thread::scope(|s| {
+        let work = || {
+            let mut mine = vec![];
+            while let Some(a) = asked.get(next.fetch_add(1, Ordering::Relaxed)) {
+                mine.extend(fit_one(a));
+            }
+            mine
+        };
+        let helpers: Vec<_> = (1..ROUND_THREADS.min(asked.len())).map(|_| s.spawn(work)).collect();
+        let mut all = work();
+        helpers.into_iter().for_each(|h| all.extend(h.join().unwrap_or_default()));
+        all
+    });
+    // (the same order whichever thread was first: by how far off, then by number)
+    fits.sort_by(|a, b| a.1.off.total_cmp(&b.1.off).then(a.0.cmp(&b.0)));
     let &(n, best) = fits.first()?;
     // the player went where the best one says; one that doesn't fit at all keeps its last place
     for (n, f) in &fits {
         if f.off <= best.off * 1.5 + 1.0 {
             ev.colours.insert(*n, f.at);
+            ev.placed.insert(*n, t);
         }
     }
     let next = fits.get(1).map_or(f64::MAX, |f| f.1.off);
     ev.said = (best.over, best.off, next);
+    ev.fits.clone_from(&fits);
     let stands_out = |(over, times, more): (f64, f64, f64)| best.over <= over && best.followed() && next >= best.off * times && next >= best.off + more;
     let (clear, less) = (stands_out(COLOURS), stands_out(COLOURS_LESS));
     ev.colour_rounds += 1;
-    let (same, rounds) = ev.ahead;
-    // a clear round counts for two
-    let so_far = if same == n { rounds } else { 0 };
-    let rounds = if clear { so_far + 2 } else if less { so_far + 1 } else { 0 };
-    if so_far == 0 || ev.ahead_from.is_none() {
+    ev.begun.get_or_insert(t);
+    let (ahead, from_here) = ev.stood_out(n, clear, less, t);
+    // One that is no candidate clearly ahead for OTHER.0 looks in a row over OTHER.1 seconds: the difficulty was read
+    // wrong. (Only clearly, and for longer than a candidate needs: by the count of rounds 0.6 s apart one got ahead,
+    // under a panel and thirty marks, that was not the Sanctum; measure.rs `known`, hard.)
+    // Not while a Sanctum these maps lack may be the one: another difficulty's layout built like it would be clearly
+    // ahead just so (measure.rs `known`, the right layout left out: two of 14 walks took one this way).
+    if !ev.cautious && !live.iter().any(|x| x.0 == n) && ev.clearly.is_some_and(|(since, looks, _)| looks >= OTHER.0 && t - since >= OTHER.1 - 1e-6) {
+        ev.other_ahead = Some(n);
+    }
+    if from_here || ev.ahead_from.is_none() {
         ev.ahead_from = Some(best.at);
     }
-    ev.ahead = (n, rounds);
     let gone = ev.ahead_from.map_or(0.0, |f| (best.at.0 - f.0).hypot(best.at.1 - f.1));
-    if rounds < 6 || (ev.cautious && gone < CAUTIOUS_FAR) {
+    if !ahead || (ev.cautious && gone < CAUTIOUS_FAR) {
         return Some(0);
     }
     let Some(winner) = live.iter().find(|x| x.0 == n) else { return Some(0) };
@@ -445,9 +545,13 @@ pub fn colours_round(live: &[(i64, Layout, Guess)], others: &[(Layout, P2)], ev:
 /// One round over the live candidates: each tracker looks at the minimap, then the scores and the evidence decide.
 pub fn play_round(live: &[(i64, Layout, Guess)], others: &[(Layout, P2)], ev: &Mutex<Evidence>, arts: &MapArtCache, shot: &Mat, ui: f64) -> Round {
     match colours_round(live, others, ev, arts, shot, ui) {
-        Some(0) if ev.lock().unwrap().colour_rounds <= COLOURS_ALONE => return Round::default(),
+        Some(0) if ev.lock().unwrap().other_ahead.is_some() => return Round { quick: true, other: ev.lock().unwrap().other_ahead.take(), ..Round::default() },
+        Some(0) if ev.lock().unwrap().begun.is_some_and(|b| vision::now() - b < COLOURS_ALONE) => return Round { quick: true, ..Round::default() },
         // (no win by the shapes while a Sanctum of the pools is missing here: they tell look-alikes apart worse)
         Some(0) | None if ev.lock().unwrap().cautious => return Round::default(),
+        // (nor with one candidate and others beside it, as when the level's bundle holds one Sanctum of this
+        // difficulty: alone, its shapes would win on their score without the others being asked)
+        Some(0) | None if live.len() < 2 && !others.is_empty() => return Round::default(),
         Some(0) | None => {}
         Some(won) => return Round { won, by_evidence: true, ranked: vec![(won, 1.0)], ..Round::default() },
     }
@@ -497,6 +601,7 @@ pub fn play_round(live: &[(i64, Layout, Guess)], others: &[(Layout, P2)], ev: &M
     // drop layouts that clearly don't fit, so rounds stay cheap with 30 candidates
     let prune: Vec<i64> = if ranked.len() > 3 { ranked.iter().skip(3).filter(|x| x.1 < 0.25 && ranked[0].1 - x.1 > 0.25).map(|x| x.0).collect() } else { vec![] };
     let (won, by_evidence) = decide(&ranked, &ev);
+    let whole = ev.whole;
     let held = if won == 0 && ranked[0].1 >= WIN_SCORE && ranked.get(1).is_none_or(|x| ranked[0].1 - x.1 >= WIN_MARGIN) { ranked[0].0 } else { 0 };
     drop(ev);
     // the last word: no other candidate may explain the floor seen as well, had the player walked the same way from
@@ -504,8 +609,13 @@ pub fn play_round(live: &[(i64, Layout, Guess)], others: &[(Layout, P2)], ev: &M
     let t1 = Instant::now();
     let lookalike = if won != 0 { lookalike_of(live, won, &floor, &disc) } else { None };
     let evidence_time = evidence_time + t1.elapsed();
-    let won = if lookalike.is_some() { 0 } else { won };
-    Round { won, by_evidence, held, lookalike, prune, ranked, evidence_time }
+    // Once the colours have pinned a place on this screen (they have on the island, before any Sanctum), the shapes
+    // don't choose a layout the colours can't tell yet: the colours read it right, and the shapes took a wrong one at
+    // times (measure.rs `known`, under a panel and thirty marks: after 16 to 48 s). They still do when no layout fits
+    // from the door at all and whole layouts are searched (`whole`): the player is somewhere the colours don't look.
+    let colours_first = vision::colours_proven() && !whole;
+    let won = if lookalike.is_some() || colours_first { 0 } else { won };
+    Round { won, by_evidence, held, lookalike, prune, ranked, evidence_time, quick: false, other: None }
 }
 
 /// Explored floor on a window's floor and on its walls (EDGE px in from the edges), inside the disc.
@@ -555,6 +665,16 @@ fn lookalike_of(live: &[(i64, Layout, Guess)], won: i64, floor: &Mat, disc: &Mat
 }
 
 impl Core {
+    /// May the player be in a Sanctum these maps lack (`LayoutDb::unmapped`)? `difficulty`: the one played, None when
+    /// it is not known or in doubt.
+    pub fn missing_sanctum_possible(&self, difficulty: Option<&str>) -> bool {
+        // (with the bundle the game's log named for this Sanctum: only one of that bundle's)
+        match self.bundle() {
+            Some(b) => b.iter().any(|s| self.db.unmapped_on(*s, difficulty)),
+            None => self.db.unmapped_for(difficulty),
+        }
+    }
+
     /// True while the layout is being worked out from the minimap.
     pub fn identifying_layout(&self) -> bool {
         self.current_layout.is_none() && !self.guesses.is_empty()
@@ -602,6 +722,18 @@ impl Core {
             }
             for n in &r.prune {
                 self.guesses.map.remove(n);
+            }
+            if r.quick {
+                self.guesses.next = None;
+            }
+            // a layout of another difficulty fits as a winner would: the difficulty was read wrong, every layout is
+            // tried from here on (it was only after 10 s of none fitting by the shapes)
+            if let Some(other) = r.other
+                && !self.guesses.widened
+            {
+                self.guesses.widened = true;
+                self.difficulty_doubted = true;
+                crate::log::write(&format!("guess: Layout {other}, not one of {}, fits the minimap as a winner would: trying every layout", self.effective_difficulty().unwrap_or_default()));
             }
             if r.held != 0 && r.held != self.guesses.held_said {
                 self.guesses.held_said = r.held;
@@ -655,6 +787,8 @@ impl Core {
                 self.minimap.reset();
                 let start = spot.or_else(|| self.entry_spot(&winner)).unwrap_or((0.0, 0.0));
                 self.minimap.seed(start);
+                // the map is up at once where the guess had the player, ahead of the tracker's first look
+                self.expected = spot;
                 self.clear_guesses();
                 return;
             }
@@ -666,8 +800,12 @@ impl Core {
         // (not one the minimap has just disproven: BANNED seconds, in case it was dropped wrongly under something lying
         // over the minimap)
         let tried = |l: &&Layout| !self.disproven.iter().any(|d| d.0 == l.number && d.1.elapsed() < Duration::from_secs(BANNED));
-        let all: Vec<Layout> = self.db.candidates(None).into_iter().filter(tried).cloned().collect();
-        let mut cands: Vec<Layout> = self.db.candidates(self.effective_difficulty().as_deref()).into_iter().filter(tried).cloned().collect();
+        // only the Sanctums of the bundle the game's log named for this one, when it named one (named.rs
+        // `layout_from_bundle`): two to six of a difficulty's twenty-two, which the first looks tell apart far sooner
+        let bundle: Option<Vec<i64>> = self.bundle().map(<[i64]>::to_vec);
+        let in_bundle = |l: &&Layout| bundle.as_ref().is_none_or(|b| b.contains(&l.scene));
+        let all: Vec<Layout> = self.db.candidates(None).into_iter().filter(tried).filter(in_bundle).cloned().collect();
+        let mut cands: Vec<Layout> = self.db.candidates(self.effective_difficulty().as_deref()).into_iter().filter(tried).filter(in_bundle).cloned().collect();
         if cands.is_empty() {
             cands = all.clone();
         }
@@ -681,14 +819,7 @@ impl Core {
             self.guesses.whole_search = false;
             self.guesses.widened = false;
             self.guesses.evidence = Arc::default();
-            if !self.db.unmapped.is_empty() {
-                self.guesses.evidence.lock().unwrap().cautious = true;
-                crate::log::write(&format!("guess: the game's pools name {} Sanctum(s) these maps don't have (scene {:?}): a layout is taken only once it has stayed ahead for 50 m", self.db.unmapped.len(), self.db.unmapped));
-                if !self.unmapped_told {
-                    self.unmapped_told = true;
-                    self.sh.notify(&lang::t("The game has a Sanctum these maps don't have yet: the map may take longer to show, or not show"), None);
-                }
-            }
+            self.guesses.cautious_said = false;
             self.guesses.held_said = 0;
             self.guesses.lookalike_said = None;
             self.guesses.streak = (0, 0);
@@ -724,6 +855,20 @@ impl Core {
             }
             cands = all;
         }
+        // A Sanctum these maps lack counts only where the player can be in it: in this difficulty's pool, or in any
+        // while every layout is tried. (It was any pool's, whatever the difficulty: a Sanctum missing from Chaos made
+        // Normal wait its 50 m too.)
+        let difficulty = self.effective_difficulty().filter(|_| !self.guesses.widened);
+        let cautious = self.missing_sanctum_possible(difficulty.as_deref());
+        self.guesses.evidence.lock().unwrap().cautious = cautious;
+        if cautious && !self.guesses.cautious_said {
+            self.guesses.cautious_said = true;
+            crate::log::write(&format!("guess: the game's pools name {} Sanctum(s) these maps don't have (scene {:?}): a layout is taken only once it has stayed ahead for 50 m", self.db.unmapped.len(), self.db.unmapped));
+            if !self.unmapped_told {
+                self.unmapped_told = true;
+                self.sh.notify(&lang::t("The game has a Sanctum these maps don't have yet: the map may take longer to show, or not show"), None);
+            }
+        }
         let live: Vec<(i64, Layout, Guess)> = self.guesses.map.iter().filter_map(|(n, g)| cands.iter().find(|c| c.number == *n).map(|l| (*n, l.clone(), g.clone()))).collect();
         if live.is_empty() {
             self.clear_guesses(); // difficulty changed: start over next round
@@ -740,12 +885,15 @@ impl Core {
             self.guesses.started = Some(Instant::now());
             self.guesses.whole_search = true;
         }
+        self.guesses.evidence.lock().unwrap().whole = self.guesses.whole_search;
         // whole-layout searches cost ~0.25 s per layout: slower rounds
         if self.guesses.whole_search {
             self.guesses.next = Some(Instant::now() + Duration::from_millis(2500));
         }
         let shot = mm.clone();
-        let others: Vec<(Layout, P2)> = self.db.candidates(None).into_iter().filter(|l| !self.guesses.map.contains_key(&l.number)).filter_map(|l| Some((l.clone(), self.entry_spot(l)?))).collect();
+        // (with a bundle named: every layout of it, also one no difficulty's pool has)
+        let beside: Vec<&Layout> = if bundle.is_some() { self.db.layouts.iter().filter(|l| !l.is_island()).filter(in_bundle).collect() } else { self.db.candidates(None) };
+        let others: Vec<(Layout, P2)> = beside.into_iter().filter(|l| !self.guesses.map.contains_key(&l.number)).filter_map(|l| Some((l.clone(), self.entry_spot(l)?))).collect();
         let (ev, arts) = (self.guesses.evidence.clone(), self.arts.clone());
         self.guesses.task = Some(std::thread::spawn(move || {
             if restart {
@@ -796,6 +944,39 @@ mod tests {
         assert!((0..40).any(|_| d.look(0.1, false, None, (0.0, 0.0), true)));
         d.clear();
         assert!(!d.look(0.1, false, bad.0, bad.1, false));
+    }
+
+    #[test]
+    fn rounds_count_by_how_far_apart_they_are_and_clear_looks_win_at_once() {
+        // rounds 0.6 s apart count as they did: three clear ones win, six by less, two clear and two by less
+        let wins_at = |says: &[(bool, bool)], apart: f64| {
+            let mut ev = Evidence::default();
+            says.iter().enumerate().position(|(k, (clear, less))| ev.stood_out(7, *clear, *less, 100.0 + apart * k as f64).0).map(|k| k + 1)
+        };
+        let (c, l, n) = ((true, true), (false, true), (false, false));
+        assert_eq!(wins_at(&[l; 8], 0.6), Some(6));
+        assert_eq!(wins_at(&[c; 4], 0.6), Some(3));
+        assert_eq!(wins_at(&[c, c, l, l, l], 0.6), Some(4), "2 + 2 + 1 + 1");
+        assert_eq!(wins_at(&[c, l, c, l, l], 0.6), Some(4), "2 + 1 + 2 + 1");
+        assert_eq!(wins_at(&[l, l, l, n, l, l, l, l, l], 0.6), None, "a round that says nothing starts the count again");
+        // looks 15 a second: clearly ahead at three in a row over a fifth of a second wins; by less it still takes 3 s
+        assert_eq!(wins_at(&[c; 10], 1.0 / 15.0), Some(4), "the fourth look is 0.2 s after the first");
+        assert_eq!(wins_at(&[c, c, l, c, c, c, c], 1.0 / 15.0), Some(7), "not clear in between: clearly ahead from the fourth on");
+        assert_eq!(wins_at(&[l; 45], 1.0 / 15.0), None, "2.9 s by less");
+        assert_eq!(wins_at(&[l; 47], 1.0 / 15.0), Some(46), "3 s by less, as six rounds 0.6 s apart were");
+        // a look in between that says nothing does not break the count of the rounds 0.6 s apart, as it was never seen
+        let mut flicker = [l; 47];
+        flicker[5] = n;
+        assert_eq!(wins_at(&flicker, 1.0 / 15.0), Some(46));
+        // with a Sanctum these maps lack, nothing at once
+        let mut ev = Evidence { cautious: true, ..Evidence::default() };
+        assert!((0..8).all(|k| !ev.stood_out(7, true, true, 100.0 + f64::from(k) / 15.0).0));
+        // another layout best in between: the count starts again
+        let mut ev = Evidence::default();
+        assert!(!ev.stood_out(7, true, true, 100.0).0 && !ev.stood_out(7, true, true, 100.1).0);
+        assert!(!ev.stood_out(8, true, true, 100.2).0);
+        assert!(!ev.stood_out(7, true, true, 100.3).0 && !ev.stood_out(7, true, true, 100.4).0);
+        assert!(ev.stood_out(7, true, true, 100.5).0);
     }
 
     /// Evidence where `a`'s map explained the floor seen and beat `b` where they differ, over `rounds` rounds.

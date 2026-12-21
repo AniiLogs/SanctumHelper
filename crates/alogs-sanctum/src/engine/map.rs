@@ -79,6 +79,14 @@ impl Core {
         if self.outside_streak >= 3 && !island_map {
             return self.hide_mini();
         }
+        // The Sanctum just became known and no look has pinned a place in it yet: the map is up at once where the
+        // player is expected (the door gone in by, or where the minimap had them as it told the layout), the arrow
+        // faint until a look pins the place. Gone again after GONE with still no place, like any place that old.
+        let mut expected = false;
+        if !self.on_island && me.is_none() && layout.is_some() && self.hud_visible && self.in_run() && let Some(e) = self.expected {
+            let shown = *self.expected_shown.get_or_insert_with(Instant::now);
+            (me, when, sure, unpinned, expected) = (Some(e), None, Some(shown), None, true);
+        }
         // while the HUD is up the last place stays a moment, drawn faint once it is older than a picture or two can
         // explain (OLD), and goes after GONE: where the player was is not where they are. Hidden in menus and on the map
         let fresh = me.is_some() && self.hud_visible && self.in_run() && since(sure) < GONE;
@@ -86,15 +94,27 @@ impl Core {
             return self.hide_mini();
         }
         self.sh.mini_showing.store(true, Ordering::SeqCst);
+        // once for each time the player goes into a Sanctum: how long the map took to come up (seconds only)
+        if !self.map_up_said && !self.on_island && let Some(entered) = self.sanctum_entered.filter(|_| self.game_log_place() == super::Place::Sanctum) {
+            self.map_up_said = true;
+            let (came, known) = (entered.elapsed().as_secs_f64(), self.layout_known_at.map(|k| k.saturating_duration_since(entered).as_secs_f64()));
+            crate::log::write(&format!(
+                "map: up {came:.1} s after going into the Sanctum{}; its layout was known {} (via {}); {}",
+                self.sanctum_screen.map_or(String::new(), |s| format!(", {:.2} s after the game's screen came back", s.elapsed().as_secs_f64())),
+                known.map_or("before".to_string(), |k| if k <= 0.0 { "before".to_string() } else { format!("after {k:.1} s") }),
+                self.layout_source,
+                if expected { "at the place expected, no look has pinned one yet" } else { "at a place a look pinned" }
+            ));
+        }
         let h = *self.sh.heading.lock().unwrap();
         let vel = if self.on_island { self.island_tracker.try_lock().map_or((0.0, 0.0), |t| t.velocity()) } else { self.minimap.velocity() };
         let f = OverlayFrame {
             player: me,
-            player_fresh: since(sure) < OLD && unpinned.is_none_or(|u| u.elapsed().as_secs_f64() < UNPINNED),
+            player_fresh: !expected && since(sure) < OLD && unpinned.is_none_or(|u| u.elapsed().as_secs_f64() < UNPINNED),
             mini: true,
             floor,
             heading: h.current_heading(),
-            velocity: Some(vel),
+            velocity: Some(if expected { (0.0, 0.0) } else { vel }),
             stamp: when,
             camera: h.current_camera(),
             ..self.frame(true, layout.as_ref(), "")

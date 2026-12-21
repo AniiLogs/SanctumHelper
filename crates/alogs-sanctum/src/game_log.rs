@@ -19,6 +19,9 @@ pub enum Place {
 }
 
 const PENDING_FOR: f64 = 3.0;
+/// The bundle of a Sanctum's level is loaded within this many seconds of its scene being made (1.8 s at most in 46
+/// entries of players' logs).
+const LOAD_WITHIN: f64 = 6.0;
 // The area's server: Americas and Apac name it `worldx-us-prod-dungeon-3000-gate.<domain>`; Europe names its servers
 // the other way round (its message server is `eu-prod-ms.worldx-gate.<domain>` in the game's Network/conf.json, build
 // 4057889), so the kind is found anywhere in the name. A connect to a server of no area kind (the message server) is
@@ -35,8 +38,10 @@ static SCENE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"createVoxelScene n
 static SANCTUM_NAME: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"(?:scene='|Config='|[\\/](?:Runtime)?)Level_FB_Random_Map_(\d+)(?:'|_BakingConfig'|[\\/]XGIProbe[\\/])").unwrap());
 static SANCTUM_MENTION: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"Level_FB_Random_Map_\d+").unwrap());
-// "[ABDIAG] cached scene paths name='mres_level_runtime_exunity_0.uab' count=25": a level scene bundle loaded.
-static SCENE_BUNDLE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"cached scene paths name='(mres_level_[a-z]+_exunity_\d+)\.uab' count=\d+").unwrap());
+// "[ABDIAG] cached scene paths name='mres_level_runtime_exunity_0.uab' count=25": a bundle of scenes loaded, and how
+// many scenes it holds. (Most Sanctums' levels are in `mres_level_runtime_exunity_N`; one of build 4192295 is in
+// `ar_leve_randomleve_level__10d262df_uni_4`, so any name is read.)
+static SCENE_BUNDLE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"cached scene paths name='([A-Za-z0-9_]+)\.uab' count=(\d+)").unwrap());
 // The level bundle that holds the Egg Heist island (RuntimeLevel_BW_GrabEggs, with other levels; build 4175311).
 const ISLAND_BUNDLE: &str = "mres_level_runtime_exunity_1";
 /// A level's own light-probe line (`Config='Level_BW_Ark_BakingConfig'`); a Sanctum's has no config (`Config=''`).
@@ -56,11 +61,16 @@ pub struct GameLog {
     pub visit: i64,
     /// Changes seen live (not while catching up at startup): (new place, a new run).
     pub changes: Vec<(Place, bool)>,
-    /// Level scene bundles the game said it loaded, live, with where the log had the player then. Written to the
-    /// helper's log only, never used to pick a layout: the Sanctums' scenes are split over three such bundles
-    /// (`mres_level_runtime_exunity_0/1/2.uab` in build 4057889, which also hold other levels; the island's is in 1),
-    /// but whether the game writes the line for a Sanctum, and when, hasn't been seen in a log yet.
+    /// Level scene bundles the game said it loaded, live, with where the log had the player then: for the helper's
+    /// log.
     pub scene_bundles: Vec<(String, Place)>,
+    /// The scene bundles the game said it loaded since the player came into the Sanctum they are in, each with the
+    /// number of scenes it gave and when (0: read while catching up on an old log). The Sanctum's level is in one of
+    /// them (game_layouts.rs `Levels`): the line comes 0.5 to 1.8 s after the Sanctum's scene is made (46 entries of
+    /// players' logs, Dec 2026), with the game's Baked Global Illumination on or off.
+    pub sanctum_loads: Vec<(String, usize, f64)>,
+    /// When the place last changed (0: while catching up on an old log).
+    sanctum_at: f64,
     /// Since the game started, the log has had a line of the game's light-probe loader (`[XGIProbe.Load]`, or a Sanctum
     /// scene it named): written only with the game's "Baked Global Illumination" on, which is what names the Sanctum.
     pub probes_seen: bool,
@@ -119,7 +129,7 @@ impl GameLog {
     pub fn new(path: Option<PathBuf>) -> GameLog {
         let path = path.unwrap_or_else(|| PathBuf::from(std::env::var_os("USERPROFILE").unwrap_or_default()).join("AppData").join("LocalLow").join("Aniimo").join("Aniimo").join("Player.log"));
         GameLog {
-            place: Place::Unknown, available: false, sanctum_scene: None, sanctum_named_at: 0.0, sanctum_mention: None, visit: 0, changes: vec![], scene_bundles: vec![],
+            place: Place::Unknown, available: false, sanctum_scene: None, sanctum_named_at: 0.0, sanctum_mention: None, visit: 0, changes: vec![], scene_bundles: vec![], sanctum_loads: vec![], sanctum_at: 0.0,
             probes_seen: false, island_bundle_at: None, interlink: false, pending_id: None, pending_at: 0.0, outside: HashSet::new(),
             path, pos: 0, partial: vec![], server: None, egg_level: false, tells_areas: false, last_scene: None, last_scene_up: None, left_island: false, island_id: None, sanctum_id: None, catching_up: true, clock: Box::new(now),
         }
@@ -232,8 +242,14 @@ impl GameLog {
             if &m[1] == ISLAND_BUNDLE {
                 self.island_bundle_at = Some(if self.catching_up { 0.0 } else { t });
             }
-            if !self.catching_up {
+            if !self.catching_up && m[1].contains("_leve") {
                 self.scene_bundles.push((m[1].to_string(), self.place));
+            }
+            // (only soon after going in, or read from an old log in one go: a bundle loaded later in the visit is
+            // something else's)
+            let soon = self.catching_up || (self.sanctum_at > 0.0 && t - self.sanctum_at <= LOAD_WITHIN);
+            if self.place == Place::Sanctum && soon && self.sanctum_loads.len() < 16 {
+                self.sanctum_loads.push((m[1].to_string(), m[2].parse().unwrap_or(0), if self.catching_up { 0.0 } else { t }));
             }
             return;
         }
@@ -392,6 +408,8 @@ impl GameLog {
             return;
         }
         self.place = p;
+        self.sanctum_loads.clear();
+        self.sanctum_at = if self.catching_up { 0.0 } else { (self.clock)() };
         if !self.catching_up {
             self.changes.push((p, new_run));
         }

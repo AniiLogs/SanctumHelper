@@ -39,9 +39,11 @@ To uninstall, use Windows **Settings → Apps → Installed apps → Sanctum Hel
 
 - **Difficulty:** open the Egg Heist party screen once. The difficulty is read from it
   automatically (or set it by hand).
-- **Layout:** recognised from your minimap by its colours, usually within a few seconds of walking in (a little
-  longer while the rooms around you are the same in two layouts), or straight away from the door icons
-  when you open the full map.
+- **Layout:** known as you go in, or a moment after. While the Sanctum loads, the game's own log says which of its
+  level files it loads for it (read only), which leaves one to six Sanctums of your difficulty; your minimap's colours
+  choose among those, usually within a quarter of a second of the minimap showing (longer while the rooms around you
+  are the same in two of them). The map comes up at the door you came in by as soon as the Sanctum is known. With the
+  game's Baked Global Illumination on, the log names the Sanctum itself; with the full map open, its door icons do.
 - **Full-map overlay:** with the map open (M), hold **Left Ctrl** (or a mouse side button, or a
   controller button) to line the whole layout up on the game's map.
 - **New Sanctums:** when the game adds a Sanctum before Sanctum Helper has its map, the map is built from your own
