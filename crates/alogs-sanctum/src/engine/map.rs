@@ -18,15 +18,16 @@ const PAN_SCALE: f64 = 0.25;
 /// (seconds). Before 1.0.19 it stayed for a minute as if it were where the player is. OLD is longer than the game goes
 /// without a new picture when the player stops or starts (0.2 to 0.5 s).
 const OLD: f64 = 1.5;
-/// ...and once looks at the minimap have come to no place for this long. (A picture that doesn't come at all, as when
-/// the player stops or starts, is no such look: the place is then as new as anything known.)
-const UNPINNED: f64 = 0.25;
+/// ...and once looks at the minimap have come to no place for this long: two looks. (A picture that doesn't come at
+/// all, as when the player stops or starts, is no such look: the place is then as new as anything known.) It was a
+/// quarter second in 1.0.20, four looks: a player setting off at a ride from standing was 3.6 m on by the fourth,
+/// whatever their speed had been (held-out set 21, once in 55,219 looks under a panel).
+const UNPINNED: f64 = 0.14;
 /// ...and, sooner, once the player may be this far (metres) from the place drawn meanwhile: as far as they go at the
 /// speed of their last pinned places in the time since the last one, and as far again as the place carried on has
-/// moved from it (`carried_is_near`). At a run the quarter second comes first; at a ride this does, after a look or
-/// two. (Held-out set 9: with the quarter second alone the arrow was drawn full more than 3 m from the player in 11
-/// of 55,858 looks in the Sanctums and 10 of 21,600 on the island, every one a fifth of a second after the last pin
-/// at a ride: the place drawn had stayed, the player had gone on 3.2 m.)
+/// moved from it (`carried_is_near`). (Held-out set 9: by 1.0.20's quarter second alone the arrow was drawn full more
+/// than 3 m from the player in 11 of 55,858 looks in the Sanctums and 10 of 21,600 on the island, every one a fifth
+/// of a second after the last pin at a ride: the place drawn had stayed, the player had gone on 3.2 m.)
 const CARRIED_FAR: f64 = 2.0;
 /// The player's speed is taken over the pinned places of this long (seconds), and only once they span PIN_LEAST: from
 /// one look to the next a place half a metre out reads as 7 m a second.
