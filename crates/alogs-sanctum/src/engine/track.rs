@@ -94,6 +94,9 @@ impl Core {
         let ic = in_corner(rc, corner);
         let mm = top.roi(ic.0, ic.1, ic.2.min(top.w.saturating_sub(ic.0)), ic.3.min(top.h.saturating_sub(ic.1)));
         let now = Instant::now();
+        if self.settings().record_minimap {
+            self.record_minimap(&mm);
+        }
         let mut log_now = self.last_minimap_log.is_none_or(|t| t.elapsed() > Duration::from_secs(3));
         if log_now {
             self.last_minimap_log = Some(now);
@@ -169,6 +172,10 @@ impl Core {
             if log_now {
                 crate::log::write(&format!("{} -> {} ({})", self.minimap.last_info, if pos.is_none() { "rejected" } else { "ok" }, layout.title()));
             }
+            // just lost: drawn on as the player was going for a moment (no pin: the time of the place stays)
+            if pos.is_none() && !self.on_island && self.player.is_some() && let Some(c) = self.minimap.carried() {
+                self.player = Some(c);
+            }
             // A wrong layout never matches. Only frames that show plenty of floor count (and not island-like ones: the
             // player may be walking out onto the island).
             // (The map's colours fitting nowhere at all is the plainest sign of a wrong layout, and unknown in a right
@@ -178,12 +185,13 @@ impl Core {
             let says_nothing = island_like || !self.hud_visible || self.minimap.last_info.starts_with("minimap: too little");
             let dt = self.disproof_at.replace(now).map_or(0.0, |t| now.saturating_duration_since(t).as_secs_f64());
             let disproven = self.layout_source == "minimap"
+                && !self.db.unmapped.is_empty()
                 && self.settings().forced_layout == 0
                 && (pos.is_some() || !says_nothing)
-                && self.disproof.look(dt, pos.is_some(), self.minimap.fits_in_three, nowhere);
+                && self.disproof.look(dt, pos.is_some(), self.minimap.fits_in_three, (self.minimap.fit_note.0, self.minimap.fit_note.1), nowhere);
             if disproven && let Some(l) = self.current_layout.clone() {
-                crate::log::write(&format!("{} is not the Sanctum the minimap shows (its map is off all round where no place is told: {}): dropped for this run, identifying the layout again", l.title(), self.minimap.last_info));
-                self.disproven.push(l.number);
+                crate::log::write(&format!("{} is not the Sanctum the minimap shows (its map fits nowhere well where no place is told: {}): dropped, identifying the layout again without it", l.title(), self.minimap.last_info));
+                self.disproven.push((l.number, now));
                 self.disproof.clear();
                 (self.misfit_since, self.nowhere_since) = (None, None);
                 self.current_layout = None;
@@ -252,6 +260,31 @@ impl Core {
             }
         }
         self.track_island(&mm, ui, now, slow_tick, &mut log_now, grabbed_at, island_like, Some(&layout));
+    }
+
+    /// The minimap as it was looked at, kept for checking the matching against real play (Settings::record_minimap): a
+    /// PNG a look named by the milliseconds since the first, written on a thread of its own. Stops after RECORD_LOOKS.
+    fn record_minimap(&mut self, mm: &Mat) {
+        if self.recorded >= RECORD_LOOKS {
+            return;
+        }
+        let (started, to) = self.recorder.get_or_insert_with(|| {
+            let dir = crate::settings::dir().join("minimap-record").join(chrono::Local::now().format("%Y%m%d_%H%M%S").to_string());
+            let _ = std::fs::create_dir_all(&dir);
+            crate::log::write(&format!("recording the minimap of every look into {} (record_minimap in settings.json), {RECORD_LOOKS} looks at most", dir.display()));
+            let (tx, rx) = std::sync::mpsc::channel::<(u128, Mat)>();
+            std::thread::spawn(move || {
+                for (ms, m) in rx {
+                    let _ = super::map::write_png(&dir.join(format!("{ms:08}.png")), &m);
+                }
+            });
+            (Instant::now(), tx)
+        });
+        let _ = to.send((started.elapsed().as_millis(), mm.clone()));
+        self.recorded += 1;
+        if self.recorded == RECORD_LOOKS {
+            crate::log::write("recording the minimap: done");
+        }
     }
 
     /// In the Sanctum (`sanctum`: its layout), about to put the player on the island: true when the Sanctum's layout
@@ -325,7 +358,7 @@ impl Core {
             self.on_island = true;
             self.place_vote.confirmed_island();
             self.island_player = Some(lm);
-            self.island_time = Some(now);
+            (self.island_time, self.island_sure) = (Some(now), Some(now));
             self.last_landmark = lm;
             self.last_landmark_at = Some(now);
             return;
@@ -376,7 +409,12 @@ impl Core {
                 self.island_probation = 0;
                 crate::log::write("island candidate dropped (local tracking failed)");
             }
-            if let (Some(d0), Some(_)) = (dead, step) {
+            // just lost: carried on as the player was going (the tracker's own guess for a moment, drawn but no pin)
+            let carried = self.island_tracker().carried();
+            if let Some(c) = carried.filter(|_| self.on_island) {
+                self.island_player = Some(c);
+                self.island_time = Some(now);
+            } else if let (Some(d0), Some(_)) = (dead, step) {
                 if self.odo_still {
                     self.island_time = Some(now); // standing: held, while the tracker keeps looking wider around it
                 } else {
@@ -459,7 +497,7 @@ impl Core {
                 self.island_tracker().reset();
             } else {
                 self.island_player = Some(ip);
-                self.island_time = Some(grabbed_at);
+                (self.island_time, self.island_sure) = (Some(grabbed_at), Some(grabbed_at));
             }
             return;
         }
@@ -474,7 +512,7 @@ impl Core {
         }
         self.on_island = true;
         self.island_player = Some(ip);
-        self.island_time = Some(grabbed_at);
+        (self.island_time, self.island_sure) = (Some(grabbed_at), Some(grabbed_at));
     }
 
     /// Looks where the minimap's paths are on the whole island, in the background: about half a second of one core, at
@@ -583,7 +621,7 @@ impl Core {
             self.on_island = true;
             self.place_vote.confirmed_island();
             self.island_player = Some(at);
-            self.island_time = Some(now);
+            (self.island_time, self.island_sure) = (Some(now), Some(now));
             return;
         }
         // not there (yet): loading, or already walked off; fall back to searching after ~3 s
@@ -607,51 +645,9 @@ impl Core {
     /// The player's movement since the last call (island map px), from the minimap's scroll between frames (phase
     /// correlation of its middle, the player marker and the white cone blanked). `small`: the minimap at 1080p size.
     pub fn minimap_step(&mut self, small: &Mat) -> Option<P2> {
-        const SIDE: usize = 128;
-        let (cx, cy) = (small.w / 2, small.h / 2);
-        if cx < SIDE / 2 || cy < SIDE / 2 || cx + SIDE / 2 > small.w || cy + SIDE / 2 > small.h {
-            return None;
-        }
-        let part = small.roi(cx - SIDE / 2, cy - SIDE / 2, SIDE, SIDE);
-        let hsv = cv::bgr2hsv(&part);
-        let mut blank = cv::in_range(&hsv, &[0, 0, 201], &[180, 44, 255]); // the white cone
-        cv2::circle(&mut blank, (SIDE / 2) as i64, (SIDE / 2) as i64, 18, 255); // the player marker
-        let gray = cv::bgr2gray(&part);
-        let mut cur = gray.to_f32(1.0);
-        let (mut sum, mut n) = (0f64, 0usize);
-        for (v, b) in cur.data.iter().zip(&blank.data) {
-            if *b == 0 {
-                sum += f64::from(*v);
-                n += 1;
-            }
-        }
-        let mean = if n > 0 { (sum / n as f64) as f32 } else { 0.0 };
-        for (v, b) in cur.data.iter_mut().zip(&blank.data) {
-            if *b != 0 {
-                *v = mean;
-            }
-        }
-        self.odo_still = false;
-        let prev = self.odo_prev.replace(cur.clone())?;
-        let (x, y, response) = cv2::phase_correlate(&prev, &cur, None::<&MatF>);
-        if response < 0.08 || x.abs() + y.abs() > 24.0 {
-            // open ground (a field, one path): nothing to measure a scroll by. A picture that hasn't changed means the
-            // player stands still, not "unknown": the position is held instead of going stale.
-            let (mut changed, mut n) = (0usize, 0usize);
-            for ((a, b), m) in prev.data.iter().zip(&cur.data).zip(&blank.data) {
-                if *m == 0 {
-                    changed += usize::from((a - b).abs() > STILL_LEVELS);
-                    n += 1;
-                }
-            }
-            if n > 0 && (changed as f64) <= STILL_SHARE * n as f64 {
-                self.odo_still = true;
-                return Some((0.0, 0.0));
-            }
-            return None;
-        }
-        // the map scrolls the opposite way to the player; 1.2 minimap px per island map px
-        Some((-x / 1.2, -y / 1.2))
+        let (step, still) = scroll_step(&mut self.odo_prev, small);
+        self.odo_still = still;
+        step
     }
 
     pub fn on_game_log_changed(&mut self, place: Place, new_run: bool) {
@@ -808,6 +804,9 @@ impl Core {
     }
 }
 
+/// Looks kept by `record_minimap` in one start: a quarter of an hour of them.
+const RECORD_LOOKS: usize = 15_000;
+
 /// The layout's map fitting the minimap nowhere at all for this long (seconds) is a wrong layout.
 const NOWHERE: f64 = 8.0;
 
@@ -823,4 +822,52 @@ const STILL_SHARE: f64 = 0.003;
 /// The island minimap is almost all map art; the Sanctum's always shows dark void and walls.
 pub fn looks_outside(mm: &Mat) -> bool {
     super::run::looks_outside(mm)
+}
+
+/// The minimap's scroll since the last call (`Core::minimap_step`): the step in island map px, None where there is
+/// nothing to measure it by, and whether the picture stood still. `prev`: the last call's picture, kept between calls.
+pub fn scroll_step(prev: &mut Option<MatF>, small: &Mat) -> (Option<P2>, bool) {
+    const SIDE: usize = 128;
+    let (cx, cy) = (small.w / 2, small.h / 2);
+    if cx < SIDE / 2 || cy < SIDE / 2 || cx + SIDE / 2 > small.w || cy + SIDE / 2 > small.h {
+        return (None, false);
+    }
+    let part = small.roi(cx - SIDE / 2, cy - SIDE / 2, SIDE, SIDE);
+    let hsv = cv::bgr2hsv(&part);
+    let mut blank = cv::in_range(&hsv, &[0, 0, 201], &[180, 44, 255]); // the white cone
+    cv2::circle(&mut blank, (SIDE / 2) as i64, (SIDE / 2) as i64, 18, 255); // the player marker
+    let gray = cv::bgr2gray(&part);
+    let mut cur = gray.to_f32(1.0);
+    let (mut sum, mut n) = (0f64, 0usize);
+    for (v, b) in cur.data.iter().zip(&blank.data) {
+        if *b == 0 {
+            sum += f64::from(*v);
+            n += 1;
+        }
+    }
+    let mean = if n > 0 { (sum / n as f64) as f32 } else { 0.0 };
+    for (v, b) in cur.data.iter_mut().zip(&blank.data) {
+        if *b != 0 {
+            *v = mean;
+        }
+    }
+    let Some(prev) = prev.replace(cur.clone()) else { return (None, false) };
+    let (x, y, response) = cv2::phase_correlate(&prev, &cur, None::<&MatF>);
+    if response < 0.08 || x.abs() + y.abs() > 24.0 {
+        // open ground (a field, one path): nothing to measure a scroll by. A picture that hasn't changed means the
+        // player stands still, not "unknown": the position is held instead of going stale.
+        let (mut changed, mut n) = (0usize, 0usize);
+        for ((a, b), m) in prev.data.iter().zip(&cur.data).zip(&blank.data) {
+            if *m == 0 {
+                changed += usize::from((a - b).abs() > STILL_LEVELS);
+                n += 1;
+            }
+        }
+        if n > 0 && (changed as f64) <= STILL_SHARE * n as f64 {
+            return (Some((0.0, 0.0)), true);
+        }
+        return (None, false);
+    }
+    // the map scrolls the opposite way to the player; 1.2 minimap px per island map px
+    (Some((-x / 1.2, -y / 1.2)), false)
 }

@@ -246,5 +246,6 @@
  "Follow me": "나 따라가기",
  "Waiting for a Sanctum…": "지하 궁전 대기 중…",
  "Not in a Sanctum: this is the last map": "지하 궁전 밖: 마지막 지도입니다",
- "Sanctum Helper isn't running": "Sanctum Helper가 실행 중이 아닙니다"
+ "Sanctum Helper isn't running": "Sanctum Helper가 실행 중이 아닙니다",
+ "The game has a Sanctum these maps don't have yet: the map may take longer to show, or not show": "이 지도에 아직 없는 지하 궁전이 게임에 있습니다. 지도가 늦게 표시되거나 표시되지 않을 수 있습니다"
 }

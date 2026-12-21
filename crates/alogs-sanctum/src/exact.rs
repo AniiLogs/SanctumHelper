@@ -778,13 +778,15 @@ pub struct Found {
     /// The best that any place looked at fits in its third best slice of the minimap (`Look::slices`): low when the
     /// map fits somewhere in at least three slices, whatever lies over the others.
     pub slices3: f64,
+    /// The least any place looked at is off where the map has art (Fit::over), among those showing enough of it.
+    pub least_over: f64,
 }
 
 impl Found {
     fn of(all: &[Fit]) -> Option<Found> {
         let best = all.first()?;
         let next = all.iter().find(|s| (s.at.0 - best.at.0).hypot(s.at.1 - best.at.1) > 24.0);
-        Some(Found { at: best.at, off: best.off, held: best.held, over: best.over, share: best.share, next: next.map_or(f64::from(MOST), |n| n.off), other: next.map(|n| n.at), rival: f64::MAX, next_over: next.map_or(f64::from(MOST), |n| n.over), slices3: f64::MAX })
+        Some(Found { at: best.at, off: best.off, held: best.held, over: best.over, share: best.share, next: next.map_or(f64::from(MOST), |n| n.off), other: next.map(|n| n.at), rival: f64::MAX, next_over: next.map_or(f64::from(MOST), |n| n.over), slices3: f64::MAX, least_over: f64::MAX })
     }
 
     /// With the best other place close by looked at, when all else is sure.
@@ -883,8 +885,9 @@ impl Look {
         all.extend(self.best_around(art, near, reach, AROUND, true));
         all.sort_by(|a, b| a.off.total_cmp(&b.off));
         let slices3 = all.iter().map(|f| self.slices(art, f.at)[2]).fold(f64::MAX, f64::min);
+        let least_over = all.iter().filter(|f| f.share >= SHOWS).map(|f| f.over).fold(f64::MAX, f64::min);
         // what is sure so far must also be the one place of its kind close by
-        Found::of(&all).map(|f| Found { slices3, ..f.alone(self, art) })
+        Found::of(&all).map(|f| Found { slices3, least_over, ..f.alone(self, art) })
     }
 }
 

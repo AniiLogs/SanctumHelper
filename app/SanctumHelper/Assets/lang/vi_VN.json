@@ -246,5 +246,6 @@
  "Follow me": "Theo tôi",
  "Waiting for a Sanctum…": "Đang chờ Thánh Điện…",
  "Not in a Sanctum: this is the last map": "Không ở trong Thánh Điện: đây là bản đồ gần nhất",
- "Sanctum Helper isn't running": "Sanctum Helper không chạy"
+ "Sanctum Helper isn't running": "Sanctum Helper không chạy",
+ "The game has a Sanctum these maps don't have yet: the map may take longer to show, or not show": "Trò chơi có một Thánh Điện mà các bản đồ này chưa có: bản đồ có thể hiện chậm hơn hoặc không hiện"
 }

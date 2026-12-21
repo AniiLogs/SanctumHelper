@@ -329,6 +329,9 @@ pub struct Core {
     pub place_vote: crate::place_vote::PlaceVote,
     pub island_player: Option<P2>,
     pub island_time: Option<Instant>,
+    /// When the island place was last one the minimap itself pinned (or a portal icon, an arrival spot, the full
+    /// map's arrow): not one carried on by the minimap's scroll.
+    pub island_sure: Option<Instant>,
     pub sanctum_ok_time: Option<Instant>,
     pub island_pose: Option<MapPose>,
     pub last_island_search: Option<Instant>,
@@ -370,10 +373,10 @@ pub struct Core {
     pub misfit_since: Option<Instant>,
     pub nowhere_since: Option<Instant>,
     /// The layout taken by the minimap being told wrong (guess.rs), the last look that counted, and the layouts
-    /// disproven in this run.
+    /// disproven in this run, with when.
     pub disproof: guess::Disproof,
     pub disproof_at: Option<Instant>,
-    pub disproven: Vec<i64>,
+    pub disproven: Vec<(i64, Instant)>,
     /// The player was told once that the game has a Sanctum these maps lack.
     pub unmapped_told: bool,
     pub guesses: guess::Guesses,
@@ -414,6 +417,9 @@ pub struct Core {
     pub prev_gray: Option<MatF>,
     pub prev_gray_pose: Option<MapPose>,
     pub last_debug_save: Option<Instant>,
+    /// `record_minimap`: when it began and where the pictures go, and how many so far.
+    pub recorder: Option<(Instant, std::sync::mpsc::Sender<(u128, Mat)>)>,
+    pub recorded: usize,
     pub perf_track: PerfStat,
     pub perf_locate: PerfStat,
     pub perf_ocr: PerfStat,
@@ -1028,6 +1034,7 @@ impl Engine {
             place_vote: Default::default(),
             island_player: None,
             island_time: None,
+            island_sure: None,
             sanctum_ok_time: None,
             island_pose: None,
             last_island_search: None,
@@ -1095,6 +1102,8 @@ impl Engine {
             prev_gray: None,
             prev_gray_pose: None,
             last_debug_save: None,
+            recorder: None,
+            recorded: 0,
             perf_track: PerfStat::default(),
             perf_locate: PerfStat::default(),
             perf_ocr: PerfStat::default(),

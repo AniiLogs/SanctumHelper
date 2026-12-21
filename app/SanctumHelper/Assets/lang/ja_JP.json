@@ -246,5 +246,6 @@
  "Follow me": "自分を追従",
  "Waiting for a Sanctum…": "宮殿を待っています…",
  "Not in a Sanctum: this is the last map": "宮殿の外です：最後のマップを表示中",
- "Sanctum Helper isn't running": "Sanctum Helper が起動していません"
+ "Sanctum Helper isn't running": "Sanctum Helper が起動していません",
+ "The game has a Sanctum these maps don't have yet: the map may take longer to show, or not show": "このマップにまだない宮殿がゲームにあります。マップの表示に時間がかかるか、表示されないことがあります"
 }

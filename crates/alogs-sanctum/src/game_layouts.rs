@@ -702,6 +702,52 @@ mod tests {
         assert_eq!(tile_of("Assets/Res/XGUI/Common/Popup/UI_Node_Popup_Down_Key.prefab"), None);
     }
 
+    /// A manifest as the game writes it: two assets (a map tile and something else) in two bundles.
+    fn manifest(sign: &[u8]) -> Vec<u8> {
+        let text = |s: &str| [&(s.len() as u16).to_le_bytes()[..], s.as_bytes()].concat();
+        let mut d = sign.to_vec();
+        d.extend(text("1.4.17"));
+        d.extend([0, 0, 1, 4, 0, 0, 0]);
+        d.extend(text("DefaultPackage"));
+        d.extend(text("4192295"));
+        d.extend(2i32.to_le_bytes());
+        // (path, bundle, the bundles it needs, a number)
+        d.extend(text("Assets/Res/XGUI/Common/Popup/UI_Node_Popup_Down_Key.prefab"));
+        d.extend([0i32.to_le_bytes().to_vec(), 2u16.to_le_bytes().to_vec(), 1i32.to_le_bytes().to_vec(), 7i32.to_le_bytes().to_vec(), 33i32.to_le_bytes().to_vec()].concat());
+        d.extend(text("Assets/Res/XGUI/Panel/MapRes/Texture/20081/UI_Img_Map_20081_3_5.png"));
+        d.extend([1i32.to_le_bytes().to_vec(), 0u16.to_le_bytes().to_vec(), 0i32.to_le_bytes().to_vec()].concat());
+        d.extend(2i32.to_le_bytes());
+        // (name, hash, checksum, size, the bundles that need it)
+        for (name, hash, refs) in [("ar_xgui_common.uab", 0x11u8, 1u16), ("mres_xgui_panel_expng_8.uab", 0xabu8, 0u16)] {
+            d.push(name.len() as u8);
+            d.extend(name.as_bytes());
+            d.extend([hash; 16]);
+            d.extend([0u8; 8]);
+            d.extend(refs.to_le_bytes());
+            d.extend(vec![0u8; 4 * refs as usize]);
+        }
+        d
+    }
+
+    #[test]
+    fn the_manifest_says_which_bundle_holds_a_tile() {
+        let file = std::env::temp_dir().join(format!("sanctum-manifest-{}.bytes", std::process::id()));
+        std::fs::write(&file, manifest(b"OOY\0")).unwrap();
+        let m = Manifest::read(&file).unwrap();
+        assert_eq!(m.version, "4192295");
+        assert_eq!(m.tiles.len(), 1);
+        assert_eq!(m.tiles["20081"], vec![(3, 5, "UI_Img_Map_20081_3_5".to_string(), format!("mres_xgui_panel_expng_8_{}.uab", "ab".repeat(16)))]);
+        assert_eq!(m.keys_of(20081), vec!["20081".to_string()]);
+        assert!(m.keys_of(2008).is_empty());
+        // another file, or one cut short, is refused rather than half read
+        std::fs::write(&file, manifest(b"PK\x03\x04")).unwrap();
+        assert!(Manifest::read(&file).is_err());
+        let whole = manifest(b"OOY\0");
+        std::fs::write(&file, &whole[..whole.len() - 9]).unwrap();
+        assert!(Manifest::read(&file).is_err());
+        let _ = std::fs::remove_file(&file);
+    }
+
     #[test]
     fn numbers_round_as_the_shipped_data_was_rounded() {
         assert_eq!((round(2.675, 2), round(1240.04, 1), round(-0.05, 1).abs(), round(680.1499, 1)), (2.67, 1240.0, 0.1, 680.1));

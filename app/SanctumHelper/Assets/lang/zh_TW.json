@@ -246,5 +246,6 @@
  "Follow me": "跟隨我",
  "Waiting for a Sanctum…": "等待進入地宮…",
  "Not in a Sanctum: this is the last map": "不在地宮中：這是上一張地圖",
- "Sanctum Helper isn't running": "Sanctum Helper 未運行"
+ "Sanctum Helper isn't running": "Sanctum Helper 未運行",
+ "The game has a Sanctum these maps don't have yet: the map may take longer to show, or not show": "遊戲中有這些地圖尚未收錄的地宮：地圖可能需要更久才顯示，或不顯示"
 }

@@ -425,6 +425,9 @@ pub struct MinimapTracker {
     /// The best the layout's map fitted in three slices of the minimap anywhere the last search went
     /// (exact::Found::slices3); None since a place was last said.
     pub fits_in_three: Option<f64>,
+    /// With it: the least any place searched is off where the map has art, and at the best place how much of the
+    /// minimap is map and how far off it is there.
+    pub fit_note: (f64, f64, f64),
     /// Where the player was when last pinned, and the key room portal spot they were last pinned beside.
     pinned: Option<P2>,
     entered: Option<P2>,
@@ -474,7 +477,7 @@ impl MinimapTracker {
         MinimapTracker {
             arts, art_floor: HashMap::new(), floor: 0, pending_floor: 0, floor_votes: 0, scale: None, last: None, jump_candidate: None,
             last_ok: 0.0, seeded_at: 0.0, other_floors_at: 0.0, floor_vote_since: 0.0, jump_since: 0.0, last_score: 0.0, last_info: String::new(),
-            vel: (0.0, 0.0), filter_time: 0.0, seed_spot: None, cone: None, doubts: Default::default(), pins: Default::default(), cone_was: None, fits_in_three: None, pinned: None, entered: None, sought: Colours::Unpinned, colours: true,
+            vel: (0.0, 0.0), filter_time: 0.0, seed_spot: None, cone: None, doubts: Default::default(), pins: Default::default(), cone_was: None, fits_in_three: None, fit_note: (0.0, 0.0, 0.0), pinned: None, entered: None, sought: Colours::Unpinned, colours: true,
         }
     }
 
@@ -497,6 +500,12 @@ impl MinimapTracker {
 
     pub fn velocity(&self) -> P2 {
         self.vel
+    }
+
+    /// Where the player is carried on to, as they were going, in the moment since the colours last pinned them
+    /// (exact::BLIND): for drawing meanwhile, never as a place told.
+    pub fn carried(&self) -> Option<P2> {
+        self.last.filter(|_| self.colours && now() - self.last_ok < exact::BLIND)
     }
 
     /// Start tracking from a known spot (the arrow on the full map).
@@ -698,6 +707,7 @@ impl MinimapTracker {
         }
         all.sort_by(|a, b| a.0.off.total_cmp(&b.0.off));
         self.fits_in_three = Some(all.iter().map(|a| a.0.slices3).fold(f64::MAX, f64::min));
+        self.fit_note = (all.iter().map(|a| a.0.least_over).fold(f64::MAX, f64::min), all.first().map_or(0.0, |a| a.0.share), all.first().map_or(0.0, |a| a.0.over));
         // where two levels are drawn alike the same place fits on both: the level the player was on, unless the other
         // fits clearly better
         let same = |a: &exact::Found, b: &exact::Found| (a.at.0 - b.at.0).hypot(a.at.1 - b.at.1) < 12.0;
@@ -1304,6 +1314,8 @@ pub struct IslandTracker {
     pins: exact::Pins,
     cone_was: Option<f64>,
     sought: Colours,
+    /// When the colours last pinned the place (a place put from outside doesn't count).
+    pinned_at: f64,
     pub colours: bool,
 }
 
@@ -1314,7 +1326,7 @@ impl IslandTracker {
     pub fn new(arts: Arc<MapArtCache>) -> IslandTracker {
         IslandTracker { arts, art: HashMap::new(), scale: None, last_full_best: None, last: None, jump_candidate: None, vel: (0.0, 0.0), last_ok: 0.0,
             filter_time: 0.0, jump_since: 0.0, last_score: 0.0, last_second: 0.0, last_info: String::new(),
-            all: None, cone: None, doubts: Default::default(), pins: Default::default(), cone_was: None, sought: Colours::Unpinned, colours: true }
+            all: None, cone: None, doubts: Default::default(), pins: Default::default(), cone_was: None, sought: Colours::Unpinned, pinned_at: 0.0, colours: true }
     }
 
     /// Followed, or just lost: after a while without a place (longer by the likeness, which loses it more often) the
@@ -1325,6 +1337,12 @@ impl IslandTracker {
 
     pub fn velocity(&self) -> P2 {
         self.vel
+    }
+
+    /// Where the player is carried on to, as they were going, in the moment since the colours last pinned them
+    /// (exact::BLIND): for drawing meanwhile, never as a place told.
+    pub fn carried(&self) -> Option<P2> {
+        self.last.filter(|_| now() - self.pinned_at < exact::BLIND)
     }
 
     pub fn reset(&mut self) {
@@ -1395,6 +1413,7 @@ impl IslandTracker {
                     me.last_full_best = Some(found.at);
                 }
                 PROVEN.store(true, Ordering::Relaxed);
+                me.pinned_at = t;
                 return Colours::Pinned(found.at);
             }
             let fits = found.over <= exact::FOLLOWED;
@@ -1443,6 +1462,7 @@ impl IslandTracker {
                 self.last_info = format!("island {:.2} by its colours, off {:.1}, holds by {:.2}, at ({:.0},{:.0})", fit.score(), fit.over, fit.held, fit.at.0, fit.at.1);
                 (self.last_ok, self.filter_time, self.scale, self.jump_candidate) = (t, t, Some(exact::ISLAND), None);
                 PROVEN.store(true, Ordering::Relaxed);
+                self.pinned_at = t;
                 return Colours::Pinned(self.last.unwrap_or(fit.at));
             }
             if fit.followed() {
