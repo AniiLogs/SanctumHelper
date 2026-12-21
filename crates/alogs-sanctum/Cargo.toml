@@ -10,10 +10,10 @@ name = "SanctumHelper"
 path = "src/main.rs"
 
 [dependencies]
-alogs-pil = { git = "https://github.com/AniiLogs/aLogs", rev = "683bc1631201ba72f2c63a00d44ad05e0d0f09bf" }       # aLogs' shared crates, pinned (Cargo.toml at the top)
-alogs-capture = { git = "https://github.com/AniiLogs/aLogs", rev = "683bc1631201ba72f2c63a00d44ad05e0d0f09bf" }
-alogs-gamedata = { git = "https://github.com/AniiLogs/aLogs", rev = "683bc1631201ba72f2c63a00d44ad05e0d0f09bf" }   # the game's words in its languages (game_words.rs)
-alogs-i18n = { git = "https://github.com/AniiLogs/aLogs", rev = "683bc1631201ba72f2c63a00d44ad05e0d0f09bf" }      # the game's saved settings (Baked Global Illumination, engine/baked_gi.rs)
+alogs-pil = { git = "https://github.com/AniiLogs/aLogs", rev = "45debc03ef98b52b579b94c91548e4d2467f3d1f" }       # aLogs' shared crates, pinned (Cargo.toml at the top)
+alogs-capture = { git = "https://github.com/AniiLogs/aLogs", rev = "45debc03ef98b52b579b94c91548e4d2467f3d1f" }
+alogs-gamedata = { git = "https://github.com/AniiLogs/aLogs", rev = "45debc03ef98b52b579b94c91548e4d2467f3d1f" }   # the game's words in its languages (game_words.rs)
+alogs-i18n = { git = "https://github.com/AniiLogs/aLogs", rev = "45debc03ef98b52b579b94c91548e4d2467f3d1f" }      # the game's saved settings (Baked Global Illumination, engine/baked_gi.rs)
 serde = { workspace = true }
 serde_json.workspace = true
 regex = "1"

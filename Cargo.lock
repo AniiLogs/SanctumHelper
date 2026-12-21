@@ -36,7 +36,7 @@ dependencies = [
 [[package]]
 name = "alogs-capture"
 version = "0.1.43"
-source = "git+https://github.com/AniiLogs/aLogs?rev=683bc1631201ba72f2c63a00d44ad05e0d0f09bf#683bc1631201ba72f2c63a00d44ad05e0d0f09bf"
+source = "git+https://github.com/AniiLogs/aLogs?rev=45debc03ef98b52b579b94c91548e4d2467f3d1f#45debc03ef98b52b579b94c91548e4d2467f3d1f"
 dependencies = [
  "alogs-pil",
  "log",
@@ -48,7 +48,7 @@ dependencies = [
 [[package]]
 name = "alogs-gamedata"
 version = "0.1.43"
-source = "git+https://github.com/AniiLogs/aLogs?rev=683bc1631201ba72f2c63a00d44ad05e0d0f09bf#683bc1631201ba72f2c63a00d44ad05e0d0f09bf"
+source = "git+https://github.com/AniiLogs/aLogs?rev=45debc03ef98b52b579b94c91548e4d2467f3d1f#45debc03ef98b52b579b94c91548e4d2467f3d1f"
 dependencies = [
  "alogs-i18n",
  "alogs-pyval",
@@ -62,7 +62,7 @@ dependencies = [
 [[package]]
 name = "alogs-i18n"
 version = "0.1.43"
-source = "git+https://github.com/AniiLogs/aLogs?rev=683bc1631201ba72f2c63a00d44ad05e0d0f09bf#683bc1631201ba72f2c63a00d44ad05e0d0f09bf"
+source = "git+https://github.com/AniiLogs/aLogs?rev=45debc03ef98b52b579b94c91548e4d2467f3d1f#45debc03ef98b52b579b94c91548e4d2467f3d1f"
 dependencies = [
  "serde_json",
  "winreg",
@@ -71,7 +71,7 @@ dependencies = [
 [[package]]
 name = "alogs-pil"
 version = "0.1.43"
-source = "git+https://github.com/AniiLogs/aLogs?rev=683bc1631201ba72f2c63a00d44ad05e0d0f09bf#683bc1631201ba72f2c63a00d44ad05e0d0f09bf"
+source = "git+https://github.com/AniiLogs/aLogs?rev=45debc03ef98b52b579b94c91548e4d2467f3d1f#45debc03ef98b52b579b94c91548e4d2467f3d1f"
 dependencies = [
  "png",
 ]
@@ -79,7 +79,7 @@ dependencies = [
 [[package]]
 name = "alogs-pyval"
 version = "0.1.43"
-source = "git+https://github.com/AniiLogs/aLogs?rev=683bc1631201ba72f2c63a00d44ad05e0d0f09bf#683bc1631201ba72f2c63a00d44ad05e0d0f09bf"
+source = "git+https://github.com/AniiLogs/aLogs?rev=45debc03ef98b52b579b94c91548e4d2467f3d1f#45debc03ef98b52b579b94c91548e4d2467f3d1f"
 dependencies = [
  "indexmap",
  "serde_json",
