@@ -246,5 +246,6 @@
  "Follow me": "Ikuti saya",
  "Waiting for a Sanctum…": "Menunggu Suaka…",
  "Not in a Sanctum: this is the last map": "Tidak di Suaka: ini peta terakhir",
- "Sanctum Helper isn't running": "Sanctum Helper tidak berjalan"
+ "Sanctum Helper isn't running": "Sanctum Helper tidak berjalan",
+ "The game has a Sanctum these maps don't have yet: the map may take longer to show, or not show": "Game memiliki Suaka yang belum ada di peta ini: peta mungkin muncul lebih lama, atau tidak muncul"
 }

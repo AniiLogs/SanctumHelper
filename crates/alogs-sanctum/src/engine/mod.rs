@@ -329,6 +329,12 @@ pub struct Core {
     pub place_vote: crate::place_vote::PlaceVote,
     pub island_player: Option<P2>,
     pub island_time: Option<Instant>,
+    /// When the island place was last one the minimap itself pinned (or a portal icon, an arrival spot, the full
+    /// map's arrow): not one carried on by the minimap's scroll.
+    pub island_sure: Option<Instant>,
+    /// Since when looks at the minimap have come to no place (in the Sanctum, on the island): None while pinned.
+    pub unpinned_since: Option<Instant>,
+    pub island_unpinned_since: Option<Instant>,
     pub sanctum_ok_time: Option<Instant>,
     pub island_pose: Option<MapPose>,
     pub last_island_search: Option<Instant>,
@@ -369,6 +375,13 @@ pub struct Core {
     pub last_minimap_log: Option<Instant>,
     pub misfit_since: Option<Instant>,
     pub nowhere_since: Option<Instant>,
+    /// The layout taken by the minimap being told wrong (guess.rs), the last look that counted, and the layouts
+    /// disproven in this run, with when.
+    pub disproof: guess::Disproof,
+    pub disproof_at: Option<Instant>,
+    pub disproven: Vec<(i64, Instant)>,
+    /// The player was told once that the game has a Sanctum these maps lack.
+    pub unmapped_told: bool,
     pub guesses: guess::Guesses,
     pub guess_task: Option<()>,
     /// When the candidates' maps are loaded, unless the log names the Sanctum first (named.rs).
@@ -407,6 +420,9 @@ pub struct Core {
     pub prev_gray: Option<MatF>,
     pub prev_gray_pose: Option<MapPose>,
     pub last_debug_save: Option<Instant>,
+    /// `record_minimap`: when it began and where the pictures go, and how many so far.
+    pub recorder: Option<(Instant, std::sync::mpsc::Sender<(u128, Mat)>)>,
+    pub recorded: usize,
     pub perf_track: PerfStat,
     pub perf_locate: PerfStat,
     pub perf_ocr: PerfStat,
@@ -547,6 +563,7 @@ impl Core {
         }
         self.current_layout = Some(l.clone());
         self.layout_source = source.to_string();
+        self.disproof.clear();
         (self.misfit_since, self.nowhere_since) = (None, None);
         self.end_preload(Some(l.number));
         // the layout says the difficulty when it belongs to just one: corrects a stale reading
@@ -574,6 +591,8 @@ impl Core {
 
     fn do_reset(&mut self) {
         self.reset_requested = false;
+        self.disproven.clear();
+        self.disproof.clear();
         self.sh.toggled.store(false, Ordering::SeqCst); // a new run starts with the overlay off in toggle mode
         self.current_layout = None;
         self.last_pose = None;
@@ -1018,6 +1037,9 @@ impl Engine {
             place_vote: Default::default(),
             island_player: None,
             island_time: None,
+            island_sure: None,
+            unpinned_since: None,
+            island_unpinned_since: None,
             sanctum_ok_time: None,
             island_pose: None,
             last_island_search: None,
@@ -1050,6 +1072,10 @@ impl Engine {
             last_minimap_log: None,
             misfit_since: None,
             nowhere_since: None,
+            disproof: Default::default(),
+            disproof_at: None,
+            disproven: vec![],
+            unmapped_told: false,
             guesses: guess::Guesses::default(),
             guess_task: None,
             preload_due: None,
@@ -1081,6 +1107,8 @@ impl Engine {
             prev_gray: None,
             prev_gray_pose: None,
             last_debug_save: None,
+            recorder: None,
+            recorded: 0,
             perf_track: PerfStat::default(),
             perf_locate: PerfStat::default(),
             perf_ocr: PerfStat::default(),

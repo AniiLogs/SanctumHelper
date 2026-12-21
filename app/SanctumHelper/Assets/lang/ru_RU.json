@@ -246,5 +246,6 @@
  "Follow me": "Следовать за мной",
  "Waiting for a Sanctum…": "Ожидание Святилища…",
  "Not in a Sanctum: this is the last map": "Вы не в Святилище: это последняя карта",
- "Sanctum Helper isn't running": "Sanctum Helper не запущен"
+ "Sanctum Helper isn't running": "Sanctum Helper не запущен",
+ "The game has a Sanctum these maps don't have yet: the map may take longer to show, or not show": "В игре есть Святилище, которого ещё нет на этих картах: карта может появиться позже или не появиться"
 }

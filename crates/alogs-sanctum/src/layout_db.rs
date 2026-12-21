@@ -83,6 +83,9 @@ pub struct Layout {
     pub markers: Vec<Marker>,
     #[serde(rename = "upperRects")]
     pub upper_rects: Vec<Vec<f64>>,
+    /// Where its pictures are, when not with the shipped ones: a layout built from the installed game (game_layouts.rs).
+    #[serde(skip)]
+    pub root: Option<PathBuf>,
 }
 
 impl Layout {
@@ -193,6 +196,10 @@ pub struct LayoutDb {
     pub layouts: Vec<Layout>,
     #[serde(skip)]
     pub root: PathBuf,
+    /// Scenes the game's pools name that have no map here, shipped or built from the game: the layout a player is in
+    /// may be none of these.
+    #[serde(skip)]
+    pub unmapped: Vec<i64>,
 }
 
 impl LayoutDb {
@@ -204,12 +211,30 @@ impl LayoutDb {
     }
 
     pub fn image_path(&self, l: &Layout) -> PathBuf {
-        self.root.join(l.image.replace('/', std::path::MAIN_SEPARATOR_STR))
+        l.root.as_ref().unwrap_or(&self.root).join(l.image.replace('/', std::path::MAIN_SEPARATOR_STR))
+    }
+
+    /// Takes in the layouts built from the installed game (those not here already); returns how many.
+    pub fn add_from_game(&mut self, found: crate::game_layouts::Found) -> usize {
+        let mut added = 0;
+        for l in found.layouts {
+            let Ok(mut l) = serde_json::from_value::<Layout>(l) else { continue };
+            if self.layouts.iter().any(|x| x.scene == l.scene) {
+                continue;
+            }
+            l.root = Some(found.root.clone());
+            // (before the island, which is last)
+            let at = self.layouts.iter().position(Layout::is_island).unwrap_or(self.layouts.len());
+            self.layouts.insert(at, l);
+            added += 1;
+        }
+        self.unmapped = found.unmapped.into_iter().map(|u| u.0).filter(|s| self.by_scene(*s).is_none()).collect();
+        added
     }
 
     /// Floor 0 = the ground floor image, 1.. = upper floors (same coordinates).
     pub fn floor_path(&self, l: &Layout, floor: usize) -> PathBuf {
-        if floor == 0 { self.image_path(l) } else { self.root.join(l.layers[floor - 1].replace('/', std::path::MAIN_SEPARATOR_STR)) }
+        if floor == 0 { self.image_path(l) } else { l.root.as_ref().unwrap_or(&self.root).join(l.layers[floor - 1].replace('/', std::path::MAIN_SEPARATOR_STR)) }
     }
 
     pub fn floor_count(l: &Layout) -> usize {

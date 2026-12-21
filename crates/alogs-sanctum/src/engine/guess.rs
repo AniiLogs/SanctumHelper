@@ -23,6 +23,7 @@ use super::Core;
 use crate::cv::{Mat, MatF};
 use crate::cv2::{self, Kernel};
 use crate::exact;
+use crate::lang;
 use crate::layout_db::Layout;
 use crate::vision::{self, MapArtCache, MinimapTracker, P2};
 use std::collections::{BTreeMap, VecDeque};
@@ -144,6 +145,11 @@ pub struct Evidence {
     pub said: (f64, f64, f64),
     /// The shapes alone, as before (measure.rs).
     pub shapes_only: bool,
+    /// The game's pools name a Sanctum none of these maps is (LayoutDb::unmapped): the layout ahead may only be the
+    /// one most like it. It is taken only by its colours, and only once it has stayed ahead over CAUTIOUS_FAR of the
+    /// player's way; where it took the lead.
+    pub cautious: bool,
+    pub ahead_from: Option<P2>,
 }
 
 impl Evidence {
@@ -215,6 +221,7 @@ impl Evidence {
         self.fit.clear();
         self.colours.clear();
         self.ahead = (0, 0);
+        self.ahead_from = None;
         self.colour_rounds = 0;
     }
 }
@@ -322,10 +329,55 @@ pub fn decide(ranked: &[(i64, f64)], ev: &Evidence) -> (i64, bool) {
     (0, false)
 }
 
+/// Tells a layout taken by the minimap that is not the one the player is in, while the game's pools name a Sanctum
+/// none of these maps is (`LayoutDb::unmapped`: then the layout most like it wins). Where the two are built alike its
+/// map fits and places are said; elsewhere no place is said, and nowhere the tracker searches does its map fit: not in
+/// three slices of the minimap (exact::Look::slices), not where it has art, though most of the minimap is map there.
+/// Seconds of that are counted against seconds with a place said; DISPROVEN of them ahead and the layout is dropped.
+///
+/// Only then: on 256 walks through the right layouts this dropped none, on 62 through a wrong one 56 (after 8 s); but
+/// with a quarter of the minimap under a panel and thirty marks on it, it dropped the right layout in 36 of 128
+/// (measure.rs, sets 0 to 2). With every Sanctum of the pools on the maps a wrong layout is too rare to risk that.
+#[derive(Default)]
+pub struct Disproof {
+    ahead: f64,
+}
+
+/// A look with no place said counts against the layout when its map is off by this many grey levels at best (in three
+/// slices, and where it has art) with at least this much of the minimap map there; this many seconds of such looks
+/// ahead of the looks with a place disprove it.
+const OFF_ALL_ROUND: f64 = 4.5;
+const MAP_SHOWS: f64 = 0.5;
+const DISPROVEN: f64 = 2.0;
+/// A disproven layout is not tried again for this many seconds.
+const BANNED: u64 = 90;
+
+impl Disproof {
+    /// One look `dt` seconds after the last: a place said, or how the map fits at best anywhere the tracker searched
+    /// (in three slices; where it has art, and how much of the minimap is map at the best place; `nowhere`: nothing
+    /// fits at all). True when the layout is disproven.
+    pub fn look(&mut self, dt: f64, said: bool, fits_in_three: Option<f64>, (over, map): (f64, f64), nowhere: bool) -> bool {
+        let dt = dt.clamp(0.0, 1.0);
+        if said {
+            self.ahead = (self.ahead - dt).max(0.0);
+        } else if nowhere || fits_in_three.is_some_and(|f| (OFF_ALL_ROUND..11.9).contains(&f) && over >= OFF_ALL_ROUND && map >= MAP_SHOWS) {
+            self.ahead += dt;
+        }
+        self.ahead >= DISPROVEN
+    }
+
+    pub fn clear(&mut self) {
+        self.ahead = 0.0;
+    }
+}
+
 /// How far off the colours of a layout's map may be to win by them, and how much further off the next candidate's must
 /// be: by this many times and levels (exact.rs Fit::off), three rounds in a row; or by less, six in a row.
 const COLOURS: (f64, f64, f64) = (7.0, 1.2, 0.5);
 const COLOURS_LESS: (f64, f64, f64) = (7.5, 1.1, 0.3);
+/// With a Sanctum in the game's pools that these maps lack (`Evidence::cautious`), a layout must stay ahead over this
+/// much of the player's way (map-art px; 50 m): past the rooms it may share with the one that is missing.
+const CAUTIOUS_FAR: f64 = 300.0;
 /// This many rounds the colours are asked alone: they mostly know by the third, and the shapes of every candidate take
 /// half a second of a core a round, and their art some 400 MB.
 const COLOURS_ALONE: u32 = 5;
@@ -377,8 +429,12 @@ pub fn colours_round(live: &[(i64, Layout, Guess)], others: &[(Layout, P2)], ev:
     // a clear round counts for two
     let so_far = if same == n { rounds } else { 0 };
     let rounds = if clear { so_far + 2 } else if less { so_far + 1 } else { 0 };
+    if so_far == 0 || ev.ahead_from.is_none() {
+        ev.ahead_from = Some(best.at);
+    }
     ev.ahead = (n, rounds);
-    if rounds < 6 {
+    let gone = ev.ahead_from.map_or(0.0, |f| (best.at.0 - f.0).hypot(best.at.1 - f.1));
+    if rounds < 6 || (ev.cautious && gone < CAUTIOUS_FAR) {
         return Some(0);
     }
     let Some(winner) = live.iter().find(|x| x.0 == n) else { return Some(0) };
@@ -390,6 +446,8 @@ pub fn colours_round(live: &[(i64, Layout, Guess)], others: &[(Layout, P2)], ev:
 pub fn play_round(live: &[(i64, Layout, Guess)], others: &[(Layout, P2)], ev: &Mutex<Evidence>, arts: &MapArtCache, shot: &Mat, ui: f64) -> Round {
     match colours_round(live, others, ev, arts, shot, ui) {
         Some(0) if ev.lock().unwrap().colour_rounds <= COLOURS_ALONE => return Round::default(),
+        // (no win by the shapes while a Sanctum of the pools is missing here: they tell look-alikes apart worse)
+        Some(0) | None if ev.lock().unwrap().cautious => return Round::default(),
         Some(0) | None => {}
         Some(won) => return Round { won, by_evidence: true, ranked: vec![(won, 1.0)], ..Round::default() },
     }
@@ -605,16 +663,32 @@ impl Core {
             return;
         }
         self.guesses.next = Some(Instant::now() + Duration::from_millis(600));
-        let all: Vec<Layout> = self.db.candidates(None).into_iter().cloned().collect();
-        let mut cands: Vec<Layout> = self.db.candidates(self.effective_difficulty().as_deref()).into_iter().cloned().collect();
+        // (not one the minimap has just disproven: BANNED seconds, in case it was dropped wrongly under something lying
+        // over the minimap)
+        let tried = |l: &&Layout| !self.disproven.iter().any(|d| d.0 == l.number && d.1.elapsed() < Duration::from_secs(BANNED));
+        let all: Vec<Layout> = self.db.candidates(None).into_iter().filter(tried).cloned().collect();
+        let mut cands: Vec<Layout> = self.db.candidates(self.effective_difficulty().as_deref()).into_iter().filter(tried).cloned().collect();
         if cands.is_empty() {
             cands = all.clone();
+        }
+        if cands.is_empty() {
+            // every layout here is disproven: a Sanctum these maps don't have. No map is better than a wrong one
+            self.clear_guesses();
+            return;
         }
         if self.guesses.map.is_empty() {
             self.guesses.started = Some(Instant::now());
             self.guesses.whole_search = false;
             self.guesses.widened = false;
             self.guesses.evidence = Arc::default();
+            if !self.db.unmapped.is_empty() {
+                self.guesses.evidence.lock().unwrap().cautious = true;
+                crate::log::write(&format!("guess: the game's pools name {} Sanctum(s) these maps don't have (scene {:?}): a layout is taken only once it has stayed ahead for 50 m", self.db.unmapped.len(), self.db.unmapped));
+                if !self.unmapped_told {
+                    self.unmapped_told = true;
+                    self.sh.notify(&lang::t("The game has a Sanctum these maps don't have yet: the map may take longer to show, or not show"), None);
+                }
+            }
             self.guesses.held_said = 0;
             self.guesses.lookalike_said = None;
             self.guesses.streak = (0, 0);
@@ -698,6 +772,31 @@ impl Guesses {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_layout_is_disproven_by_looks_that_fit_nowhere_and_not_by_looks_that_say_nothing() {
+        // its map off all round, with most of the minimap map: against it
+        let bad = (Some(6.0), (6.0, 0.8));
+        let mut d = Disproof::default();
+        let looks = (0..40).take_while(|_| !d.look(0.1, false, bad.0, bad.1, false)).count();
+        assert_eq!(looks, 19, "2 s of such looks");
+        // places said in between take as long off again
+        let mut d = Disproof::default();
+        for _ in 0..100 {
+            assert!(!d.look(0.1, false, bad.0, bad.1, false));
+            assert!(!d.look(0.1, true, None, (0.0, 0.0), false));
+        }
+        // nothing to tell by: a corridor (too little map in three slices, or little of the minimap map), a good fit
+        // somewhere, no search made
+        let mut d = Disproof::default();
+        for note in [(Some(12.0), (6.0, 0.8)), (Some(6.0), (6.0, 0.3)), (Some(3.0), (6.0, 0.8)), (Some(6.0), (3.0, 0.8)), (None, (9.0, 0.9))] {
+            (0..100).for_each(|_| assert!(!d.look(0.1, false, note.0, note.1, false), "{note:?}"));
+        }
+        // the map fitting nowhere at all counts by itself
+        assert!((0..40).any(|_| d.look(0.1, false, None, (0.0, 0.0), true)));
+        d.clear();
+        assert!(!d.look(0.1, false, bad.0, bad.1, false));
+    }
 
     /// Evidence where `a`'s map explained the floor seen and beat `b` where they differ, over `rounds` rounds.
     fn evidence(a: i64, b: i64, rounds: usize, for_a: f64, for_b: f64) -> Evidence {

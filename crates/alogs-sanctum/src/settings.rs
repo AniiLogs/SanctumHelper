@@ -65,6 +65,10 @@ pub struct Settings {
     pub start_with_windows: bool,
     pub window_title: String,
     pub save_debug_frames: bool,
+    /// For checking the matching against real play (settings.json only, off): every look's minimap is kept as a
+    /// picture under `minimap-record` in this folder, for the first RECORD_LOOKS looks of a start. Minimap pictures
+    /// only; they stay on this PC.
+    pub record_minimap: bool,
     pub run_layout: i64,
     pub run_id: Option<String>,
     pub run_layout_time: String,
@@ -92,7 +96,7 @@ impl Default for Settings {
             recordable_overlay: true, mini_map_mode: "Corner".into(), mini_map_corner: "TopRight".into(), mini_map_x: None,
             mini_map_y: None, mini_map_size: 300.0, mini_map_zoom: 0.33, mini_map_opacity: 0.85, overlay_zoom: 0.55, big_map_zoom: 0.8,
             big_map_size: 0.8, overlay_opacity: 0.65, island_map: true, difficulty: "Auto".into(), forced_layout: 0, track_minimap: true,
-            start_with_windows: false, window_title: "Aniimo".into(), save_debug_frames: false, run_layout: 0, run_id: None,
+            start_with_windows: false, window_title: "Aniimo".into(), save_debug_frames: false, record_minimap: false, run_layout: 0, run_id: None,
             run_layout_time: "0001-01-01T00:00:00".into(), party_goal_region: RegionF { x: 740.0, y: 6.0, w: 400.0, h: 54.0 },
             minimap_region: RegionF { x: 75.0, y: 32.0, w: 210.0, h: 210.0 },
             baked_gi_off: None,

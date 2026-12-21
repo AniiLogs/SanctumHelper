@@ -44,6 +44,8 @@ To uninstall, use Windows **Settings → Apps → Installed apps → Sanctum Hel
   when you open the full map.
 - **Full-map overlay:** with the map open (M), hold **Left Ctrl** (or a mouse side button, or a
   controller button) to line the whole layout up on the game's map.
+- **New Sanctums:** when the game adds a Sanctum before Sanctum Helper has its map, the map is built from your own
+  game files the next time Sanctum Helper starts (read only; nothing leaves your PC).
 - **Where you are:** read from the minimap by the map's own colours. A place is shown only while what the minimap
   shows pins it down; half way along a bare corridor or out on open water, where the picture fits as well a few steps
   on, your arrow turns faint after a moment and the on-screen map goes after a few seconds, instead of guessing.

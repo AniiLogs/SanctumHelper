@@ -246,5 +246,6 @@
  "Follow me": "Seguirme",
  "Waiting for a Sanctum…": "Esperando un Santuario…",
  "Not in a Sanctum: this is the last map": "No estás en un Santuario: este es el último mapa",
- "Sanctum Helper isn't running": "Sanctum Helper no está en marcha"
+ "Sanctum Helper isn't running": "Sanctum Helper no está en marcha",
+ "The game has a Sanctum these maps don't have yet: the map may take longer to show, or not show": "El juego tiene un Santuario que estos mapas aún no tienen: el mapa puede tardar más en aparecer o no aparecer"
 }
