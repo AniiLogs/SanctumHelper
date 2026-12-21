@@ -682,8 +682,10 @@ impl MinimapTracker {
         if let (Some(was), Some(sheet)) = (self.pinned, self.arts.sheet(layout, 0))
             && layout.markers.iter().filter(portal).any(|m| (m.img[0] - was.0).hypot(m.img[1] - was.1) < PORTAL_NEAR)
         {
-            for m in layout.markers.iter().filter(portal) {
-                if let Some(f) = look.search_around(&sheet, (m.img[0] * sheet.size, m.img[1] * sheet.size), (PORTAL_NEAR * sheet.size) as i32) {
+            // (back from a key room it is the spot they went in by, when that is known: never another one)
+            let spots = layout.markers.iter().filter(portal).map(|m| (m.kind == "key_exit", (m.img[0], m.img[1])));
+            for (_, p) in spots.filter(|(exit, p)| *exit || self.entered.is_none_or(|e| (e.0 - p.0).hypot(e.1 - p.1) < 1.0)) {
+                if let Some(f) = look.search_around(&sheet, (p.0 * sheet.size, p.1 * sheet.size), (PORTAL_NEAR * sheet.size) as i32) {
                     all.push((f, 0, sheet.clone()));
                 }
             }

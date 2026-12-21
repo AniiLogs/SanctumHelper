@@ -850,14 +850,12 @@ impl Look {
         if !self.useful() {
             return None;
         }
-        // what is sure so far must also be the one place of its kind close by
+        // both ways, always: with something over part of the minimap the plain look can miss the right place and
+        // be sure of another (2 of 1,270 looks under a panel and thirty marks, measure.rs `margins`, hard)
         let mut all = self.best_around(art, near, reach, AROUND, false);
-        let first = Found::of(&all)?.alone(self, art);
-        if first.sure() {
-            return Some(first);
-        }
         all.extend(self.best_around(art, near, reach, AROUND, true));
         all.sort_by(|a, b| a.off.total_cmp(&b.off));
+        // what is sure so far must also be the one place of its kind close by
         Found::of(&all).map(|f| f.alone(self, art))
     }
 }
