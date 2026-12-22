@@ -106,6 +106,21 @@ pub(crate) fn steps_behind() {
     }
 }
 
+/// `work` done by this thread stepped behind the program's others (`steps_behind`), the thread then back where it
+/// was: for long work on a thread that has other work after it.
+pub(crate) fn behind<T>(work: impl FnOnce() -> T) -> T {
+    #[cfg(windows)]
+    let was = unsafe { windows_sys::Win32::System::Threading::GetThreadPriority(windows_sys::Win32::System::Threading::GetCurrentThread()) };
+    steps_behind();
+    let out = work();
+    #[cfg(windows)]
+    unsafe {
+        // (0x7FFFFFFF: Windows could not say what it was; then normal, as a thread starts)
+        windows_sys::Win32::System::Threading::SetThreadPriority(windows_sys::Win32::System::Threading::GetCurrentThread(), if was == 0x7FFF_FFFF { 0 } else { was });
+    }
+    out
+}
+
 const CORNER_FRESH: Duration = Duration::from_millis(2 * heading::PERIOD_MS + 14);
 
 /// A position fix on every second corner copy while the map follows the player: 15 a second, the pace they had

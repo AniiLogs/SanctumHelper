@@ -691,7 +691,8 @@ pub fn missing(have: &[i64], player_log: Option<&Path>, store: &Path) -> Found {
         return out;
     }
     let begun = std::time::Instant::now();
-    if let Err(e) = build(&game, manifest.as_deref(), have, store, &mut out) {
+    // (a second and more of one processor, as the helper starts after a game update: behind everything else)
+    if let Err(e) = crate::engine::behind(|| build(&game, manifest.as_deref(), have, store, &mut out)) {
         out.told.push(format!("game layouts: the game's data could not be read ({e}): the shipped maps are used as they are"));
         return out;
     }
