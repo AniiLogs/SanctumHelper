@@ -11,10 +11,11 @@
 >
 > **Releases reach players through aLogs** (the standard for aLogs plug-ins: aLogs' `docs/plugin-makers.md`). Raise
 > `version` in `crates/alogs-sanctum/plugin.json`, add its patch notes to `CHANGELOG.md` and merge: the workflow (`.github/workflows/build.yml`) publishes
-> release `v<version>` with `sanctum-<version>.zip` (the exe, `Assets` and `plugin.json`). Nothing is signed here: the
-> AniiLogs owner approves the release on his PC (`cargo xtask plugin-approve sanctum <version> <release link>` in
-> aLogs), and aLogs then shows "Update available" under Sanctum Helper and installs it with one click. The next aLogs
-> build carries the newest approved release.
+> release `v<version>` with `sanctum-<version>.zip` (the exe, `Assets` and `plugin.json`). Nothing is signed here and
+> nobody approves each version: aLogs' signed approved list names this repository, so every release published here
+> reaches players. aLogs shows "Update available" under Sanctum Helper, usually within 15 minutes, and installs it with
+> one click (by itself, between runs, for players who ticked Auto update). The next aLogs build carries the newest
+> approved release.
 
 An Egg Heist companion for **Aniimo**. It shows the whole Lost Sanctum layout, including rooms
 still under fog, every egg-nest spot, the key rooms and their doors, the Limited-Time Challenge
