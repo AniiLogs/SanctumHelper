@@ -7,10 +7,12 @@ name: Build
 # plugin.json, and packs them with aLogs' own plugin-pack (which checks plugin.json first); the zip is kept as the
 # run's artifact. On main, when plugin.json's version has no release yet, it publishes release v<version> with the zip.
 #
-# Nothing here is signed and this repository holds no key: the AniiLogs owner approves a release on his PC
-# (`cargo xtask plugin-approve sanctum <version> <the release's link>` in aLogs), which puts it on the signed approved
-# list; aLogs then offers it as "Update available" and downloads it from the release. Never replace an approved
-# release's asset: aLogs refuses a download whose sha256 isn't the approved one.
+# Nothing here is signed and this repository holds no key. Nobody approves each version: aLogs' signed approved list
+# names this repository, so every release published here reaches players (aLogs' docs/plugin-makers.md, "Sending one
+# in"). aLogs offers it as "Update available", usually within 15 minutes, and downloads it from the release. So treat
+# every release as going out to everyone; the owner can still block a version (`cargo xtask plugin-block sanctum
+# <version>` in aLogs). Never replace a release's asset: aLogs refuses a download whose sha256 isn't the one GitHub
+# worked out when the asset was uploaded.
 
 on:
   push:
@@ -90,7 +92,7 @@ jobs:
             "Release $tag exists already: nothing published." >> $env:GITHUB_STEP_SUMMARY
             exit 0
           }
-          $notes = "Sanctum Helper $env:VERSION, the aLogs plug-in.`n`nAsset: ``sanctum-$env:VERSION.zip``, sha256 ``$env:SHA``.`n`nPlayers get it from aLogs once AniiLogs has approved it (``cargo xtask plugin-approve sanctum $env:VERSION <this release's link>``)."
+          $notes = "Sanctum Helper $env:VERSION, the aLogs plug-in.`n`nAsset: ``sanctum-$env:VERSION.zip``, sha256 ``$env:SHA``.`n`nPlayers get it from aLogs. Nobody approves each version: aLogs' signed approved list names this repository, so every release published here reaches them. aLogs shows **Update available** under Sanctum Helper's name, usually within 15 minutes, and they install it in General Settings > Plug-ins. Players who ticked Auto update there get it by itself, between runs."
           gh release create $tag "target/sanctum-$env:VERSION.zip" --title "Sanctum Helper $env:VERSION" --notes $notes --target $env:GITHUB_SHA
           if ($LASTEXITCODE -ne 0) { throw "gh release create failed" }
           "Published release $tag." >> $env:GITHUB_STEP_SUMMARY
