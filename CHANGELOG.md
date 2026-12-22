@@ -1,0 +1,144 @@
+# Sanctum Helper: patch notes
+
+Each `## x.y.z` section is that version's patch notes: aLogs shows them (General Settings › Plug-ins › Patch notes), and
+the build puts them on the GitHub release. Write for players: what is different for them, not how it was done. Newest
+first; group under **New**, **Improved** and **Fixed**. The build fails when plugin.json's version has no section.
+
+## 1.0.23
+
+### Improved
+- **Lighter while the map moves:** putting the map on screen takes less than half the processor time it did.
+
+## 1.0.22
+
+### Improved
+- **Much lighter on your PC:** finding you again after the map loses you, working out the layout and following you all take a fraction of the processor time. The round and see-through maps are no longer drawn again while you stand still. The places and maps shown are the same.
+
+## 1.0.21
+
+### Improved
+- **The map comes up sooner when you enter a Sanctum:** the game's own files now narrow down which Sanctum it is while you're still loading in.
+- **Lighter drawing:** drawing the maps takes about a seventh of the processor time.
+
+### Fixed
+- **Your arrow is faded when your position isn't certain,** instead of looking sure in the wrong place.
+
+## 1.0.20
+
+### New
+- **Sanctums added by a game update get a map right away:** when Sanctum Helper has no map for a Sanctum, it builds one from the game installed on your PC.
+
+### Fixed
+- **On the island, a guessed position is no longer shown as a certain one.**
+
+## 1.0.19
+
+### Improved
+- **Your position is only shown when the minimap really confirms it.** Rooms that look alike no longer put you in the wrong one.
+- **You're found in more places:** when a panel or icons cover part of the minimap, and after going through key room portals.
+
+## 1.0.18
+
+### Improved
+- **A more accurate position:** you're now found by the map's own colours, so the dot is off far less often, in Sanctums and on the island.
+- **The right layout is found faster,** usually within about 2 seconds instead of 6.
+
+## 1.0.17
+
+### Fixed
+- **The next match is followed again:** after leaving a match, going back to the lobby could leave the next one without a map.
+- **The dot on the island keeps up near the doors** instead of jumping to a similar-looking place.
+
+## 1.0.16
+
+### Fixed
+- **Season 2 Sanctums:** the dark blue sea around the rooms and the view cone on the minimap no longer throw off your position.
+
+## 1.0.15
+
+### Improved
+- **More detail in the log** when your position can't be confirmed, so problem reports are easier to solve. Nothing changes on the map.
+
+## 1.0.14
+
+### Fixed
+- **The dot follows you into twin key rooms:** in Sanctums with two identical key rooms, it could stay still or show you in the wrong one.
+
+## 1.0.13
+
+### New
+- **The map in your browser:** open the whole Sanctum map with you on it at http://localhost:47615/, for example on a second monitor. You can zoom, drag, fit it to the window, or have it follow you. With the network switch on, another device on your network can open it too.
+
+## 1.0.12
+
+### Fixed
+- **Key rooms and boss rooms are marked from the game's own data:** Sanctum 74's missing key room and boss room, and 21 more rooms.
+
+## 1.0.11
+
+### Fixed
+- **The map keeps up in Sanctum rooms that look like the island.** It could fall several seconds behind there.
+
+## 1.0.10
+
+### New
+- **A tip for instant Sanctum maps:** the party screen now tells you when the game's Baked Global Illumination setting is off. With it on, Sanctum Helper knows the Sanctum as soon as you enter.
+
+### Fixed
+- **Sanctum 74 is recognised correctly.**
+
+## 1.0.9
+
+### New
+- **Maps for Season 2's Sanctums 73 to 80.**
+
+### Fixed
+- **The map no longer freezes:** version 1.0.8 could stop working in the middle of a run and leave the map on screen.
+- **The island map stays up on the island** after you leave a Sanctum.
+- **Every map hides as soon as you switch to another window.**
+
+## 1.0.8
+
+### Fixed
+- **The island map no longer shows up inside a Sanctum** when the minimap only looks a little like the island.
+
+## 1.0.7
+
+### Fixed
+- **The map no longer keeps swapping to the island in a Sanctum** whose minimap looks like the island.
+- **A wrong layout is no longer picked from a single lucky match.**
+
+## 1.0.6
+
+### Fixed
+- **Switching to another window and back no longer brings up the island map in a Sanctum.**
+- **If the island map does come up by mistake, it's corrected** within a few seconds instead of staying for the whole run.
+
+## 1.0.5
+
+### Fixed
+- **Losing your position in a Sanctum no longer switches to the island map.**
+- **The change between island and Sanctum** no longer gets held up by a few wrong readings.
+
+## 1.0.4
+
+### Fixed
+- **The map no longer flashes between the island and the Sanctum** on PCs where only the minimap can tell which one you're in.
+
+## 1.0.3
+
+### Fixed
+- **Egg Heist runs are found on every PC again:** on some PCs the game no longer records which area you're in, so Sanctum Helper now goes by the screen there.
+
+## 1.0.2
+
+### Fixed
+- **Egg Heist runs are found again** after the game's update of 10 December.
+
+## 1.0.1
+
+The first update sent through aLogs' plug-in updates. Nothing else changed.
+
+## 1.0.0
+
+Sanctum Helper is now a plug-in with its own versions, so it can be updated without updating aLogs.

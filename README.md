@@ -10,7 +10,7 @@
 > Build it: `cargo build --release -p alogs-sanctum` (Windows; makes `target/release/SanctumHelper.exe`).
 >
 > **Releases reach players through aLogs** (the standard for aLogs plug-ins: aLogs' `docs/plugin-makers.md`). Raise
-> `version` in `crates/alogs-sanctum/plugin.json` and merge: the workflow (`.github/workflows/build.yml`) publishes
+> `version` in `crates/alogs-sanctum/plugin.json`, add its patch notes to `CHANGELOG.md` and merge: the workflow (`.github/workflows/build.yml`) publishes
 > release `v<version>` with `sanctum-<version>.zip` (the exe, `Assets` and `plugin.json`). Nothing is signed here and
 > nobody approves each version: aLogs' signed approved list names this repository, so every release published here
 > reaches players. aLogs shows "Update available" under Sanctum Helper, usually within 15 minutes, and installs it with
