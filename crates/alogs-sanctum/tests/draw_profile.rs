@@ -1,5 +1,5 @@
 //! By hand (`cargo test --release --test draw_profile -- --ignored --nocapture`, with ALOGS_SANCTUM_ASSETS set): where
-//! the time of one drawing of the corner map goes at 4K, in processor time.
+//! the time of one drawing goes at 4K, and what putting it on screen costs, in processor time.
 
 use alogs_sanctum::engine::OverlayFrame;
 use alogs_sanctum::layout_db::LayoutDb;
@@ -229,4 +229,30 @@ fn where_the_round_and_the_see_through_map_go() {
             Canvas::done_with(cv.finish());
         });
     }
+}
+
+/// What putting a drawn picture on screen costs: aLogs' overlay window (`alogs_capture::layered`, at the aLogs commit
+/// crates/alogs-sanctum/Cargo.toml pins) given the corner map's, the round map's and the see-through map's picture at
+/// 4K, in this thread's processor time. Off screen: nothing shows. What Windows does with a picture once it has it
+/// is not in the number.
+#[cfg(windows)]
+#[test]
+#[ignore]
+fn what_putting_a_picture_on_screen_costs() {
+    alogs_capture::win::real_pixels(); // as the helper does at its start: a window's pixels are the screen's
+    let Some(win) = alogs_capture::layered::Layered::new() else { return };
+    let (t, c) = (std::time::Instant::now(), unsafe { core::arch::x86_64::_rdtsc() });
+    std::thread::sleep(std::time::Duration::from_millis(250));
+    let rate = (unsafe { core::arch::x86_64::_rdtsc() } - c) as f64 / (t.elapsed().as_secs_f64() * 1000.0);
+    let through = alogs_sanctum::overlay::view::see_through_area(3840.0, 2160.0);
+    for (what, w, h) in [("the corner map", 740, 740), ("the round map", 880, 880), ("the see-through map", through.2.ceil() as i32, through.3.ceil() as i32)] {
+        let picture: Vec<u8> = (0..(w * h * 4) as usize).map(|i| (i % 251) as u8).collect();
+        assert!(win.show_premultiplied(&picture, w, h, -32000, -32000), "{what}: not shown");
+        let begun = cycles();
+        for _ in 0..60 {
+            win.show_premultiplied(&picture, w, h, -32000, -32000);
+        }
+        println!("  {what} ({w} x {h}): {:.2} ms a showing", (cycles() - begun) as f64 / rate / 60.0);
+    }
+    win.park();
 }
