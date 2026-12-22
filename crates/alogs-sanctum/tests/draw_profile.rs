@@ -125,3 +125,108 @@ fn where_a_drawing_goes() {
         Canvas::done_with(cv.finish());
     });
 }
+
+/// The round map and the see-through one at 4K: what a drawing costs, and where it goes.
+#[test]
+#[ignore]
+fn where_the_round_and_the_see_through_map_go() {
+    let Ok(dir) = std::env::var("ALOGS_SANCTUM_ASSETS") else { return };
+    let db = Arc::new(LayoutDb::load(&PathBuf::from(dir)).unwrap());
+    let (t, c) = (std::time::Instant::now(), unsafe { core::arch::x86_64::_rdtsc() });
+    std::thread::sleep(std::time::Duration::from_millis(250));
+    let rate = (unsafe { core::arch::x86_64::_rdtsc() } - c) as f64 / (t.elapsed().as_secs_f64() * 1000.0);
+    let time = |what: &str, f: &mut dyn FnMut(usize)| {
+        f(0);
+        let begun = cycles();
+        (1..=20).for_each(&mut *f);
+        println!("  {what}: {:.2} ms", (cycles() - begun) as f64 / rate / 20.0);
+    };
+    let client = (0, 0, 3840, 2160);
+    let l = db.by_number(53).unwrap().clone();
+    let me = l.orange().map(|o| (o.img[0] + 60.0, o.img[1] + 40.0)).unwrap();
+    let frame = |k: usize| OverlayFrame { client, visible: true, layout: Some(53), player: Some((me.0 + k as f64 * 0.8, me.1 + k as f64 * 0.5)), player_fresh: true, mini: true, heading: Some(40.0 + k as f64), camera: Some(60.0), difficulty: Some("Hard".into()), ..Default::default() };
+    let mut bare_layers = Settings::default();
+    for k in ["doors", "key", "challenge", "pile", "pot", "mound", "simple", "exquisite", "luxurious", "legendary", "nest", "portal"] {
+        bare_layers.layers.insert(k.into(), false);
+    }
+    {
+        use alogs_sanctum::overlay::canvas::{Fill, Pen, Rgba, ellipse};
+        let art = alogs_sanctum::overlay::view::to_pixmap(&alogs_sanctum::vision::imread(&db.floor_path(&l, 0)).unwrap()).unwrap();
+        println!("the round map's parts at 4K (the art is {} x {}):", art.width(), art.height());
+        time("the art turned, in a clip", &mut |k| {
+            let mut cv = Canvas::new(880, 880).unwrap();
+            cv.fill(ellipse(440.0, 440.0, 300.0, 300.0), &Fill::Solid(Rgba(14, 16, 26, 215)));
+            cv.push_clip(&ellipse(440.0, 440.0, 300.0, 300.0).unwrap());
+            cv.push_rotate(-40.0 - k as f64, 440.0, 440.0);
+            cv.image(&art, 440.0 - me.0 * 0.66, 440.0 - me.1 * 0.66, f64::from(art.width()) * 0.66, f64::from(art.height()) * 0.66, 0.9);
+            cv.pop_transform();
+            cv.pop_layer();
+            Canvas::done_with(cv.finish());
+        });
+        time("the same without the art", &mut |_| {
+            let mut cv = Canvas::new(880, 880).unwrap();
+            cv.fill(ellipse(440.0, 440.0, 300.0, 300.0), &Fill::Solid(Rgba(14, 16, 26, 215)));
+            cv.push_clip(&ellipse(440.0, 440.0, 300.0, 300.0).unwrap());
+            cv.pop_layer();
+            Canvas::done_with(cv.finish());
+        });
+        time("the lens' dark rim (a round fill fading in)", &mut |_| {
+            let mut cv = Canvas::new(880, 880).unwrap();
+            cv.fill(ellipse(440.0, 440.0, 300.0, 300.0), &Fill::Radial(440.0, 440.0, 300.0, vec![(0.78, Rgba(8, 10, 18, 0)), (1.0, Rgba(8, 10, 18, 170))]));
+            Canvas::done_with(cv.finish());
+        });
+        time("the round border", &mut |_| {
+            let mut cv = Canvas::new(880, 880).unwrap();
+            cv.stroke(ellipse(440.0, 440.0, 300.0, 300.0), Pen::new(Rgba(255, 255, 255, 170), 3.0));
+            Canvas::done_with(cv.finish());
+        });
+    }
+    for (style, side, offset) in [("Disc", (880u32, 880u32), (3840.0 - 880.0 - 400.0, 60.0)), ("Overlay", {
+        let a = alogs_sanctum::overlay::view::see_through_area(3840.0, 2160.0);
+        (a.2.ceil() as u32, a.3.ceil() as u32)
+    }, {
+        let a = alogs_sanctum::overlay::view::see_through_area(3840.0, 2160.0);
+        (a.0, a.1)
+    })] {
+        println!("{style}, a window of {} x {}:", side.0, side.1);
+        let mut s = Settings::default();
+        s.mini_map_mode = style.into();
+        s.mini_map_size = 300.0;
+        s.mini_map_zoom = 0.33;
+        let mut view = OverlayView::new(db.clone());
+        view.offset = offset;
+        time("the whole drawing, walking and turning", &mut |k| {
+            let mut cv = Canvas::new(side.0, side.1).unwrap();
+            view.render(&mut cv, &s, &frame(k), None, None, None);
+            Canvas::done_with(cv.finish());
+        });
+        time("walking, not turning", &mut |k| {
+            let mut cv = Canvas::new(side.0, side.1).unwrap();
+            let mut f = frame(k);
+            f.heading = Some(40.0);
+            view.render(&mut cv, &s, &f, None, None, None);
+            Canvas::done_with(cv.finish());
+        });
+        time("standing and turning", &mut |k| {
+            let mut cv = Canvas::new(side.0, side.1).unwrap();
+            let mut f = frame(0);
+            f.heading = Some(40.0 + k as f64);
+            view.render(&mut cv, &s, &f, None, None, None);
+            Canvas::done_with(cv.finish());
+        });
+        time("standing still", &mut |_| {
+            let mut cv = Canvas::new(side.0, side.1).unwrap();
+            view.render(&mut cv, &s, &frame(0), None, None, None);
+            Canvas::done_with(cv.finish());
+        });
+        let mut bare = bare_layers.clone();
+        bare.mini_map_mode = style.into();
+        bare.mini_map_size = 300.0;
+        bare.mini_map_zoom = 0.33;
+        time("without the markers", &mut |k| {
+            let mut cv = Canvas::new(side.0, side.1).unwrap();
+            view.render(&mut cv, &bare, &frame(k), None, None, None);
+            Canvas::done_with(cv.finish());
+        });
+    }
+}

@@ -236,7 +236,9 @@ fn nothing_of_a_drawing_is_left_in_the_pictures_kept_for_the_next() {
                     };
                     let mut cv = Canvas::new(window.0, window.1).unwrap();
                     view.render(&mut cv, &s, &f, None, None, None);
-                    Canvas::done_with(cv.finish());
+                    // (as the window does: wiped where it was drawn on only)
+                    let (pix, drawn) = cv.finish_part();
+                    Canvas::done_with_part(pix, drawn);
                     drawings += 1;
                     assert!(Canvas::kept_are_empty(), "the {style} map of layout {layout} in a {window:?} window, drawing {k}");
                 }
@@ -244,4 +246,95 @@ fn nothing_of_a_drawing_is_left_in_the_pictures_kept_for_the_next() {
         }
     }
     assert!(drawings > 200);
+}
+
+/// Every style drawn with the pictures put down by the helper's own code (`Canvas::sample`) is what it is with
+/// tiny-skia putting them down, as before 1.0.22: to within three levels in 255 (a picture put down, a group faded
+/// where it lies and the round map's rim kept each round a level differently).
+#[test]
+fn every_style_is_what_it_was_when_tiny_skia_put_the_pictures_down() {
+    let assets = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../app/SanctumHelper/Assets");
+    if !assets.exists() {
+        eprintln!("skipped: reference/ not cloned");
+        return;
+    }
+    let db = Arc::new(LayoutDb::load(&assets).unwrap());
+    let island = db.island().map(|l| l.number);
+    let mut compared = 0;
+    for layout in [Some(53), Some(31), island].into_iter().flatten() {
+        let l = db.by_number(layout).unwrap().clone();
+        let me = if l.is_island() { (l.markers[0].img[0], l.markers[0].img[1]) } else { l.orange().map(|o| (o.img[0] + 60.0, o.img[1] + 40.0)).unwrap() };
+        for (client, window) in [((0, 0, 1920, 1080), (440u32, 440u32)), ((0, 0, 3840, 2160), (880, 880)), ((0, 0, 1920, 1080), (1920, 1080))] {
+            for style in ["Corner", "Disc", "Radar", "Compass", "Overlay", "Big", "Full", "Unaligned"] {
+                let mut s = Settings::default();
+                s.show_labels = true;
+                if !["Big", "Full", "Unaligned"].contains(&style) {
+                    s.mini_map_mode = style.into();
+                }
+                for k in 0..3 {
+                    let at = (me.0 + f64::from(k) * 37.3, me.1 - f64::from(k) * 21.7);
+                    let f = match style {
+                        "Full" => OverlayFrame { client, visible: true, layout: Some(layout), player: Some(at), pose: Some(MapPose { layout, scale: 0.6, tx: 300.0, ty: 60.0, inliers: 100, rotation: 0.0 }), heading: Some(90.0), ..Default::default() },
+                        "Unaligned" => OverlayFrame { client, visible: true, layout: Some(layout), status: "x".into(), ..Default::default() },
+                        _ => OverlayFrame { client, visible: true, layout: Some(layout), player: Some(at), player_fresh: k != 2, mini: true, big: style == "Big", heading: Some(40.0 + 77.0 * f64::from(k)), camera: Some(300.0 - 50.0 * f64::from(k)), difficulty: Some("Hard".into()), ..Default::default() },
+                    };
+                    let draw = |as_before: bool| {
+                        Canvas::pictures_as_before(as_before);
+                        let mut view = OverlayView::new(db.clone());
+                        if window.0 < 1920 {
+                            view.offset = (f64::from(client.2) - f64::from(window.0) - 200.0, 30.0);
+                        }
+                        let mut cv = Canvas::new(window.0, window.1).unwrap();
+                        view.render(&mut cv, &s, &f, None, None, None);
+                        Canvas::pictures_as_before(false);
+                        cv.finish()
+                    };
+                    let (was, is) = (draw(true), draw(false));
+                    let off = was.data().iter().zip(is.data()).map(|(a, b)| a.abs_diff(*b)).max().unwrap();
+                    let bad: Vec<(usize, usize, Vec<u8>, Vec<u8>)> = was.data().chunks_exact(4).zip(is.data().chunks_exact(4)).enumerate().filter(|(_, (a, b))| a.iter().zip(b.iter()).any(|(x, y)| x.abs_diff(*y) > 3)).map(|(i, (a, b))| (i % window.0 as usize, i / window.0 as usize, a.to_vec(), b.to_vec())).collect();
+                    assert!(off <= 3, "the {style} map of layout {layout} in a {window:?} window, drawing {k}: off by {off} levels; {} pixels, the first {:?}, the last {:?}", bad.len(), &bad[..bad.len().min(5)], bad.last());
+                    compared += usize::from(was.data().iter().any(|v| *v != 0));
+                }
+            }
+        }
+    }
+    assert!(compared > 150, "{compared} drawings with something on them");
+}
+
+/// The round map and the see-through one are not drawn again while what they show is the very same, and are when
+/// anything moves or turns.
+#[test]
+fn a_round_or_see_through_map_that_shows_the_same_is_not_drawn_again() {
+    let assets = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../app/SanctumHelper/Assets");
+    if !assets.exists() {
+        eprintln!("skipped: reference/ not cloned");
+        return;
+    }
+    let db = Arc::new(LayoutDb::load(&assets).unwrap());
+    let l = db.by_number(53).unwrap().clone();
+    let me = l.orange().map(|o| (o.img[0] + 60.0, o.img[1] + 40.0)).unwrap();
+    for style in ["Disc", "Overlay"] {
+        let mut s = Settings::default();
+        s.mini_map_mode = style.into();
+        let mut view = OverlayView::new(db.clone());
+        // (drawn?, left as it is?)
+        let again = |view: &mut OverlayView, s: &Settings, at: (f64, f64), heading: f64, camera: f64| {
+            let f = OverlayFrame { client: (0, 0, 1920, 1080), visible: true, layout: Some(53), player: Some(at), player_fresh: true, mini: true, heading: Some(heading), camera: Some(camera), ..Default::default() };
+            let mut cv = Canvas::new(1920, 1080).unwrap();
+            view.render(&mut cv, s, &f, None, None, None);
+            (view.unchanged, cv.finish().data().iter().any(|v| *v != 0))
+        };
+        assert_eq!(again(&mut view, &s, me, 40.0, 10.0), (false, true), "{style}: the first drawing");
+        assert_eq!(again(&mut view, &s, me, 40.0, 10.0), (true, false), "{style}: the same again");
+        assert_eq!(again(&mut view, &s, (me.0 + 0.01, me.1), 40.0, 10.0), (false, true), "{style}: a hundredth of a pixel on");
+        assert_eq!(again(&mut view, &s, (me.0 + 0.01, me.1), 40.01, 10.0), (false, true), "{style}: turned a hundredth of a degree");
+        assert_eq!(again(&mut view, &s, (me.0 + 0.01, me.1), 40.01, 10.5), (false, true), "{style}: the camera turned");
+        assert_eq!(again(&mut view, &s, (me.0 + 0.01, me.1), 40.01, 10.5), (true, false), "{style}: the same again");
+        let mut other = s.clone();
+        other.layers.insert("doors".into(), false);
+        other.layers.insert("key".into(), false);
+        assert_eq!(again(&mut view, &other, (me.0 + 0.01, me.1), 40.01, 10.5), (false, true), "{style}: a kind of mark switched off");
+        view.forget_shown();
+        assert_eq!(again(&mut view, &other, (me.0 + 0.01, me.1), 40.01, 10.5), (false, true), "{style}: the picture on screen gone");
+    }
 }

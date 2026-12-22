@@ -2,7 +2,7 @@
 //! on-screen map while it's closed (corner, round, radar, compass, see-through, or the big map). Port of
 //! `OverlayView` in OverlayWindow.cs (Dev switches off: no retained map, no chest sets, no boss rooms).
 
-use super::canvas::{Canvas, Fill, Pen, Rgba, ellipse, line, polygon, rounded_rect};
+use super::canvas::{Canvas, Fill, Part, Pen, Rgba, Sparse, ellipse, line, polygon, rounded_rect};
 use super::text;
 use crate::cv::{self, Interp};
 use crate::cv2::{self, Kernel};
@@ -139,7 +139,7 @@ type Target = (&'static str, Vec<f64>, Rgba, f64);
 pub struct OverlayView {
     pub db: Arc<LayoutDb>,
     images: HashMap<(i64, usize), Arc<Pixmap>>,
-    outlines: HashMap<(i64, usize), Arc<Pixmap>>,
+    outlines: HashMap<(i64, usize), Arc<Sparse>>,
     icons: HashMap<String, Option<Arc<Pixmap>>>,
     /// Drawn inside the settings window: no "not lined up" hint.
     pub preview: bool,
@@ -162,6 +162,8 @@ pub struct OverlayView {
     spin: f64,
     /// The map around the player as the panel shows it, drawn once and then moved (`panel_from_around`).
     around: Option<Around>,
+    /// The round map's dark rim as a picture of the window, what it was made for, and the part of it drawn on.
+    disc_rim: Option<(String, Arc<Pixmap>, Option<Part>)>,
     /// The panel's rounded shape as a coverage for each pixel of the window, and what it was made for.
     panel_shape: Option<(String, Arc<tiny_skia::Mask>)>,
     /// How many times a picture of the map around the player was made (for the tests and the log).
@@ -250,6 +252,7 @@ impl OverlayView {
             web: false,
             spin: 0.0,
             around: None,
+            disc_rim: None,
             panel_shape: None,
             around_made: 0,
             panel_edge: None,
@@ -262,15 +265,18 @@ impl OverlayView {
     /// Drops the decoded pictures of other layouts (the island's stay: the player goes back and forth).
     fn forget(&mut self, keep: i64, outlines: bool) {
         let island = self.db.island().map_or(i64::MIN, |l| l.number);
-        let c = if outlines { &mut self.outlines } else { &mut self.images };
-        c.retain(|k, _| k.0 == keep || k.0 == island);
+        if outlines {
+            self.outlines.retain(|k, _| k.0 == keep || k.0 == island);
+        } else {
+            self.images.retain(|k, _| k.0 == keep || k.0 == island);
+        }
     }
 
     /// Lets go of every decoded picture (the map hidden for a while).
     pub fn free(&mut self) {
         self.images.clear();
         self.outlines.clear();
-        (self.around, self.panel_shape, self.panel_edge, self.shown) = (None, None, None, None);
+        (self.around, self.panel_shape, self.panel_edge, self.shown, self.disc_rim) = (None, None, None, None, None);
     }
 
     /// The picture last drawn is not (or no longer) the one on screen: the next drawing is made whatever it shows.
@@ -297,7 +303,7 @@ impl OverlayView {
     }
 
     /// Wall outlines of a layout (Diablo-style): light edges with a faint floor tint, transparent elsewhere.
-    fn outline(&mut self, l: &Layout, level: usize) -> Option<Arc<Pixmap>> {
+    fn outline(&mut self, l: &Layout, level: usize) -> Option<Arc<Sparse>> {
         let level = level.min(LayoutDb::floor_count(l) - 1);
         if let Some(p) = self.outlines.get(&(l.number, level)) {
             return Some(p.clone());
@@ -316,7 +322,7 @@ impl OverlayView {
             let px: [u8; 4] = if edge.data[i] != 0 { [190, 225, 235, 235] } else if floor.data[i] != 0 { [22, 26, 30, 34] } else { [0, 0, 0, 0] };
             d[i * 4..i * 4 + 4].copy_from_slice(&px);
         }
-        let p = Arc::new(p);
+        let p = Arc::new(Sparse::new(p));
         self.forget(l.number, true);
         self.outlines.insert((l.number, level), p.clone());
         Some(p)
@@ -649,6 +655,17 @@ impl OverlayView {
     fn render_see_through(&mut self, cv: &mut Canvas, s: &Settings, f: &OverlayFrame, l: &Layout, me: P2, c: P2, scale: f64, ms: f64, ui: f64) {
         let (tx, ty) = (c.0 - me.0 * scale, c.1 - me.1 * scale);
         let p = |img: &[f64]| (img[0] * scale + tx, img[1] * scale + ty);
+        // the very picture that is on screen (nobody has moved, nothing has turned): not drawn again
+        if let (Some(moved), false) = (cv.moved_by(), self.placing || self.preview) {
+            let bits = |a: Option<f64>| a.map(f64::to_bits);
+            let shows = format!("see-through {} {} {:x} {:x} {scale:.6} {ms:.4} {ui:.4} {:?} {} {:?} {:?} {:?} {:?} {} {} {:.3} {} {:?}", l.number, f.floor, tx.to_bits(), ty.to_bits(), s.layers, lang::t("Gold key door"), f.client, moved, bits(f.heading), bits(f.camera), f.player_fresh, self.egg, s.overlay_opacity, s.show_view_cone, cv.size());
+            let same = self.was_shown.as_ref() == Some(&shows);
+            self.shown = Some(shows);
+            if same {
+                self.unchanged = true;
+                return;
+            }
+        }
         let outline = self.outline(l, f.floor);
         let ch = f64::from(f.client.3);
         let r = (ch * 0.55) as f32;
@@ -660,7 +677,7 @@ impl OverlayView {
         cv.push_opacity_mask(&Fill::Radial(c.0 as f32, c.1 as f32, r, vec![(0.0, black), (0.45, black), (1.0, clear)]));
         cv.push_opacity(s.overlay_opacity);
         if let Some(o) = outline {
-            cv.image(&o, tx, ty, f64::from(o.width()) * scale, f64::from(o.height()) * scale, 1.0);
+            cv.picture(&o, tx, ty, f64::from(o.pix.width()) * scale, f64::from(o.pix.height()) * scale, 1.0);
         }
         self.draw_markers(cv, s, l, &p, ms, false);
         cv.pop_layer();
@@ -678,6 +695,18 @@ impl OverlayView {
         let turn = f.heading.map_or(0.0, |h| -h);
         let (tx, ty) = (c.0 - me.0 * scale, c.1 - me.1 * scale);
         let p = |img: &[f64]| (img[0] * scale + tx, img[1] * scale + ty);
+        // the very picture that is on screen (nobody has moved, nothing has turned): not drawn again
+        let straight = cv.moved_by().filter(|_| !(self.placing || self.preview));
+        if let Some(moved) = straight {
+            let bits = |a: Option<f64>| a.map(f64::to_bits);
+            let shows = format!("round {} {} {:x} {:x} {scale:.6} {ms:.4} {ui:.4} {:?} {} {} {panel:?} {:?} {:?} {:?} {} {} {:.3} {} {:?} {} {} {} {:?}", l.number, f.floor, tx.to_bits(), ty.to_bits(), s.layers, lang::t("Gold key door"), lang::t("N"), moved, bits(f.heading), bits(f.camera), f.player_fresh, self.egg, self.mini_opacity(s), s.show_view_cone, cv.size(), s.caption_position, s.caption_layout, s.caption_difficulty, f.difficulty);
+            let same = self.was_shown.as_ref() == Some(&shows);
+            self.shown = Some(shows);
+            if same {
+                self.unchanged = true;
+                return;
+            }
+        }
         let clip = ellipse(c.0, c.1, r, r);
         cv.push_opacity(self.mini_opacity(s));
         cv.fill(clip.clone(), &Fill::Solid(PANEL_FILL));
@@ -693,8 +722,29 @@ impl OverlayView {
         self.draw_markers(cv, s, l, &p, ms, false);
         self.spin = 0.0;
         cv.pop_transform();
-        // a soft vignette so the edge reads as a lens, not a cut
-        cv.fill(ellipse(c.0, c.1, r, r), &Fill::Radial(c.0 as f32, c.1 as f32, r as f32, vec![(0.78, Rgba(8, 10, 18, 0)), (1.0, Rgba(8, 10, 18, 170))]));
+        // a soft vignette so the edge reads as a lens, not a cut: the same at every drawing while the map stays where
+        // it is on the screen, so drawn once and put down (a fifth of a drawing went into drawing it anew)
+        let rim = Fill::Radial(c.0 as f32, c.1 as f32, r as f32, vec![(0.78, Rgba(8, 10, 18, 0)), (1.0, Rgba(8, 10, 18, 170))]);
+        let kept = straight.and_then(|moved| {
+            let key = format!("{:?} {moved:?} {:x} {:x} {:x}", cv.size(), c.0.to_bits(), c.1.to_bits(), r.to_bits());
+            if !self.disc_rim.as_ref().is_some_and(|k| k.0 == key) {
+                let (w, h) = cv.size();
+                let mut alone = Canvas::new(w, h)?;
+                alone.push_translate(f64::from(moved.0), f64::from(moved.1));
+                alone.fill(ellipse(c.0, c.1, r, r), &rim);
+                let (pix, part) = alone.finish_part();
+                self.disc_rim = Some((key, Arc::new(pix), part));
+            }
+            self.disc_rim.as_ref().map(|k| (k.1.clone(), k.2))
+        });
+        match kept {
+            Some((pix, part)) => {
+                if part.is_some() {
+                    cv.stamp(&pix, 0, 0, None, part);
+                }
+            }
+            None => cv.fill(ellipse(c.0, c.1, r, r), &rim),
+        }
         // the map turns with the heading, so the camera's cone turns with it
         self.view_cone(cv, s, c, f.camera.map(|cam| cam + turn), r * 0.45);
         self.player(cv, c, f.heading.map(|_| 0.0), 34.0 * ui, f.player_fresh);
@@ -789,7 +839,7 @@ impl OverlayView {
                 cv.image(&bmp, rr.0, rr.1, rr.2, rr.3, 0.3);
             }
         } else if let Some(o) = self.outline(l, f.floor) {
-            cv.image(&o, tx, ty, f64::from(o.width()) * scale, f64::from(o.height()) * scale, 0.55);
+            cv.picture(&o, tx, ty, f64::from(o.pix.width()) * scale, f64::from(o.pix.height()) * scale, 0.55);
         }
         // range rings with their distance in metres, and a crosshair
         let mpp = 1.0 / (scale * l.px_per_metre().max(1.0));

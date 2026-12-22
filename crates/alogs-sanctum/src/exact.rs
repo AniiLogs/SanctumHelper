@@ -225,17 +225,24 @@ pub fn camera(minimap: &Mat, near: Option<f64>) -> Option<f64> {
     let r = minimap.w.min(minimap.h) as f64 / 2.0;
     let (cx, cy) = (minimap.w as f64 / 2.0, minimap.h as f64 / 2.0);
     let side = (r / 60.0).max(1.0);
-    let around: Vec<[f32; 3]> = RINGS.iter().flat_map(|d| (0..360).map(move |a| {
-        let (s, c) = f64::from(a).to_radians().sin_cos();
-        (cx + s * d * r, cy - c * d * r)
-    })).map(|(x, y)| boxed(minimap, x, y, side).unwrap_or([0.0; 3])).collect();
+    // The picture on each ring, a spot for every degree: looked at when first asked for. (Following, the cone is
+    // looked for close to where it was, which takes a third of the spots; every one of them was read at every look.)
+    static WAYS: std::sync::OnceLock<Vec<(f64, f64)>> = std::sync::OnceLock::new();
+    let ways = WAYS.get_or_init(|| (0..360).map(|a| f64::from(a).to_radians().sin_cos()).collect());
+    let around = std::cell::RefCell::new(vec![None::<[f32; 3]>; RINGS.len() * 360]);
+    let spot = |i: usize, a: f64| -> [f32; 3] {
+        let way = (a.round() as i64).rem_euclid(360) as usize;
+        *around.borrow_mut()[i * 360 + way].get_or_insert_with(|| {
+            let ((s, c), d) = (ways[way], RINGS[i]);
+            boxed(minimap, cx + s * d * r, cy - c * d * r, side).unwrap_or([0.0; 3])
+        })
+    };
     let ring: Vec<(f64, f32, f32)> = RINGS.iter().map(|&d| (sprite::wide(d), sprite::white(d, -50.0), sprite::white(d, 50.0))).collect();
     let off = |th: f64| -> f32 {
         let mut sum = 0.0;
         for (i, &(wide, left, right)) in ring.iter().enumerate() {
             for (edge, out, white) in [(th - wide, -OFF, left), (th + wide, OFF, right)] {
-                let at = |a: f64| &around[i * 360 + (a.round() as i64).rem_euclid(360) as usize];
-                let (o, n) = (at(edge + out), at(edge - out));
+                let (o, n) = (spot(i, edge + out), spot(i, edge - out));
                 let e = (0..3).map(|c| (n[c] - (o[c] * (1.0 - white) + 255.0 * white)).abs()).sum::<f32>() / 3.0;
                 // white on white is no edge
                 let step = (0..3).map(|c| n[c] - o[c]).sum::<f32>() / 3.0;
@@ -311,6 +318,58 @@ fn slice_of(p: &Point) -> u8 {
     ((way / (360.0 / PARTS as f64)) as usize % PARTS) as u8
 }
 
+/// Where a point of the minimap is, and what about it is the same for every picture of one size: worked out once for
+/// a size (its direction from the middle alone took as long as reading the picture there).
+struct Spot {
+    /// From the middle in art pixels (Point's), and in the picture's.
+    x: i32,
+    y: i32,
+    dx: f64,
+    dy: f64,
+    /// How far from the middle, in shares of the radius, and which way (degrees clockwise from north).
+    d: f64,
+    way: f64,
+    /// Half the cone's width at that distance, and how close to its edge a point is the edge itself.
+    wide: f64,
+    edge: f64,
+    slice: u8,
+}
+
+impl Spot {
+    /// The spots of a picture w x h with points `every` art pixels apart, `art` picture pixels each: those in the ring
+    /// compared (IN to OUT), row by row.
+    fn all(w: usize, h: usize, every: i32, art: f64, gap: f64) -> Arc<Vec<Spot>> {
+        type Key = (usize, usize, i32, u64, u64);
+        static KEPT: std::sync::Mutex<Vec<(Key, Arc<Vec<Spot>>)>> = std::sync::Mutex::new(Vec::new());
+        let key = (w, h, every, art.to_bits(), gap.to_bits());
+        let mut kept = KEPT.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(k) = kept.iter().find(|k| k.0 == key) {
+            return k.1.clone();
+        }
+        let r = (w as f64 / 2.0).min(h as f64 / 2.0);
+        let n = (r * OUT / art) as i32 / every;
+        let mut out = Vec::with_capacity((4 * n * n) as usize);
+        for y in -n..=n {
+            for x in -n..=n {
+                let (dx, dy) = (f64::from(x * every) * art, f64::from(y * every) * art);
+                let d = dx.hypot(dy) / r;
+                if !(IN..OUT).contains(&d) {
+                    continue;
+                }
+                let slice = slice_of(&Point { x: x * every, y: y * every, art: [0.0; 3], part: 0.0, not_art: false });
+                out.push(Spot { x: x * every, y: y * every, dx, dy, d, way: dx.atan2(-dy).to_degrees(), wide: sprite::wide(d), edge: gap + (art / 2.0 / (d * r)).to_degrees(), slice });
+            }
+        }
+        // (a few sizes at most: the Sanctum's minimap, the island's, and a window resized)
+        if kept.len() >= 8 {
+            kept.remove(0);
+        }
+        let out = Arc::new(out);
+        kept.push((key, out.clone()));
+        out
+    }
+}
+
 /// The minimap's points, ready to compare.
 pub struct Look {
     points: Vec<Point>,
@@ -341,57 +400,61 @@ impl Look {
         let by = zoom * ui;
         let (gw, gh) = (m.w.div_ceil(CELL), m.h.div_ceil(CELL));
         let mut marked = vec![false; gw * gh];
+        // an icon's soft rim goes with it
+        let wide = (3.0 * ui / CELL as f64).ceil() as i32;
+        let (cx, cy) = (m.w as f64 / 2.0, m.h as f64 / 2.0);
+        let r = cx.min(cy);
+        // (only where a point can ask: a point is within OUT of the middle and asks about the cells up to `wide` from
+        // its own, so no further than this; the corners of the picture, half of it, were gone over for nothing)
+        let asked = r * OUT + 1.5 * f64::from(wide + 1) * CELL as f64 + 2.0;
         for (y, row) in m.data.chunks_exact(m.w * 3).enumerate() {
-            for (x, p) in row.chunks_exact(3).enumerate() {
+            let up = y as f64 - cy;
+            if up.abs() > asked {
+                continue;
+            }
+            let half = (asked * asked - up * up).sqrt();
+            let (from, to) = ((cx - half).floor().max(0.0) as usize, ((cx + half).ceil() as usize + 1).min(m.w));
+            for (x, p) in row[from * 3..to * 3].chunks_exact(3).enumerate() {
                 if drawn_on(p) {
-                    marked[y / CELL * gw + x / CELL] = true;
+                    marked[y / CELL * gw + (from + x) / CELL] = true;
                 }
             }
         }
-        // an icon's soft rim goes with it
-        let wide = (3.0 * ui / CELL as f64).ceil() as i32;
         let near = |x: f64, y: f64| {
             let (x, y) = (x as i32 / CELL as i32, y as i32 / CELL as i32);
             (y - wide..=y + wide).any(|y| (x - wide..=x + wide).any(|x| x >= 0 && y >= 0 && (x as usize) < gw && (y as usize) < gh && marked[y as usize * gw + x as usize]))
         };
-        let (cx, cy) = (m.w as f64 / 2.0, m.h as f64 / 2.0);
-        let r = cx.min(cy);
-        // points `step` screen pixels apart, each the mean of a square as wide as `side`
-        let points = |every: i32, art: f64, gap: f64| -> Vec<Point> {
-            let n = (r * OUT / art) as i32 / every;
-            let mut out = Vec::with_capacity((4 * n * n) as usize);
-            for y in -n..=n {
-                for x in -n..=n {
-                    let (dx, dy) = (f64::from(x * every) * art, f64::from(y * every) * art);
-                    let d = dx.hypot(dy) / r;
-                    if !(IN..OUT).contains(&d) {
+        // points `step` screen pixels apart, each the mean of a square as wide as `side`: where they are is the same
+        // for every picture of this size (`Spot`)
+        let points = |every: i32, art: f64, gap: f64| -> (Vec<Point>, Vec<u8>) {
+            let spots = Spot::all(m.w, m.h, every, art, gap);
+            let (mut out, mut slices) = (Vec::with_capacity(spots.len()), Vec::with_capacity(spots.len()));
+            for s in spots.iter() {
+                let mut white = 0.0;
+                if let Some(c) = cone {
+                    let off = turned(s.way, c);
+                    let edge = off.abs() - s.wide;
+                    // the edge itself: as wide as the point and what the direction may be off by
+                    if edge.abs() < s.edge {
                         continue;
                     }
-                    let mut white = 0.0;
-                    if let Some(c) = cone {
-                        let off = turned(dx.atan2(-dy).to_degrees(), c);
-                        let edge = off.abs() - sprite::wide(d);
-                        // the edge itself: as wide as the point and what the direction may be off by
-                        if edge.abs() < gap + (art / 2.0 / (d * r)).to_degrees() {
-                            continue;
-                        }
-                        if edge < 0.0 {
-                            white = sprite::white(d, off);
-                        }
+                    if edge < 0.0 {
+                        white = sprite::white(s.d, off);
                     }
-                    let Some(p) = boxed(m, cx + dx, cy + dy, art) else { continue };
-                    if near(cx + dx, cy + dy) {
-                        continue;
-                    }
-                    let part = (1.0 - white) * tone.gain;
-                    let art = [0, 1, 2].map(|c| (p[c] - 255.0 * white - (1.0 - white) * tone.veil[c]) / part);
-                    let not_art = art.iter().any(|v| *v < -25.0 || *v > 280.0);
-                    out.push(Point { x: x * every, y: y * every, art, part, not_art });
                 }
+                let Some(p) = boxed(m, cx + s.dx, cy + s.dy, art) else { continue };
+                if near(cx + s.dx, cy + s.dy) {
+                    continue;
+                }
+                let part = (1.0 - white) * tone.gain;
+                let art = [0, 1, 2].map(|c| (p[c] - 255.0 * white - (1.0 - white) * tone.veil[c]) / part);
+                let not_art = art.iter().any(|v| *v < -25.0 || *v > 280.0);
+                out.push(Point { x: s.x, y: s.y, art, part, not_art });
+                slices.push(s.slice);
             }
-            out
+            (out, slices)
         };
-        let mut fine = points(EVERY, by, 2.0);
+        let (mut fine, slice) = points(EVERY, by, 2.0);
         fine.shrink_to_fit();
         let side = 2 * (r * OUT / by) as i32 / EVERY + 5;
         let mut index = vec![u32::MAX; (side * side) as usize];
@@ -404,8 +467,7 @@ impl Look {
             let ways = if i % 2 == 0 { [(2, 0), (0, 2)] } else { [(0, 2), (2, 0)] };
             ways.iter().map(|(x, y)| index[spot(p.x + x * EVERY, p.y + y * EVERY)]).find(|i| *i != u32::MAX).unwrap_or(i as u32)
         }).collect();
-        let slice = fine.iter().map(slice_of).collect();
-        Look { half: (r * OUT / by) as i32 + 1, quarter: if search { points(1, by * QUARTER as f64, 2.0) } else { vec![] }, points: fine, beside, slice }
+        Look { half: (r * OUT / by) as i32 + 1, quarter: if search { points(1, by * QUARTER as f64, 2.0).0 } else { vec![] }, points: fine, beside, slice }
     }
 
     /// Enough of the map shows to compare.
@@ -433,12 +495,140 @@ impl Look {
                 }
             }
         }
-        let at = self.points.iter().map(|p| ((p.y + half) * side as i32 + p.x + half) * 4).collect();
-        Patch { data, side: side as i32, at }
+        Patch::new(data, side as i32, self.points.iter().map(|p| ((p.y + half) * side as i32 + p.x + half) * 4).collect())
     }
+
+    /// `off_and_share` at each of these places of the patch: the very numbers, eight places at once where the
+    /// processor can (`off_eight`). A place's part of a look costs a fifth that way.
+    fn offs(&self, p: &Patch, at: &[(i32, i32)]) -> Vec<(f32, f32, f32)> {
+        let mut out = Vec::with_capacity(at.len());
+        for some in at.chunks(8) {
+            match p.shifts(some).filter(|_| some.len() >= 3) {
+                #[cfg(target_arch = "x86_64")]
+                // SAFETY: the processor has AVX2, and every point at every one of these places is inside the patch
+                // (`Patch::shifts`)
+                Some(shifts) => out.extend_from_slice(&unsafe { self.off_eight(p, shifts) }[..some.len()]),
+                _ => out.extend(some.iter().map(|&(x, y)| self.off_and_share(p, x, y))),
+            }
+        }
+        out
+    }
+
+    /// `roughly` at each of these places of the patch, as `offs`.
+    fn roughlies(&self, p: &Patch, at: &[(i32, i32)], nth: usize) -> Vec<f32> {
+        let mut out = Vec::with_capacity(at.len());
+        for some in at.chunks(8) {
+            match p.shifts(some).filter(|_| some.len() >= 3) {
+                #[cfg(target_arch = "x86_64")]
+                // SAFETY: as in `offs`
+                Some(shifts) => out.extend_from_slice(&unsafe { self.roughly_eight(p, shifts, nth) }[..some.len()]),
+                _ => out.extend(some.iter().map(|&(x, y)| self.roughly(p, x, y, nth))),
+            }
+        }
+        out
+    }
+
+    /// `off_and_share` for eight places at once, each place's sums in a lane of its own: the same numbers added in the
+    /// same order as one place at a time.
+    #[cfg(target_arch = "x86_64")]
+    #[target_feature(enable = "avx2")]
+    unsafe fn off_eight(&self, p: &Patch, shifts: [i32; 8]) -> [(f32, f32, f32); 8] {
+        use std::arch::x86_64::*;
+        thread_local!(static BUFFER: std::cell::RefCell<Vec<[f32; 8]>> = const { std::cell::RefCell::new(Vec::new()) });
+        let n = self.points.len().min(ROOM);
+        let lanes = |v: __m256| -> [f32; 8] {
+            let mut out = [0.0f32; 8];
+            // SAFETY: eight numbers into room for eight
+            unsafe { _mm256_storeu_ps(out.as_mut_ptr(), v) };
+            out
+        };
+        // SAFETY: eight numbers read from eight
+        let of = |a: &[f32; 8]| unsafe { _mm256_loadu_ps(a.as_ptr()) };
+        let (on, nothing, covered) = BUFFER.with_borrow_mut(|buffer| {
+            buffer.resize(4 * n.max(1), [0.0; 8]);
+            // SAFETY: eight numbers read from eight
+            let shift = unsafe { _mm256_loadu_si256(shifts.as_ptr().cast()) };
+            let byte = _mm256_set1_epi32(255);
+            // each point's difference at every place...
+            for ((out, &i), v) in buffer.chunks_exact_mut(4).zip(&p.at).zip(&self.points) {
+                // SAFETY: inside the patch (`Patch::shifts`)
+                let px = unsafe { _mm256_i32gather_epi32(p.data.as_ptr().cast(), _mm256_add_epi32(_mm256_set1_epi32(i), shift), 1) };
+                let part = _mm256_set1_ps(v.part);
+                out[0] = lanes(_mm256_mul_ps(_mm256_sub_ps(_mm256_cvtepi32_ps(_mm256_and_si256(px, byte)), _mm256_set1_ps(v.art[0])), part));
+                out[1] = lanes(_mm256_mul_ps(_mm256_sub_ps(_mm256_cvtepi32_ps(_mm256_and_si256(_mm256_srli_epi32(px, 8), byte)), _mm256_set1_ps(v.art[1])), part));
+                out[2] = lanes(_mm256_mul_ps(_mm256_sub_ps(_mm256_cvtepi32_ps(_mm256_and_si256(_mm256_srli_epi32(px, 16), byte)), _mm256_set1_ps(v.art[2])), part));
+                out[3] = lanes(_mm256_cvtepi32_ps(_mm256_srli_epi32(px, 24)));
+            }
+            // ...then all of them with their neighbours'
+            let (mut on, mut nothing, mut covered) = (_mm256_setzero_ps(), _mm256_setzero_ps(), _mm256_setzero_si256());
+            let (there, one) = (_mm256_set1_ps(200.0), _mm256_set1_ps(1.0));
+            let (most, tint, half) = (_mm256_set1_ps(3.0 * MOST * MOST), _mm256_set1_ps(3.0 * TINTED * TINTED), _mm256_set1_ps(0.5));
+            let (bare, bare_seen) = (_mm256_set1_ps(3.0 * (NOTHING * NOTHING)), _mm256_set1_ps(3.0 * (NOTHING_SEEN * NOTHING_SEEN)));
+            for (k, (&j, v)) in self.beside.iter().zip(&self.points).take(n).enumerate() {
+                let d = [of(&buffer[4 * k]), of(&buffer[4 * k + 1]), of(&buffer[4 * k + 2]), of(&buffer[4 * k + 3])];
+                // the seam of the art is neither
+                let low = _mm256_cmp_ps(d[3], there, _CMP_LT_OQ);
+                covered = _mm256_sub_epi32(covered, _mm256_castps_si256(_mm256_cmp_ps(d[3], there, _CMP_GE_OQ)));
+                if v.not_art {
+                    nothing = _mm256_add_ps(nothing, _mm256_and_ps(low, _mm256_blendv_ps(bare, bare_seen, _mm256_cmp_ps(d[3], one, _CMP_LT_OQ))));
+                    on = _mm256_add_ps(on, _mm256_andnot_ps(low, most));
+                    continue;
+                }
+                nothing = _mm256_add_ps(nothing, _mm256_and_ps(low, bare));
+                let o = 4 * (j as usize).min(ROOM - 1);
+                let own = _mm256_add_ps(_mm256_add_ps(_mm256_mul_ps(d[0], d[0]), _mm256_mul_ps(d[1], d[1])), _mm256_mul_ps(d[2], d[2]));
+                let (a, b, c) = (_mm256_sub_ps(d[0], of(&buffer[o])), _mm256_sub_ps(d[1], of(&buffer[o + 1])), _mm256_sub_ps(d[2], of(&buffer[o + 2])));
+                let tinted = _mm256_add_ps(_mm256_mul_ps(_mm256_add_ps(_mm256_add_ps(_mm256_mul_ps(a, a), _mm256_mul_ps(b, b)), _mm256_mul_ps(c, c)), half), tint);
+                on = _mm256_add_ps(on, _mm256_andnot_ps(low, _mm256_min_ps(_mm256_min_ps(own, tinted), most)));
+            }
+            let mut count = [0i32; 8];
+            // SAFETY: eight numbers into room for eight
+            unsafe { _mm256_storeu_si256(count.as_mut_ptr().cast(), covered) };
+            (lanes(on), lanes(nothing), count)
+        });
+        std::array::from_fn(|k| {
+            let covered = covered[k] as usize;
+            ((on[k] + nothing[k]) / (3 * n.max(1)) as f32, on[k] / (3 * covered.max(1)) as f32, covered as f32 / n.max(1) as f32)
+        })
+    }
+
+    /// `roughly` for eight places at once, as `off_eight`.
+    #[cfg(target_arch = "x86_64")]
+    #[target_feature(enable = "avx2")]
+    unsafe fn roughly_eight(&self, p: &Patch, shifts: [i32; 8], nth: usize) -> [f32; 8] {
+        use std::arch::x86_64::*;
+        // SAFETY: eight numbers read from eight
+        let shift = unsafe { _mm256_loadu_si256(shifts.as_ptr().cast()) };
+        let byte = _mm256_set1_epi32(255);
+        let (seen, most) = (_mm256_set1_epi32(200), _mm256_set1_ps(3.0 * MOST * MOST));
+        let nothing = [_mm256_set1_ps(3.0 * (NOTHING * NOTHING)), _mm256_set1_ps(3.0 * (NOTHING_SEEN * NOTHING_SEEN))];
+        let mut sum = _mm256_setzero_ps();
+        for (&i, v) in p.at.iter().zip(&self.points).step_by(nth) {
+            // SAFETY: inside the patch (`Patch::shifts`)
+            let px = unsafe { _mm256_i32gather_epi32(p.data.as_ptr().cast(), _mm256_add_epi32(_mm256_set1_epi32(i), shift), 1) };
+            let low = _mm256_castsi256_ps(_mm256_cmpgt_epi32(seen, _mm256_srli_epi32(px, 24)));
+            let on = if v.not_art {
+                most
+            } else {
+                let d0 = _mm256_sub_ps(_mm256_cvtepi32_ps(_mm256_and_si256(px, byte)), _mm256_set1_ps(v.art[0]));
+                let d1 = _mm256_sub_ps(_mm256_cvtepi32_ps(_mm256_and_si256(_mm256_srli_epi32(px, 8), byte)), _mm256_set1_ps(v.art[1]));
+                let d2 = _mm256_sub_ps(_mm256_cvtepi32_ps(_mm256_and_si256(_mm256_srli_epi32(px, 16), byte)), _mm256_set1_ps(v.art[2]));
+                let squares = _mm256_add_ps(_mm256_add_ps(_mm256_mul_ps(d0, d0), _mm256_mul_ps(d1, d1)), _mm256_mul_ps(d2, d2));
+                let part = _mm256_set1_ps(v.part);
+                _mm256_min_ps(_mm256_mul_ps(_mm256_mul_ps(squares, part), part), most)
+            };
+            sum = _mm256_add_ps(sum, _mm256_blendv_ps(on, nothing[usize::from(v.not_art)], low));
+        }
+        let mut out = [0.0f32; 8];
+        // SAFETY: eight numbers into room for eight
+        unsafe { _mm256_storeu_ps(out.as_mut_ptr(), sum) };
+        out.map(|v| v / self.points.len().max(1) as f32)
+    }
+
 
     /// How far off the art is with the minimap's middle at (x, y) of the patch's: the mean square in grey levels of the
     /// minimap, a point at most MOST.
+    #[cfg(test)]
     fn off(&self, p: &Patch, x: i32, y: i32) -> f32 {
         self.off_and_share(p, x, y).0
     }
@@ -478,6 +668,7 @@ impl Look {
     }
 
     /// As `off`, from every third point and by colour alone: enough to choose where to look closely.
+    #[cfg(test)]
     fn roughly_off(&self, p: &Patch, x: i32, y: i32) -> f32 {
         self.roughly(p, x, y, 3)
     }
@@ -516,6 +707,82 @@ impl Look {
         // the coarse look goes `reach` far, the closer ones at most a few pixels further
         let patch = &self.patch(art, (cx, cy), reach + 14);
         let (ox, oy) = ((near.0 - 0.5 - f64::from(cx)) as f32, (near.1 - 0.5 - f64::from(cy)) as f32);
+        // (several places at a time, each as ever: `offs`)
+        let away = |x: i32, y: i32| hold * (x as f32 - ox).hypot(y as f32 - oy);
+        let like = |at: &[(i32, i32)]| -> Vec<f32> { self.offs(patch, at).iter().zip(at).map(|(o, &(x, y))| o.0 + away(x, y)).collect() };
+        let mut step = if reach >= 12 { 4 } else { 2 };
+        let mut coarse = vec![(0, 0)];
+        let mut y = -reach;
+        while y <= reach {
+            let mut x = -reach;
+            while x <= reach {
+                coarse.push((x, y));
+                x += step;
+            }
+            y += step;
+        }
+        let rough = self.roughlies(patch, &coarse, 3);
+        let mut best = (0, 0, rough[0] + away(0, 0));
+        for (&(x, y), rough) in coarse.iter().zip(&rough).skip(1) {
+            let s = rough + away(x, y);
+            if s < best.2 {
+                best = (x, y, s);
+            }
+        }
+        // from here on with every point, and never worse than where the player is expected
+        let both = like(&[(0, 0), (best.0, best.1)]);
+        let expected = both[0];
+        best.2 = both[1];
+        if expected <= best.2 {
+            best = (0, 0, expected);
+        }
+        while step > 1 {
+            step /= 2;
+            let (bx, by, _) = best;
+            let at = [(-1, -1), (0, -1), (1, -1), (-1, 0), (1, 0), (-1, 1), (0, 1), (1, 1)].map(|(dx, dy)| (bx + dx * step, by + dy * step));
+            for (&(x, y), s) in at.iter().zip(like(&at)) {
+                if s < best.2 {
+                    best = (x, y, s);
+                }
+            }
+        }
+        // downhill to the very bottom, then between the pixels (a parabola through the neighbours)
+        for _ in 0..6 {
+            let (bx, by, b) = best;
+            let at = [(0, -1), (-1, 0), (1, 0), (0, 1)].map(|(dx, dy)| (bx + dx, by + dy));
+            for (&(x, y), s) in at.iter().zip(like(&at)) {
+                if s < best.2 {
+                    best = (x, y, s);
+                }
+            }
+            if best.2 >= b {
+                break;
+            }
+        }
+        let (x, y, s) = best;
+        let part = |a: f32, b: f32| {
+            let d = a - 2.0 * s + b;
+            if d.abs() < 1e-6 { 0.0 } else { f64::from(((a - b) / (2.0 * d)).clamp(-0.5, 0.5)) }
+        };
+        // the neighbours, the place itself, and how much worse a few pixels off: the least of all ways (along a
+        // straight edge it is no worse)
+        let mut at = vec![(x - 1, y), (x + 1, y), (x, y - 1), (x, y + 1), (x, y)];
+        at.extend([(-6, 0), (6, 0), (0, -6), (0, 6), (-4, -4), (4, -4), (-4, 4), (4, 4), (-6, -2), (6, 2), (-2, -6), (2, 6), (-6, 2), (6, -2), (-2, 6), (2, -6)].map(|(dx, dy)| (x + dx, y + dy)));
+        let all = self.offs(patch, &at);
+        let beside = |k: usize| all[k].0 + away(at[k].0, at[k].1);
+        let fx = part(beside(0), beside(1));
+        let fy = part(beside(2), beside(3));
+        let (off, over, share) = all[4];
+        let held = all[5..].iter().map(|o| o.0.sqrt()).fold(f32::MAX, f32::min) - off.sqrt();
+        Fit { at: (f64::from(cx + x) + 0.5 + fx, f64::from(cy + y) + 0.5 + fy), off: f64::from(off).sqrt(), held: f64::from(held), over: f64::from(over).sqrt(), share: f64::from(share) }
+    }
+
+    /// `near` as it was done one place at a time. Kept to hold `near` against.
+    #[cfg(test)]
+    fn near_slowly(&self, art: &Sheet, near: P2, reach: i32, hold: f32) -> Fit {
+        let (cx, cy) = ((near.0 - 0.5).round() as i32, (near.1 - 0.5).round() as i32);
+        let patch = &self.patch(art, (cx, cy), reach + 14);
+        let (ox, oy) = ((near.0 - 0.5 - f64::from(cx)) as f32, (near.1 - 0.5 - f64::from(cy)) as f32);
         let like = |x: i32, y: i32| self.off(patch, x, y) + hold * (x as f32 - ox).hypot(y as f32 - oy);
         let roughly = |x: i32, y: i32| self.roughly_off(patch, x, y) + hold * (x as f32 - ox).hypot(y as f32 - oy);
         let mut best = (0, 0, roughly(0, 0));
@@ -532,7 +799,6 @@ impl Look {
             }
             y += step;
         }
-        // from here on with every point, and never worse than where the player is expected
         let expected = like(0, 0);
         best.2 = like(best.0, best.1);
         if expected <= best.2 {
@@ -549,7 +815,6 @@ impl Look {
                 }
             }
         }
-        // downhill to the very bottom, then between the pixels (a parabola through the neighbours)
         for _ in 0..6 {
             let (bx, by, b) = best;
             for (dx, dy) in [(0, -1), (-1, 0), (1, 0), (0, 1)] {
@@ -569,7 +834,6 @@ impl Look {
         };
         let fx = part(like(x - 1, y), like(x + 1, y));
         let fy = part(like(x, y - 1), like(x, y + 1));
-        // how much worse a few pixels off: the least of all ways (along a straight edge it is no worse)
         let (off, over, share) = self.off_and_share(patch, x, y);
         let held = [(-6, 0), (6, 0), (0, -6), (0, 6), (-4, -4), (4, -4), (-4, 4), (4, 4), (-6, -2), (6, 2), (-2, -6), (2, 6), (-6, 2), (6, -2), (-2, 6), (2, -6)].map(|(dx, dy)| self.off(patch, x + dx, y + dy).sqrt()).into_iter().fold(f32::MAX, f32::min) - off.sqrt();
         Fit { at: (f64::from(cx + x) + 0.5 + fx, f64::from(cy + y) + 0.5 + fy), off: f64::from(off).sqrt(), held: f64::from(held), over: f64::from(over).sqrt(), share: f64::from(share) }
@@ -611,34 +875,43 @@ impl Look {
         let (nth, kept) = if under.is_some() { (6, 12) } else { (3, 8) };
         let (cx, cy) = ((at.0 - 0.5).round() as i32, (at.1 - 0.5).round() as i32);
         let patch = &self.patch(art, (cx, cy), RIVAL);
-        let mut rough: Vec<(f32, i32, i32)> = (-RIVAL..=RIVAL).step_by(3).flat_map(|y| (-RIVAL..=RIVAL).step_by(3).map(move |x| (x, y)))
-            .filter(|(x, y)| (49..=RIVAL * RIVAL).contains(&(x * x + y * y))).map(|(x, y)| (self.roughly(patch, x, y, nth), x, y)).collect();
+        let places: Vec<(i32, i32)> = (-RIVAL..=RIVAL).step_by(3).flat_map(|y| (-RIVAL..=RIVAL).step_by(3).map(move |x| (x, y))).filter(|(x, y)| (49..=RIVAL * RIVAL).contains(&(x * x + y * y))).collect();
+        let mut rough: Vec<(f32, i32, i32)> = self.roughlies(patch, &places, nth).into_iter().zip(&places).map(|(r, &(x, y))| (r, x, y)).collect();
         rough.sort_by(|a, b| a.0.total_cmp(&b.0));
-        // the few best of them closely, each downhill as far as it stays away
-        let mut least = f32::MAX;
-        for &(_, x, y) in rough.iter().take(kept) {
-            let mut best = (self.off(patch, x, y), x, y);
-            let far = under.is_some_and(|u| best.0.sqrt() > u * 1.5);
-            for _ in 0..if far { 0 } else { 4 } {
-                let (b, bx, by) = best;
-                for (dx, dy) in [(0, -1), (-1, 0), (1, 0), (0, 1)] {
-                    let (x, y) = (bx + dx, by + dy);
-                    if x * x + y * y >= 49 && x.abs() <= RIVAL && y.abs() <= RIVAL {
-                        let s = self.off(patch, x, y);
-                        if s < best.0 {
-                            best = (s, x, y);
+        // the few best of them closely, each downhill as far as it stays away: all of them a step at a time (`offs`).
+        // (Asked only whether one is under `under`, it ends at the first that is, with that one's number.)
+        let first: Vec<(i32, i32)> = rough.iter().take(kept).map(|r| (r.1, r.2)).collect();
+        let mut best: Vec<(f32, i32, i32, bool)> = self.offs(patch, &first).iter().zip(&first).map(|(o, &(x, y))| (o.0, x, y, !under.is_some_and(|u| o.0.sqrt() > u * 1.5))).collect();
+        let found = |best: &[(f32, i32, i32, bool)]| under.is_some_and(|u| best.iter().any(|b| b.0.sqrt() < u));
+        for _ in 0..4 {
+            if found(&best) {
+                break;
+            }
+            let (mut at, mut whose) = (vec![], vec![]);
+            for (k, &(_, bx, by, going)) in best.iter().enumerate() {
+                if going {
+                    for (x, y) in [(0, -1), (-1, 0), (1, 0), (0, 1)].map(|(dx, dy)| (bx + dx, by + dy)) {
+                        if x * x + y * y >= 49 && x.abs() <= RIVAL && y.abs() <= RIVAL {
+                            at.push((x, y));
+                            whose.push(k);
                         }
                     }
                 }
-                if best.0 >= b {
-                    break;
-                }
             }
-            least = least.min(best.0);
-            if under.is_some_and(|u| least.sqrt() < u) {
+            if at.is_empty() {
                 break;
             }
+            let was: Vec<f32> = best.iter().map(|b| b.0).collect();
+            for ((&(x, y), s), &k) in at.iter().zip(self.offs(patch, &at)).zip(&whose) {
+                if s.0 < best[k].0 {
+                    best[k] = (s.0, x, y, true);
+                }
+            }
+            for (b, was) in best.iter_mut().zip(was) {
+                b.3 = b.3 && b.0 < was;
+            }
         }
+        let least = best.iter().map(|b| b.0).fold(f32::MAX, f32::min);
         least.sqrt().into()
     }
 
@@ -661,6 +934,40 @@ struct Patch {
     side: i32,
     /// Where each of the look's points is with the minimap's middle on the patch's.
     at: Vec<i32>,
+    /// The first and the last of those.
+    span: (i32, i32),
+}
+
+impl Patch {
+    fn new(data: Vec<u8>, side: i32, at: Vec<i32>) -> Patch {
+        let span = (at.iter().copied().min().unwrap_or(0), at.iter().copied().max().unwrap_or(0));
+        Patch { data, side, at, span }
+    }
+
+    /// Where these places (eight at most) are in the patch's data from where its points are, for going over them at
+    /// once, the last one again in the lanes left over. None where the processor can't (no AVX2), or a point at one
+    /// of the places would be outside the patch.
+    fn shifts(&self, at: &[(i32, i32)]) -> Option<[i32; 8]> {
+        if !eight_at_once() || at.is_empty() || at.len() > 8 {
+            return None;
+        }
+        let (first, last) = self.span;
+        let shift = |k: usize| { let (x, y) = at[k.min(at.len() - 1)]; (y * self.side + x) * 4 };
+        let all: [i32; 8] = std::array::from_fn(shift);
+        all.iter().all(|s| first + s >= 0 && (last + s) as usize + 4 <= self.data.len()).then_some(all)
+    }
+}
+
+/// Can eight places be gone over at once? (A processor with AVX2: any since 2015. ALOGS_SANCTUM_NO_AVX2 set says
+/// no, to hold the two ways against each other.)
+fn eight_at_once() -> bool {
+    static CAN: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *CAN.get_or_init(|| {
+        #[cfg(target_arch = "x86_64")]
+        return std::arch::is_x86_feature_detected!("avx2") && std::env::var_os("ALOGS_SANCTUM_NO_AVX2").is_none();
+        #[cfg(not(target_arch = "x86_64"))]
+        false
+    })
 }
 
 /// A place and how well it fits.
@@ -862,7 +1169,7 @@ const APART: f64 = 10.0;
 impl Look {
     /// The places within `reach` pixels of `near` that fit best, a minimap's width of look-alikes apart, the best first.
     pub fn places_around(&self, art: &Sheet, near: P2, reach: i32) -> Vec<Fit> {
-        self.best_around(art, near, reach, 5, false)
+        self.best_around(art, near, reach, 5)
     }
 
     /// The best place within `reach` pixels of `near`, looked for both plainly and in slices (as `search_around` looks):
@@ -875,10 +1182,15 @@ impl Look {
         all.into_iter().min_by(|a, b| a.off.total_cmp(&b.off))
     }
 
-    /// ...the `most` best of them; `sliced`: chosen with the minimap in PARTS slices like a cake's, a slice off by CAPPED at
-    /// most. Something lying over part of it then spoils those slices alone; as one, the right place can be worse than a
-    /// wrong one.
-    fn best_around(&self, art: &Sheet, near: P2, reach: i32, most: usize, sliced: bool) -> Vec<Fit> {
+    /// ...the `most` best of them, chosen plainly (`best_both` without the slices).
+    fn best_around(&self, art: &Sheet, near: P2, reach: i32, most: usize) -> Vec<Fit> {
+        self.best_of(art, near, reach, most, false).0
+    }
+
+    /// As it was done before `best_both`: every place gone over to the end, one way at a time. `sliced`: chosen with
+    /// the minimap in PARTS slices like a cake's, a slice off by CAPPED at most. Kept to hold `best_both` against.
+    #[cfg(test)]
+    fn best_around_slowly(&self, art: &Sheet, near: P2, reach: i32, most: usize, sliced: bool) -> Vec<Fit> {
         let (cx, cy) = ((near.0 - 0.5).round() as i32, (near.1 - 0.5).round() as i32);
         let patch = &self.patch(art, (cx, cy), reach);
         let n = reach / 4;
@@ -898,35 +1210,79 @@ impl Look {
         out
     }
 
-    /// `best_around` both ways (plainly, and in slices) from one going over the places: a point's part in how far off
-    /// the art is is the same both ways, and was worked out twice. A place with no art anywhere under the minimap is
-    /// not gone over point by point: every point there counts for "nothing here", which comes to the same sums for
-    /// every such place. The places chosen, and so what a search finds, are those of `best_around` called twice (a
-    /// whole level searched took 0.44 s of the processor that way, 1.1 s at most).
+    /// The `most` best places within `reach` both ways (plainly, and in slices: with something lying over part of
+    /// the minimap those slices alone are spoilt; as one, the right place can be worse than a wrong one), from one
+    /// going over the places.
     fn best_both(&self, art: &Sheet, near: P2, reach: i32, most: usize) -> (Vec<Fit>, Vec<Fit>) {
+        self.best_of(art, near, reach, most, true)
+    }
+
+    /// The places every fourth pixel within `reach` gone over roughly, the `most` best of them (a minimap's width of
+    /// look-alikes apart) then looked at closely: chosen plainly, and in slices too when `sliced`.
+    ///
+    /// What is chosen is what going over every place one way at a time chooses, to the last bit, for less work:
+    /// - a point's part in how far off the art is is the same both ways, and is worked out once;
+    /// - a place with no art anywhere under the minimap is not gone over: every point there counts for "nothing
+    ///   here", which comes to the same sums for every such place;
+    /// - eight places side by side are gone over at once where the processor can (`Eight`): the same sums in the
+    ///   same order, each place's in its own lane;
+    /// - only as many of the best are put in order as choosing can ever get to: the `most` chosen are among the
+    ///   `most + 24 (most - 1)` that fit best (each one chosen rules out the 24 places closer than ten pixels to it,
+    ///   no more);
+    /// - a place both ways chose is looked at closely once.
+    ///
+    /// (A whole level searched took 0.44 s of the processor one way at a time, 0.19 s with every place gone over
+    /// once, 1.0.21.)
+    fn best_of(&self, art: &Sheet, near: P2, reach: i32, most: usize, sliced: bool) -> (Vec<Fit>, Vec<Fit>) {
         let (cx, cy) = ((near.0 - 0.5).round() as i32, (near.1 - 0.5).round() as i32);
-        let patch = &self.patch(art, (cx, cy), reach);
         let n = reach / 4;
         // (what a bare place comes to: the sums over a patch of nothing)
         let nothing = {
             let half = self.half + 1;
             let side = 2 * half + 1;
-            let bare = Patch { data: vec![0u8; (side * side * 4) as usize], side, at: self.points.iter().map(|p| ((p.y + half) * side + p.x + half) * 4).collect() };
+            let bare = Patch::new(vec![0u8; (side * side * 4) as usize], side, self.points.iter().map(|p| ((p.y + half) * side + p.x + half) * 4).collect());
             self.roughly_both(&bare, 0, 0)
         };
         let around = self.half + 2;
-        let mut rough: Vec<(f32, f32, i32, i32)> = Vec::with_capacity(((2 * n + 1) * (2 * n + 1)) as usize);
-        for y in (-n..=n).map(|y| y * 4) {
-            for x in (-n..=n).map(|x| x * 4) {
-                let (plain, sliced) = if art.bare(cx + x - around, cy + y - around, cx + x + around, cy + y + around) { nothing } else { self.roughly_both(patch, x, y) };
-                rough.push((plain, sliced, x, y));
+        let across = (2 * n + 1) as usize;
+        let mut rough: Vec<(f32, f32, i32, i32)> = Vec::with_capacity(across * across);
+        match Eight::new(self, art, (cx, cy), reach) {
+            Some(eight) => {
+                for y in (-n..=n).map(|y| y * 4) {
+                    for group in 0..across.div_ceil(8) {
+                        let first = (group as i32 * 8 - n) * 4;
+                        let all = if art.bare(cx + first - around, cy + y - around, cx + first + 28 + around, cy + y + around) { [nothing; 8] } else { eight.roughly_both((y / 4 + n) as usize, group) };
+                        rough.extend(all.iter().zip(0..).take(across - group * 8).map(|(v, k)| (v.0, v.1, first + 4 * k, y)));
+                    }
+                }
+            }
+            None => {
+                let patch = &self.patch(art, (cx, cy), reach);
+                for y in (-n..=n).map(|y| y * 4) {
+                    for x in (-n..=n).map(|x| x * 4) {
+                        let (plain, slices) = if art.bare(cx + x - around, cy + y - around, cx + x + around, cy + y + around) { nothing } else { self.roughly_both(patch, x, y) };
+                        rough.push((plain, slices, x, y));
+                    }
+                }
             }
         }
-        let choose = |sliced: bool| -> Vec<Fit> {
-            let mut order: Vec<&(f32, f32, i32, i32)> = rough.iter().collect();
-            order.sort_by(|a, b| if sliced { a.1.total_cmp(&b.1) } else { a.0.total_cmp(&b.0) });
+        let last = most + 24 * most.saturating_sub(1);
+        let mut looked: Vec<((i32, i32), Fit)> = vec![];
+        let mut choose = |sliced: bool| -> Vec<Fit> {
+            // the best `last` in order (equals as they were gone over)
+            let by = |a: &usize, b: &usize| {
+                let (p, q) = (&rough[*a], &rough[*b]);
+                (if sliced { p.1.total_cmp(&q.1) } else { p.0.total_cmp(&q.0) }).then(a.cmp(b))
+            };
+            let mut order: Vec<usize> = (0..rough.len()).collect();
+            if order.len() > last {
+                order.select_nth_unstable_by(last - 1, by);
+                order.truncate(last);
+            }
+            order.sort_unstable_by(by);
             let mut kept: Vec<(i32, i32)> = vec![];
-            for &&(_, _, x, y) in &order {
+            for &i in &order {
+                let (_, _, x, y) = rough[i];
                 if kept.iter().all(|k| (k.0 - x).abs().max((k.1 - y).abs()) >= 10) {
                     kept.push((x, y));
                     if kept.len() >= most {
@@ -934,11 +1290,19 @@ impl Look {
                     }
                 }
             }
-            let mut out: Vec<Fit> = kept.into_iter().map(|(x, y)| self.around(art, (near.0 + f64::from(x), near.1 + f64::from(y)), 5)).collect();
+            let mut out: Vec<Fit> = kept.into_iter().map(|at| match looked.iter().find(|l| l.0 == at) {
+                Some(l) => l.1,
+                None => {
+                    let fit = self.around(art, (near.0 + f64::from(at.0), near.1 + f64::from(at.1)), 5);
+                    looked.push((at, fit));
+                    fit
+                }
+            }).collect();
             out.sort_by(|a, b| a.off.total_cmp(&b.off));
             out
         };
-        (choose(false), choose(true))
+        let plain = choose(false);
+        (plain, if sliced { choose(true) } else { vec![] })
     }
 
     /// `roughly_off` and `roughly_sliced` at once.
@@ -965,7 +1329,8 @@ impl Look {
         (sum / points, sums.iter().map(|s| s.0.min(3.0 * CAPPED * CAPPED * s.1)).sum::<f32>() * 3.0 / points)
     }
 
-    /// As `roughly_off`, the minimap in slices (`best_around`).
+    /// As `roughly_off`, the minimap in slices (`best_around_slowly`).
+    #[cfg(test)]
     fn roughly_sliced(&self, p: &Patch, x: i32, y: i32) -> f32 {
         let shift = (y * p.side + x) * 4;
         let mut sums = [(0.0f32, 0.0f32); PARTS];
@@ -1000,6 +1365,118 @@ impl Look {
         let least_over = all.iter().filter(|f| f.share >= SHOWS).map(|f| f.over).fold(f64::MAX, f64::min);
         // what is sure so far must also be the one place of its kind close by
         Found::of(&all).map(|f| Found { slices3, least_over, ..f.alone(self, art) })
+    }
+}
+
+/// A search's rough going over of the places every fourth pixel (`Look::roughly_both`), eight places side by side
+/// at once: the art around the middle laid out so that one of the look's points at eight places four pixels apart is
+/// eight pixels side by side (every fourth column of the art in a row of its own), and each place's sums kept in a
+/// lane of its own. The very sums of going over the places one at a time: the same numbers added in the same order.
+/// For processors with AVX2 (any since 2015); the others go one place at a time.
+struct Eight<'a> {
+    look: &'a Look,
+    /// The art's pixels (BGRA as one number), every fourth column from the first, the second, the third and the
+    /// fourth, each `wide` to a row.
+    columns: [Vec<u32>; 4],
+    wide: usize,
+    /// For every third point: which of the four, and where in it the point is for the first place of all.
+    at: Vec<(u8, u32)>,
+}
+
+impl<'a> Eight<'a> {
+    #[cfg(not(target_arch = "x86_64"))]
+    fn new(_: &'a Look, _: &Sheet, _: (i32, i32), _: i32) -> Option<Eight<'a>> {
+        None
+    }
+
+    #[cfg(target_arch = "x86_64")]
+    fn new(look: &'a Look, sheet: &Sheet, (cx, cy): (i32, i32), reach: i32) -> Option<Eight<'a>> {
+        if !eight_at_once() {
+            return None;
+        }
+        // as `Look::patch`: past the art's edges there is nothing
+        let half = look.half + 1 + reach;
+        let side = (2 * half + 1) as usize;
+        let (x0, y0) = (cx - half, cy - half);
+        // (eight places are read at once to the end of a row of places, up to seven past the last)
+        let wide = side.div_ceil(4) + 8;
+        let mut columns = [(); 4].map(|_| vec![0u32; wide * side]);
+        let (from, to) = (x0.max(0), (x0 + side as i32).min(sheet.w as i32));
+        if from < to {
+            let first = (from - x0) as usize;
+            for y in y0.max(0)..(y0 + side as i32).min(sheet.h as i32) {
+                let row = (y - y0) as usize * wide;
+                let (a, b) = (y as usize * sheet.w + from as usize, y as usize * sheet.w + to as usize);
+                // each of the four in turn: every fourth pixel of the art's row, side by side
+                for (k, column) in columns.iter_mut().enumerate() {
+                    // (the first pixel of the row that goes into this one)
+                    let skip = (k + 4 - first % 4) % 4;
+                    let into = &mut column[row + (first + skip) / 4..];
+                    match &sheet.art {
+                        Art::Parts(p) => into.iter_mut().zip(p[a * 4..b * 4].chunks_exact(4).skip(skip).step_by(4)).for_each(|(o, p)| *o = u32::from_le_bytes([p[0], p[1], p[2], p[3]])),
+                        Art::Whole(m) => into.iter_mut().zip(m.data[a * 3..b * 3].chunks_exact(3).skip(skip).step_by(4)).for_each(|(o, p)| *o = u32::from_le_bytes([p[0], p[1], p[2], 255])),
+                    }
+                }
+            }
+        }
+        let n = reach / 4;
+        let at: Vec<(u8, u32)> = look.points.iter().step_by(3).map(|p| {
+            let (col, row) = ((p.x + half - 4 * n) as usize, (p.y + half - 4 * n) as usize);
+            ((col % 4) as u8, (row * wide + col / 4) as u32)
+        }).collect();
+        // every read stays inside: the last place's row, eight places from the last whole group
+        let places = (2 * n + 1) as usize;
+        let furthest = at.iter().map(|a| a.1 as usize).max().unwrap_or(0) + 4 * (places - 1) * wide + (places.div_ceil(8) - 1) * 8 + 8;
+        (furthest <= wide * side).then_some(Eight { look, columns, wide, at })
+    }
+
+    /// `Look::roughly_both` for the eight places from the `group`th eight of the `row`th row of places.
+    fn roughly_both(&self, row: usize, group: usize) -> [(f32, f32); 8] {
+        #[cfg(target_arch = "x86_64")]
+        // (made only where the processor has AVX2, and every read is inside the columns: `new`)
+        return unsafe { self.eight(4 * row * self.wide + 8 * group) };
+        #[cfg(not(target_arch = "x86_64"))]
+        unreachable!()
+    }
+
+    #[cfg(target_arch = "x86_64")]
+    #[target_feature(enable = "avx2")]
+    unsafe fn eight(&self, shift: usize) -> [(f32, f32); 8] {
+        use std::arch::x86_64::*;
+        let byte = _mm256_set1_epi32(255);
+        let (seen, most) = (_mm256_set1_epi32(200), _mm256_set1_ps(3.0 * MOST * MOST));
+        let nothing = [_mm256_set1_ps(3.0 * (NOTHING * NOTHING)), _mm256_set1_ps(3.0 * (NOTHING_SEEN * NOTHING_SEEN))];
+        let mut sum = _mm256_setzero_ps();
+        let mut sums = [_mm256_setzero_ps(); PARTS];
+        let mut counts = [0.0f32; PARTS];
+        for ((&(which, at), v), &part) in self.at.iter().zip(self.look.points.iter().step_by(3)).zip(self.look.slice.iter().step_by(3)) {
+            // SAFETY: inside the columns (`new`)
+            let px = unsafe { _mm256_loadu_si256(self.columns[which as usize].as_ptr().add(at as usize + shift).cast()) };
+            let there = _mm256_castsi256_ps(_mm256_cmpgt_epi32(seen, _mm256_srli_epi32(px, 24)));
+            let on = if v.not_art {
+                most
+            } else {
+                let d0 = _mm256_sub_ps(_mm256_cvtepi32_ps(_mm256_and_si256(px, byte)), _mm256_set1_ps(v.art[0]));
+                let d1 = _mm256_sub_ps(_mm256_cvtepi32_ps(_mm256_and_si256(_mm256_srli_epi32(px, 8), byte)), _mm256_set1_ps(v.art[1]));
+                let d2 = _mm256_sub_ps(_mm256_cvtepi32_ps(_mm256_and_si256(_mm256_srli_epi32(px, 16), byte)), _mm256_set1_ps(v.art[2]));
+                let squares = _mm256_add_ps(_mm256_add_ps(_mm256_mul_ps(d0, d0), _mm256_mul_ps(d1, d1)), _mm256_mul_ps(d2, d2));
+                let part = _mm256_set1_ps(v.part);
+                _mm256_min_ps(_mm256_mul_ps(_mm256_mul_ps(squares, part), part), most)
+            };
+            let one = _mm256_blendv_ps(on, nothing[usize::from(v.not_art)], there);
+            sum = _mm256_add_ps(sum, one);
+            sums[part as usize] = _mm256_add_ps(sums[part as usize], one);
+            counts[part as usize] += 1.0;
+        }
+        let lanes = |v: __m256| -> [f32; 8] {
+            let mut out = [0.0f32; 8];
+            // SAFETY: eight numbers into room for eight
+            unsafe { _mm256_storeu_ps(out.as_mut_ptr(), v) };
+            out
+        };
+        let (sum, sums) = (lanes(sum), sums.map(lanes));
+        let points = self.look.points.len().max(1) as f32;
+        std::array::from_fn(|k| (sum[k] / points, (0..PARTS).map(|s| sums[s][k].min(3.0 * CAPPED * CAPPED * counts[s])).sum::<f32>() * 3.0 / points))
     }
 }
 
@@ -1267,13 +1744,276 @@ mod tests {
             let (middle, reach) = sheet.middle();
             for (near, reach) in [(middle, reach), ((60.0, 60.0), 40), ((230.0, 20.0), 30)] {
                 let (plain, sliced) = look.best_both(&sheet, near, reach, 5);
-                assert!(same(&plain, &look.best_around(&sheet, near, reach, 5, false)), "plainly, near {near:?}");
-                assert!(same(&sliced, &look.best_around(&sheet, near, reach, 5, true)), "in slices, near {near:?}");
+                assert!(same(&plain, &look.best_around_slowly(&sheet, near, reach, 5, false)), "plainly, near {near:?}");
+                assert!(same(&plain, &look.best_around(&sheet, near, reach, 5)), "plainly alone, near {near:?}");
+                assert!(same(&sliced, &look.best_around_slowly(&sheet, near, reach, 5, true)), "in slices, near {near:?}");
             }
         }
         // (the rooms are at 24..96 x 30..90 and 150..198 x 108..156 of the sheet)
         assert!(sheet.bare(104, 0, 140, 20) && sheet.bare(-50, -50, -1, 400) && sheet.bare(0, 200, 120, 400));
         assert!(!sheet.bare(90, 80, 104, 95) && !sheet.bare(0, 0, 240, 180) && !sheet.bare(197, 155, 300, 300));
+    }
+
+    #[test]
+    fn a_whole_level_searched_chooses_what_going_over_every_place_to_the_end_chooses() {
+        // made-up Sanctums of rooms built alike, the minimap as the game draws it, something lying over a part of
+        // some: the dozen places chosen each way, and how well each fits, to the last bit
+        let same = |a: &[Fit], b: &[Fit]| a.len() == b.len() && !a.is_empty() && a.iter().zip(b).all(|(x, y)| x.at == y.at && x.off == y.off && x.held == y.held && x.over == y.over);
+        let mut compared = 0;
+        for seed in 1..=3u32 {
+            let art = rooms(seed);
+            let sheet = Sheet::sanctum(&art);
+            let (middle, reach) = sheet.middle();
+            for (k, at) in [(150.0, 160.0), (455.0, 470.0), (760.0, 150.0), (300.0, 600.0)].into_iter().enumerate() {
+                let ui = [1.0, 4.0 / 3.0, 2.0][(k + seed as usize) % 3];
+                let mut mm = minimap(&art, at, ui, 30.0 + 80.0 * k as f64);
+                if k % 2 == 1 {
+                    // a panel over a third of it
+                    let (w, h) = (mm.w, mm.h);
+                    for y in h / 5..h / 2 {
+                        mm.data[(y * w + w / 6) * 3..(y * w + w * 5 / 6) * 3].fill(18);
+                    }
+                }
+                let look = Look::new(&mm, ui, 1.0, Some(30.0 + 80.0 * k as f64));
+                for (near, reach, most) in [(middle, reach, AROUND), ((at.0 * SANCTUM + 20.0, at.1 * SANCTUM - 30.0), 140, 5)] {
+                    let (plain, sliced) = look.best_both(&sheet, near, reach, most);
+                    assert!(same(&plain, &look.best_around_slowly(&sheet, near, reach, most, false)), "plainly, Sanctum {seed}, place {k}, reach {reach}");
+                    assert!(same(&sliced, &look.best_around_slowly(&sheet, near, reach, most, true)), "in slices, Sanctum {seed}, place {k}, reach {reach}");
+                    assert!(same(&look.best_around(&sheet, near, reach, most), &plain), "plainly alone, Sanctum {seed}, place {k}, reach {reach}");
+                    // (and one place at a time, as a processor without AVX2 goes)
+                    let patch = &look.patch(&sheet, ((near.0 - 0.5).round() as i32, (near.1 - 0.5).round() as i32), reach);
+                    if let Some(eight) = Eight::new(&look, &sheet, ((near.0 - 0.5).round() as i32, (near.1 - 0.5).round() as i32), reach) {
+                        let n = reach / 4;
+                        for (row, group) in [(0usize, 0usize), (n as usize, n as usize / 8), (2 * n as usize, (2 * n as usize + 1).div_ceil(8) - 1), (n as usize / 3, 1)] {
+                            let all = eight.roughly_both(row, group);
+                            for (k, got) in all.iter().enumerate().take((2 * n as usize + 1) - group * 8) {
+                                let (x, y) = ((group as i32 * 8 + k as i32 - n) * 4, (row as i32 - n) * 4);
+                                assert_eq!(*got, look.roughly_both(patch, x, y), "eight at once, Sanctum {seed}, place {k} of group {group}, row {row}, reach {reach}");
+                                compared += 1;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        // (on a processor without AVX2 there is nothing to hold against: the places go one at a time)
+        assert!(compared > 0 || !cfg!(target_arch = "x86_64") || !std::arch::is_x86_feature_detected!("avx2"));
+    }
+
+    #[test]
+    fn eight_places_at_once_come_to_what_each_comes_to_alone() {
+        // the numbers themselves, and what following and looking for a rival close by make of them: to the last bit
+        if !eight_at_once() {
+            return;
+        }
+        let bits = |f: &Fit| [f.at.0, f.at.1, f.off, f.held, f.over, f.share].map(f64::to_bits);
+        for seed in 1..=2u32 {
+            let art = rooms(seed);
+            let sheet = Sheet::sanctum(&art);
+            for (k, at) in [(150.0, 160.0), (455.0, 470.0), (760.0, 150.0), (300.0, 600.0), (20.0, 880.0)].into_iter().enumerate() {
+                let ui = [1.0, 4.0 / 3.0, 2.0][(k + seed as usize) % 3];
+                let mut mm = minimap(&art, at, ui, 300.0 - 70.0 * k as f64);
+                if k % 2 == 0 {
+                    let (w, h) = (mm.w, mm.h);
+                    for y in h / 2..h * 4 / 5 {
+                        mm.data[(y * w + w / 3) * 3..(y * w + w * 9 / 10) * 3].fill(240);
+                    }
+                }
+                let look = Look::new(&mm, ui, 1.0, Some(300.0 - 70.0 * k as f64));
+                let near = (at.0 * SANCTUM + 3.3, at.1 * SANCTUM - 2.6);
+                let patch = &look.patch(&sheet, ((near.0 - 0.5).round() as i32, (near.1 - 0.5).round() as i32), 30);
+                assert!(patch.shifts(&[(-30, -30), (30, 30)]).is_some(), "the places are inside the patch");
+                let places: Vec<(i32, i32)> = (0..37).map(|i| ((i * 7) % 61 - 30, (i * 13) % 61 - 30)).collect();
+                for some in [&places[..], &places[..3], &places[5..16]] {
+                    let alone: Vec<_> = some.iter().map(|&(x, y)| look.off_and_share(patch, x, y)).collect();
+                    assert_eq!(look.offs(patch, some), alone, "closely, Sanctum {seed}, place {k}");
+                    for nth in [3, 6] {
+                        let alone: Vec<_> = some.iter().map(|&(x, y)| look.roughly(patch, x, y, nth)).collect();
+                        assert_eq!(look.roughlies(patch, some, nth), alone, "roughly, Sanctum {seed}, place {k}");
+                    }
+                }
+                // (a place that would reach past the patch goes alone, and is not read past its end)
+                assert!(patch.shifts(&[(0, 0), (0, 4000)]).is_none());
+                for (reach, hold) in [(5, 0.0), (9, HOLD), (17, HOLD), (24, HOLD)] {
+                    assert_eq!(bits(&look.near(&sheet, near, reach, hold)), bits(&look.near_slowly(&sheet, near, reach, hold)), "followed, Sanctum {seed}, place {k}, reach {reach}");
+                }
+            }
+        }
+    }
+
+    /// `camera` as it was: every spot of every ring read at every look.
+    fn camera_slowly(minimap: &Mat, near: Option<f64>) -> Option<f64> {
+        const RINGS: [f64; 9] = [0.21, 0.24, 0.27, 0.30, 0.33, 0.36, 0.40, 0.44, 0.48];
+        const OFF: f64 = 4.0;
+        const MOST: f32 = 45.0;
+        let r = minimap.w.min(minimap.h) as f64 / 2.0;
+        let (cx, cy) = (minimap.w as f64 / 2.0, minimap.h as f64 / 2.0);
+        let side = (r / 60.0).max(1.0);
+        let around: Vec<[f32; 3]> = RINGS.iter().flat_map(|d| (0..360).map(move |a| {
+            let (s, c) = f64::from(a).to_radians().sin_cos();
+            (cx + s * d * r, cy - c * d * r)
+        })).map(|(x, y)| boxed(minimap, x, y, side).unwrap_or([0.0; 3])).collect();
+        let ring: Vec<(f64, f32, f32)> = RINGS.iter().map(|&d| (sprite::wide(d), sprite::white(d, -50.0), sprite::white(d, 50.0))).collect();
+        let off = |th: f64| -> f32 {
+            let mut sum = 0.0;
+            for (i, &(wide, left, right)) in ring.iter().enumerate() {
+                for (edge, out, white) in [(th - wide, -OFF, left), (th + wide, OFF, right)] {
+                    let at = |a: f64| &around[i * 360 + (a.round() as i64).rem_euclid(360) as usize];
+                    let (o, n) = (at(edge + out), at(edge - out));
+                    let e = (0..3).map(|c| (n[c] - (o[c] * (1.0 - white) + 255.0 * white)).abs()).sum::<f32>() / 3.0;
+                    let step = (0..3).map(|c| n[c] - o[c]).sum::<f32>() / 3.0;
+                    sum += if step < 8.0 { MOST } else { e.min(MOST) };
+                }
+            }
+            sum / (RINGS.len() * 2) as f32
+        };
+        const SEEN: f32 = 17.0;
+        let least = |ways: &mut dyn Iterator<Item = i64>| ways.map(|a| (a, off(a as f64))).min_by(|a, b| a.1.total_cmp(&b.1)).filter(|b| b.1 <= SEEN);
+        let rough = near.and_then(|n| least(&mut (-8..=8).map(|d| n.round() as i64 + d * 3))).or_else(|| {
+            (0..120).map(|a| (a * 3, off((a * 3) as f64))).min_by(|a, b| a.1.total_cmp(&b.1)).filter(|b| b.1 <= SEEN + 10.0)
+        })?;
+        let best = least(&mut (rough.0 - 3..=rough.0 + 3))?;
+        let (mut sum, mut by) = (0.0, 0.0);
+        for d in -8i64..=8 {
+            let w = f64::from((best.1 + 12.0 - off((best.0 + d) as f64)).max(0.0));
+            (sum, by) = (sum + w * d as f64, by + w);
+        }
+        Some((best.0 as f64 + sum / by).rem_euclid(360.0))
+    }
+
+    /// A look's points as they were worked out: every pixel of the picture gone over for what is drawn on it, and
+    /// each point's place and direction worked out anew.
+    fn points_slowly(m: &Mat, ui: f64, zoom: f64, cone: Option<f64>, every: i32, scale: f64) -> Vec<Point> {
+        const CELL: usize = 4;
+        let tone = Tone::default();
+        let (art, gap) = (zoom * ui * scale, 2.0);
+        let (gw, gh) = (m.w.div_ceil(CELL), m.h.div_ceil(CELL));
+        let mut marked = vec![false; gw * gh];
+        for (y, row) in m.data.chunks_exact(m.w * 3).enumerate() {
+            for (x, p) in row.chunks_exact(3).enumerate() {
+                if drawn_on(p) {
+                    marked[y / CELL * gw + x / CELL] = true;
+                }
+            }
+        }
+        let wide = (3.0 * ui / CELL as f64).ceil() as i32;
+        let near = |x: f64, y: f64| {
+            let (x, y) = (x as i32 / CELL as i32, y as i32 / CELL as i32);
+            (y - wide..=y + wide).any(|y| (x - wide..=x + wide).any(|x| x >= 0 && y >= 0 && (x as usize) < gw && (y as usize) < gh && marked[y as usize * gw + x as usize]))
+        };
+        let (cx, cy) = (m.w as f64 / 2.0, m.h as f64 / 2.0);
+        let r = cx.min(cy);
+        let n = (r * OUT / art) as i32 / every;
+        let mut out = vec![];
+        for y in -n..=n {
+            for x in -n..=n {
+                let (dx, dy) = (f64::from(x * every) * art, f64::from(y * every) * art);
+                let d = dx.hypot(dy) / r;
+                if !(IN..OUT).contains(&d) {
+                    continue;
+                }
+                let mut white = 0.0;
+                if let Some(c) = cone {
+                    let off = turned(dx.atan2(-dy).to_degrees(), c);
+                    let edge = off.abs() - sprite::wide(d);
+                    if edge.abs() < gap + (art / 2.0 / (d * r)).to_degrees() {
+                        continue;
+                    }
+                    if edge < 0.0 {
+                        white = sprite::white(d, off);
+                    }
+                }
+                let Some(p) = boxed(m, cx + dx, cy + dy, art) else { continue };
+                if near(cx + dx, cy + dy) {
+                    continue;
+                }
+                let part = (1.0 - white) * tone.gain;
+                let art = [0, 1, 2].map(|c| (p[c] - 255.0 * white - (1.0 - white) * tone.veil[c]) / part);
+                let not_art = art.iter().any(|v| *v < -25.0 || *v > 280.0);
+                out.push(Point { x: x * every, y: y * every, art, part, not_art });
+            }
+        }
+        out
+    }
+
+    /// `rival_under` as it was: each of the few best downhill by itself, one place at a time.
+    fn rival_slowly(look: &Look, art: &Sheet, at: P2, under: Option<f32>) -> f64 {
+        let (nth, kept) = if under.is_some() { (6, 12) } else { (3, 8) };
+        let (cx, cy) = ((at.0 - 0.5).round() as i32, (at.1 - 0.5).round() as i32);
+        let patch = &look.patch(art, (cx, cy), RIVAL);
+        let mut rough: Vec<(f32, i32, i32)> = (-RIVAL..=RIVAL).step_by(3).flat_map(|y| (-RIVAL..=RIVAL).step_by(3).map(move |x| (x, y)))
+            .filter(|(x, y)| (49..=RIVAL * RIVAL).contains(&(x * x + y * y))).map(|(x, y)| (look.roughly(patch, x, y, nth), x, y)).collect();
+        rough.sort_by(|a, b| a.0.total_cmp(&b.0));
+        let mut least = f32::MAX;
+        for &(_, x, y) in rough.iter().take(kept) {
+            let mut best = (look.off(patch, x, y), x, y);
+            let far = under.is_some_and(|u| best.0.sqrt() > u * 1.5);
+            for _ in 0..if far { 0 } else { 4 } {
+                let (b, bx, by) = best;
+                for (dx, dy) in [(0, -1), (-1, 0), (1, 0), (0, 1)] {
+                    let (x, y) = (bx + dx, by + dy);
+                    if x * x + y * y >= 49 && x.abs() <= RIVAL && y.abs() <= RIVAL {
+                        let s = look.off(patch, x, y);
+                        if s < best.0 {
+                            best = (s, x, y);
+                        }
+                    }
+                }
+                if best.0 >= b {
+                    break;
+                }
+            }
+            least = least.min(best.0);
+            if under.is_some_and(|u| least.sqrt() < u) {
+                break;
+            }
+        }
+        least.sqrt().into()
+    }
+
+    #[test]
+    fn a_look_the_camera_and_a_rival_are_what_they_were() {
+        let same = |a: &[Point], b: &[Point]| a.len() == b.len() && a.iter().zip(b).all(|(p, q)| (p.x, p.y, p.not_art) == (q.x, q.y, q.not_art) && p.part.to_bits() == q.part.to_bits() && p.art.map(f32::to_bits) == q.art.map(f32::to_bits));
+        let (mut cones, mut rivals) = (0, 0);
+        for seed in 1..=2u32 {
+            let art = rooms(seed);
+            let sheet = Sheet::sanctum(&art);
+            for (k, at) in [(150.0, 160.0), (455.0, 470.0), (760.0, 150.0), (300.0, 600.0), (600.0, 310.0), (20.0, 880.0)].into_iter().enumerate() {
+                let ui = [1.0, 4.0 / 3.0, 2.0, 0.75][(k + seed as usize) % 4];
+                let way = (47.0 + 61.0 * k as f64) % 360.0;
+                let mut mm = minimap(&art, at, ui, way);
+                if k % 3 == 0 {
+                    // marks drawn on it, one at the very edge of the ring compared
+                    let (w, h) = (mm.w, mm.h);
+                    for (x, y) in [(w / 2 + w * 35 / 100, h / 2), (w / 4, h / 3), (w / 2, h / 2 - h * 36 / 100), (3, 3)] {
+                        for y in y.saturating_sub(4)..(y + 4).min(h) {
+                            mm.data[(y * w + x.saturating_sub(4)) * 3..(y * w + (x + 4).min(w)) * 3].fill(255);
+                        }
+                    }
+                }
+                // the camera's way, looked for everywhere and near where it was (and where it was not)
+                for near in [None, Some(way), Some(way + 9.0), Some(way - 20.0), Some(way + 150.0)] {
+                    let got = camera(&mm, near);
+                    assert_eq!(got.map(f64::to_bits), camera_slowly(&mm, near).map(f64::to_bits), "the camera, Sanctum {seed}, place {k}, near {near:?}");
+                    cones += usize::from(got.is_some());
+                }
+                // the points
+                for cone in [None, Some(way), Some(way + 0.3)] {
+                    let look = Look::whole(&mm, ui, 1.0, cone);
+                    assert!(same(&look.points, &points_slowly(&mm, ui, 1.0, cone, EVERY, 1.0)), "the points, Sanctum {seed}, place {k}, cone {cone:?}");
+                    assert!(same(&look.quarter, &points_slowly(&mm, ui, 1.0, cone, 1, QUARTER as f64)), "the points of the small copy, Sanctum {seed}, place {k}");
+                    assert_eq!(look.slice, look.points.iter().map(slice_of).collect::<Vec<u8>>(), "the slices, Sanctum {seed}, place {k}");
+                    // a rival close by: how far off it is, and whether one is under what is asked
+                    let fit = look.around(&sheet, (at.0 * SANCTUM, at.1 * SANCTUM), 5);
+                    assert_eq!(look.rival(&sheet, fit.at).to_bits(), rival_slowly(&look, &sheet, fit.at, None).to_bits(), "a rival, Sanctum {seed}, place {k}");
+                    for under in [fit.off * FOUND.1, fit.off * 1.5, fit.off * 2.5, 6.0, 11.0] {
+                        assert_eq!(look.rival_under(&sheet, fit.at, Some(under as f32)) >= under, rival_slowly(&look, &sheet, fit.at, Some(under as f32)) >= under, "a rival under {under}, Sanctum {seed}, place {k}");
+                        rivals += 1;
+                    }
+                }
+            }
+        }
+        assert!(cones >= 20 && rivals > 0, "{cones} cones seen");
     }
 
     /// A made-up Sanctum at the art's size: rooms of their own look with nothing between them.
