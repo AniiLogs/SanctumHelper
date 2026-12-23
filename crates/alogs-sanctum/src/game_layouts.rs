@@ -26,6 +26,13 @@ const BOSS_MONSTER_TYPE: i64 = 2;
 const EXIT_PUPPET: i64 = 881085;
 const KEY_PORTAL: i64 = 9;
 const UNDERWATER: i64 = 1;
+/// The island around the Lost Sanctums in team mode: its scene, the puppets that are an Egg Boat, and what the game's
+/// own marks on its map are here (map_mark_resource_data).
+pub const ISLAND: i64 = 3005;
+const BOAT_PUPPETS: [i64; 2] = [999002, 5000018];
+const ISLAND_MARKS: [(i64, &str); 4] = [(1009, "entrance_main"), (1008, "entrance_side"), (1007, "boat"), (1013, "rare")];
+/// markType of a named place on a map ("Ancient Altar", "Forbidden Peak").
+const NAMED_PLACE: f64 = 13.0;
 
 fn kind_by_chest(id: i64) -> Option<&'static str> {
     Some(match id {
@@ -60,6 +67,19 @@ fn rows(v: &Value) -> Vec<&Value> {
             all.into_iter().map(|(_, v)| v).collect()
         }
         Value::List(l) => l.iter().collect(),
+        _ => vec![],
+    }
+}
+
+/// A table's rows with their numbers, in the order of the numbers.
+fn keyed(v: &Value) -> Vec<(i64, &Value)> {
+    match v {
+        Value::Dict(d) => {
+            let mut all: Vec<(i64, &Value)> = d.iter().map(|(k, v)| (int(k), v)).collect();
+            all.sort_by_key(|(k, _)| *k);
+            all
+        }
+        Value::List(l) => l.iter().enumerate().map(|(i, v)| (i as i64 + 1, v)).collect(),
         _ => vec![],
     }
 }
@@ -99,6 +119,23 @@ fn number(v: &Value) -> J {
 
 fn list(v: &Value) -> J {
     if v.is_none() { J::Null } else { J::Array(rows(v).into_iter().map(number).collect()) }
+}
+
+/// How a scene's world lies on its map picture (ox, oy, sx, sz), from the two points scene_data gives in both: image
+/// pixel = (ox + x * sx, oy - z * sz), image y growing downwards.
+fn world_to_image(sd: &Value) -> Res<(f64, f64, f64, f64)> {
+    let pair = |k: &str| -> Res<(f64, f64)> {
+        let l = rows(sd.get(k));
+        if l.len() < 2 {
+            return Err(format!("no {k}"));
+        }
+        Ok((num(l[0]), num(l[1])))
+    };
+    // (the first is the game's own spelling)
+    let ((wax, waz), (wbx, wbz)) = (pair("PointAPositon")?, pair("PointBPosition")?);
+    let ((max, may), (mbx, mby)) = (pair("MapAPosition")?, pair("MapBPosition")?);
+    let (sx, sz) = ((mbx - max) / (wbx - wax), (mby - may) / (wbz - waz));
+    Ok((max - wax * sx, -(may - waz * sz), sx, sz))
 }
 
 /// The tables every layout is built from.
@@ -268,19 +305,7 @@ impl Tables {
             return Err("no rooms in the game's data".into());
         }
         let sd = row(&self.scene_data, scene).ok_or("no scene_data row")?.clone();
-        let pair = |k: &str| -> Res<(f64, f64)> {
-            let l = rows(sd.get(k));
-            if l.len() < 2 {
-                return Err(format!("no {k}"));
-            }
-            Ok((num(l[0]), num(l[1])))
-        };
-        // (the first is the game's own spelling)
-        let ((wax, waz), (wbx, wbz)) = (pair("PointAPositon")?, pair("PointBPosition")?);
-        let ((max, may), (mbx, mby)) = (pair("MapAPosition")?, pair("MapBPosition")?);
-        let (sx, sz) = ((mbx - max) / (wbx - wax), (mby - may) / (wbz - waz));
-        // image pixel = (ox + x * sx, oy - z * sz): image y grows downwards
-        let (ox, oy) = (max - wax * sx, -(may - waz * sz));
+        let (ox, oy, sx, sz) = world_to_image(&sd)?;
         let to_img = |x: f64, z: f64| json!([round(ox + x * sx, 1), round(oy - z * sz, 1)]);
         let (mut rooms, mut markers, mut portals): (Vec<J>, Vec<J>, Vec<J>) = (vec![], vec![], vec![]);
         for rm in rows(&table) {
@@ -387,6 +412,73 @@ impl Tables {
             "miniMapImageScale": list(sd.get("miniMapImageScale")), "mapImageScale": list(sd.get("mapImageScale")),
             "rooms": rooms, "markers": markers,
         }))
+    }
+
+    /// The island around the Lost Sanctums in team mode, as layouts.json has it: where the Egg Boat can come in, and
+    /// the game's own marks on its map (tools/build_data.py `build_island`).
+    pub fn island(&self, pm: &mut PmData) -> Res<J> {
+        let sd = row(&self.scene_data, ISLAND).ok_or("no scene_data row")?.clone();
+        let (ox, oy, sx, sz) = world_to_image(&sd)?;
+        let to_img = |x: f64, z: f64| json!([round(ox + x * sx, 1), round(oy - z * sz, 1)]);
+        let mut table = |name: &str| pm.table(&format!("Scene.{ISLAND}.{name}")).map_err(|e| format!("{name}: {e}"));
+        let (entities, spawners, sandboxes, marks) = (table("scene_entity_data")?, table("scene_spawner_data")?, table("scene_sandbox_data")?, table("scene_mark_point_data")?);
+        // The Egg Boat comes in at one of five spawn areas, three boats a few metres apart in each (the one mark the
+        // game's map has is just one of them): a marker an area, at its middle
+        let mut spawner_of: HashMap<i64, i64> = HashMap::new();
+        for (k, s) in keyed(&spawners) {
+            for group in rows(s.get("spawnGroups")) {
+                rows(group.get("spawnIds")).into_iter().for_each(|e| { spawner_of.insert(int(e), k); });
+            }
+        }
+        let mut area_of: HashMap<i64, i64> = HashMap::new();
+        for (k, sb) in keyed(&sandboxes) {
+            rows(sb.get("spawners")).into_iter().for_each(|s| { area_of.insert(int(s), k); });
+        }
+        // (the areas in the order of their numbers read as text, as the shipped data has them)
+        let mut areas: BTreeMap<String, Vec<[f64; 3]>> = BTreeMap::new();
+        for (k, e) in keyed(&entities) {
+            if e.get("subType").as_str() == Some("Puppet") && BOAT_PUPPETS.contains(&int(e.get("idInType"))) {
+                let area = spawner_of.get(&k).and_then(|s| area_of.get(s)).map_or("None".to_string(), i64::to_string);
+                areas.entry(area).or_default().push(xyz(e.get("position")));
+            }
+        }
+        let mut markers: Vec<J> = vec![];
+        for boats in areas.values() {
+            let n = boats.len() as f64;
+            let (x, z) = (boats.iter().map(|p| p[0]).sum::<f64>() / n, boats.iter().map(|p| p[2]).sum::<f64>() / n);
+            markers.push(json!({ "kind": "boat", "name": "Egg Boat", "room": 0, "world": [round(x, 2), round(z, 2)], "img": to_img(x, z), "group": "" }));
+        }
+        for m in rows(&marks) {
+            let mut kind = ISLAND_MARKS.iter().find(|k| k.0 == int(m.get("markConfigId"))).map(|k| k.1);
+            if kind == Some("boat") && !areas.is_empty() {
+                // (covered by the spawn areas above)
+                continue;
+            }
+            let title = m.get("infoTitle");
+            let id = title.as_i64().or_else(|| title.as_str().and_then(|t| t.parse().ok()));
+            let name = id.and_then(|id| self.text.as_ref()?.en(&Value::Int(id)).ok()).filter(|n| !n.is_empty());
+            if kind.is_none() && m.get("markType").as_f64() == Some(NAMED_PLACE) && name.is_some() {
+                kind = Some("area");
+            }
+            let Some(kind) = kind else { continue };
+            let p = xyz(m.get("markPosition"));
+            markers.push(json!({
+                "kind": kind, "name": name.unwrap_or_else(|| kind.to_string()), "room": 0, "world": [round(p[0], 2), round(p[2], 2)], "img": to_img(p[0], p[2]), "group": "",
+            }));
+        }
+        let size = sd.get("mapUISize");
+        Ok(json!({
+            "scene": ISLAND, "layout": ISLAND, "kind": "island", "difficulties": [],
+            "image": format!("maps/{ISLAND}.png"), "layers": [],
+            "imageSize": if size.is_none() { json!([6144, 4096]) } else { list(size) },
+            "worldToImage": { "ox": ox, "oy": oy, "sx": sx, "sz": sz }, "doorVector": { "angle": 0, "distance": 0 },
+            "rooms": [], "markers": markers,
+        }))
+    }
+
+    /// Does the game's data have rooms for this scene (is it a Sanctum)?
+    pub fn has_rooms(pm: &mut PmData, scene: i64) -> bool {
+        pm.table(&format!("Scene.{scene}.scene_room_data")).is_ok_and(|t| t.truthy())
     }
 }
 
@@ -520,6 +612,7 @@ fn tile_of(path: &str) -> Option<(String, usize, usize, String)> {
 }
 
 /// The installed game: its data folder and its tables.
+#[derive(Clone, Debug, PartialEq)]
 pub struct Game {
     /// `…/Aniimo_Data`.
     pub data: PathBuf,

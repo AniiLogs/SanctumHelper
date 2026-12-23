@@ -107,12 +107,19 @@ pub fn imread(path: &Path) -> Option<Mat> {
     let mut buf = vec![0; r.output_buffer_size()];
     let info = r.next_frame(&mut buf).ok()?;
     let (w, h) = (info.width as usize, info.height as usize);
-    let data = &buf[..info.buffer_size()];
+    buf.truncate(info.buffer_size());
+    // (red and blue change places where the picture lies: a map's picture is 16 MB, the island's 100)
     let (c, out): (usize, Vec<u8>) = match info.color_type {
-        png::ColorType::Rgba => (4, data.chunks_exact(4).flat_map(|p| [p[2], p[1], p[0], p[3]]).collect()),
-        png::ColorType::Rgb => (3, data.chunks_exact(3).flat_map(|p| [p[2], p[1], p[0]]).collect()),
-        png::ColorType::GrayscaleAlpha => (4, data.chunks_exact(2).flat_map(|p| [p[0], p[0], p[0], p[1]]).collect()),
-        _ => (1, data.to_vec()),
+        png::ColorType::Rgba => {
+            buf.chunks_exact_mut(4).for_each(|p| p.swap(0, 2));
+            (4, buf)
+        }
+        png::ColorType::Rgb => {
+            buf.chunks_exact_mut(3).for_each(|p| p.swap(0, 2));
+            (3, buf)
+        }
+        png::ColorType::GrayscaleAlpha => (4, buf.chunks_exact(2).flat_map(|p| [p[0], p[0], p[0], p[1]]).collect()),
+        _ => (1, buf),
     };
     Some(Mat { w, h, c, data: out })
 }
@@ -126,10 +133,31 @@ pub struct MapArt {
     bgr: Mutex<Option<Arc<Mat>>>,
 }
 
+/// A colour at an alpha on the dark panel: (channel - 20) * alpha / 255 + 20, rounded.
+fn on_panel(c: u8, a: u8) -> u8 {
+    let s = (1.0 / 255.0) as f32;
+    ((f32::from(c) - 20.0) * (f32::from(a) * s) + 20.0).round_ties_even().clamp(0.0, 255.0) as u8
+}
+
+/// `on_panel` of every colour at every alpha ([alpha][colour]), worked out once: the same numbers, read instead of
+/// rounded again for each of a map's millions of pixels (the island's art took two seconds that way, each run).
+static ON_PANEL: std::sync::LazyLock<Vec<[u8; 256]>> = std::sync::LazyLock::new(|| (0..=255u8).map(|a| std::array::from_fn(|c| on_panel(c as u8, a))).collect());
+
 /// out = (channel - 20) * alpha / 255 + 20, rounded.
 fn on_background(ch: &[u8], alpha: &[u8]) -> Vec<u8> {
-    let s = (1.0 / 255.0) as f32;
-    ch.iter().zip(alpha).map(|(&c, &a)| ((f32::from(c) - 20.0) * (f32::from(a) * s) + 20.0).round_ties_even().clamp(0.0, 255.0) as u8).collect()
+    let table = &*ON_PANEL;
+    ch.iter().zip(alpha).map(|(&c, &a)| table[a as usize][c as usize]).collect()
+}
+
+/// A picture's colours (BGRA) on the dark panel, as BGR.
+fn colours_on_panel(rgba: &Mat) -> Mat {
+    let table = &*ON_PANEL;
+    let mut data = vec![0u8; rgba.w * rgba.h * 3];
+    for (o, p) in data.chunks_exact_mut(3).zip(rgba.data.chunks_exact(4)) {
+        let at = &table[p[3] as usize];
+        (o[0], o[1], o[2]) = (at[p[0] as usize], at[p[1] as usize], at[p[2] as usize]);
+    }
+    Mat { w: rgba.w, h: rgba.h, c: 3, data }
 }
 
 impl MapArt {
@@ -152,11 +180,27 @@ impl MapArt {
     }
 
     pub fn load(path: &Path, pad: (usize, usize)) -> Option<MapArt> {
+        Self::load_with(path, pad, false)
+    }
+
+    /// `colours`: its colours on the dark panel are made from the same reading of the file (the island's are always
+    /// wanted: by themselves they would be a second reading of a picture of 25 million pixels).
+    pub fn load_with(path: &Path, pad: (usize, usize), colours: bool) -> Option<MapArt> {
         let rgba = Self::read_padded(path, pad)?;
         let alpha = rgba.channel(3);
         let g = cv::bgr2gray(&rgba);
         let gray = Mat { data: on_background(&g.data, &alpha.data), ..g };
-        Some(MapArt { gray, alpha, path: path.to_path_buf(), pad, bgr: Mutex::new(None) })
+        let bgr = colours.then(|| Arc::new(colours_on_panel(&rgba)));
+        Some(MapArt { gray, alpha, path: path.to_path_buf(), pad, bgr: Mutex::new(bgr) })
+    }
+
+    /// The file it was read from, and the size it was padded to.
+    pub fn path(&self) -> &Path {
+        &self.path
+    }
+
+    pub fn pad(&self) -> (usize, usize) {
+        self.pad
     }
 
     /// 1 where the art has walkable floor (gray over 120 and alpha over 128), else 0.
@@ -171,21 +215,36 @@ impl MapArt {
             return b.clone();
         }
         let rgba = Self::read_padded(&self.path, self.pad).unwrap_or_else(|| Mat::new(1, 1, 4));
-        let a = rgba.channel(3);
-        let chans: Vec<Vec<u8>> = (0..3).map(|c| on_background(&rgba.channel(c).data, &a.data)).collect();
-        let data = (0..rgba.w * rgba.h).flat_map(|i| [chans[0][i], chans[1][i], chans[2][i]]).collect();
-        let m = Arc::new(Mat { w: rgba.w, h: rgba.h, c: 3, data });
+        let m = Arc::new(colours_on_panel(&rgba));
         *g = Some(m.clone());
         m
     }
 }
 
+/// One layout's floor as it is kept: read once, by the first who asks; who asks meanwhile waits for that reading
+/// (two threads wanting the island's art at once read its 25 million pixels twice before).
+type Kept<T> = Arc<std::sync::OnceLock<Option<Arc<T>>>>;
+
 /// The map art of each layout and floor, loaded on first use.
 pub struct MapArtCache {
     db: Arc<LayoutDb>,
-    art: Mutex<HashMap<(i64, usize), Arc<MapArt>>>,
+    art: Mutex<HashMap<(i64, usize), Kept<MapArt>>>,
     /// The Sanctum floors as exact.rs compares them.
-    sheets: Mutex<HashMap<(i64, usize), Arc<Sheet>>>,
+    sheets: Mutex<HashMap<(i64, usize), Kept<Sheet>>>,
+}
+
+/// What is kept under `key`, read by `read` when nobody has yet. What can't be read is not kept: asked again, it is
+/// tried again.
+fn kept<T>(all: &Mutex<HashMap<(i64, usize), Kept<T>>>, key: (i64, usize), read: impl FnOnce() -> Option<T>) -> Option<Arc<T>> {
+    let cell = all.lock().unwrap().entry(key).or_default().clone();
+    let got = cell.get_or_init(|| read().map(Arc::new)).clone();
+    if got.is_none() {
+        let mut all = all.lock().unwrap();
+        if all.get(&key).is_some_and(|c| Arc::ptr_eq(c, &cell)) {
+            all.remove(&key);
+        }
+    }
+    got
 }
 
 impl MapArtCache {
@@ -194,23 +253,13 @@ impl MapArtCache {
     }
 
     pub fn get(&self, l: &Layout, floor: usize) -> Option<Arc<MapArt>> {
-        if let Some(a) = self.art.lock().unwrap().get(&(l.number, floor)) {
-            return Some(a.clone());
-        }
         let pad = (l.image_size.first().copied().unwrap_or(0) as usize, l.image_size.get(1).copied().unwrap_or(0) as usize);
-        let a = Arc::new(MapArt::load(&self.db.floor_path(l, floor), pad)?);
-        self.art.lock().unwrap().insert((l.number, floor), a.clone());
-        Some(a)
+        kept(&self.art, (l.number, floor), || MapArt::load_with(&self.db.floor_path(l, floor), pad, l.is_island()))
     }
 
     /// A Sanctum floor's art by its colours, read from its file by itself: a third of what the whole art takes.
     pub fn sheet(&self, l: &Layout, floor: usize) -> Option<Arc<Sheet>> {
-        if let Some(s) = self.sheets.lock().unwrap().get(&(l.number, floor)) {
-            return Some(s.clone());
-        }
-        let s = Arc::new(Sheet::sanctum(&MapArt::read_padded(&self.db.floor_path(l, floor), (0, 0))?));
-        self.sheets.lock().unwrap().insert((l.number, floor), s.clone());
-        Some(s)
+        kept(&self.sheets, (l.number, floor), || Some(Sheet::sanctum(&MapArt::read_padded(&self.db.floor_path(l, floor), (0, 0))?)))
     }
 
     /// Lets go of every layout's art but the ones kept.
@@ -1373,6 +1422,16 @@ impl IslandTracker {
         self.art.clear();
     }
 
+    /// What a search of all of the island needs, made ahead of the first look at its minimap (engine: as the game's
+    /// log says the island is loading): taken unless a search made its own meanwhile.
+    pub fn take_ready(&mut self, all: Arc<Small>) {
+        self.all.get_or_insert(all);
+    }
+
+    pub fn is_ready(&self) -> bool {
+        self.all.is_some()
+    }
+
     pub fn seed(&mut self, p: P2) {
         self.last = Some(p);
         self.vel = (0.0, 0.0);
@@ -1999,6 +2058,47 @@ pub fn from_view_cone_centroid(minimap: &Mat, _ui: f64) -> (Option<f64>, f64) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A map's colours on the dark panel are the same numbers whichever way they are read: with the art, or later
+    /// by themselves; and each is the arithmetic's (the table is only that, worked out once).
+    #[test]
+    fn a_maps_colours_on_the_panel_are_the_same_read_either_way() {
+        let (w, h) = (256usize, 64usize);
+        let mut rgba = vec![0u8; w * h * 4];
+        for (i, p) in rgba.chunks_exact_mut(4).enumerate() {
+            let (x, y) = (i % w, i / w);
+            p.copy_from_slice(&[(x * 7 + y * 3) as u8, (x * 13 + y * 5) as u8, (255 - x) as u8 ^ (y as u8).wrapping_mul(37), (x + y * 11) as u8]);
+        }
+        let path = std::env::temp_dir().join(format!("sanctum-panel-{}.png", std::process::id()));
+        crate::game_layouts::write_png(&path, w, h, &rgba).unwrap();
+        // read: blue, green, red, alpha
+        let read = imread(&path).unwrap();
+        assert_eq!((read.w, read.h, read.c), (w, h, 4));
+        assert!(read.data.chunks_exact(4).zip(rgba.chunks_exact(4)).all(|(p, q)| p == [q[2], q[1], q[0], q[3]]));
+        let (with, later) = (MapArt::load_with(&path, (w, h), true).unwrap(), MapArt::load(&path, (w, h)).unwrap());
+        // (the colours read later are read from the file again)
+        assert_eq!(with.bgr().data, later.bgr().data);
+        let _ = std::fs::remove_file(&path);
+        assert_eq!((&with.gray.data, &with.alpha.data), (&later.gray.data, &later.alpha.data));
+        let grey = cv::bgr2gray(&read);
+        for (i, p) in read.data.chunks_exact(4).enumerate() {
+            assert_eq!(with.bgr().data[i * 3..i * 3 + 3], [on_panel(p[0], p[3]), on_panel(p[1], p[3]), on_panel(p[2], p[3])], "pixel {i}");
+            assert_eq!((with.gray.data[i], with.alpha.data[i]), (on_panel(grey.data[i], p[3]), p[3]), "pixel {i}");
+        }
+        // every alpha is in the picture; a colour fully there is itself, one not there at all is the panel's
+        assert!((0..=255u8).all(|a| read.data.chunks_exact(4).any(|p| p[3] == a)));
+        assert!((0..=255u8).all(|c| (on_panel(c, 255), on_panel(c, 0)) == (c, 20)));
+        // a picture without alpha (three colours a pixel) is read the same way round
+        let rgb: Vec<u8> = rgba.chunks_exact(4).flat_map(|p| [p[0], p[1], p[2]]).collect();
+        {
+            let mut enc = png::Encoder::new(std::fs::File::create(&path).unwrap(), w as u32, h as u32);
+            enc.set_color(png::ColorType::Rgb);
+            enc.write_header().unwrap().write_image_data(&rgb).unwrap();
+        }
+        let read = imread(&path).unwrap();
+        let _ = std::fs::remove_file(&path);
+        assert!(read.c == 3 && read.data.chunks_exact(3).zip(rgb.chunks_exact(3)).all(|(p, q)| p == [q[2], q[1], q[0]]));
+    }
     use crate::cv2::tests::AS_BEFORE;
     use std::time::{Duration, Instant};
 

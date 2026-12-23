@@ -4,6 +4,15 @@ Each `## x.y.z` section is that version's patch notes: aLogs shows them (General
 the build puts them on the GitHub release. Write for players: what is different for them, not how it was done. Newest
 first; group under **New**, **Improved** and **Fixed**. The build fails when plugin.json's version has no section.
 
+## 1.0.24
+
+### New
+- **Maps from your own game:** Sanctum Helper now reads every Lost Sanctum and the island from the game installed on your PC and keeps them there, in all their colours (about 170 MB). They are always the maps your game has now, and nothing is downloaded. It does this by itself, in the background, once you have played Egg Heist with it and after each game update, between runs. The maps that come with Sanctum Helper are used until yours are built.
+
+### Improved
+- **The island's map is ready when you arrive:** it used to take a few seconds of work at the start of each run, and again each time you left a Sanctum, before you were found on the island. It now takes a fraction of a second and is done while the island loads.
+- **A Sanctum's map is read about eight times faster** when its layout becomes known.
+
 ## 1.0.23
 
 ### Improved

@@ -78,6 +78,17 @@ struct How {
     cover: Option<f64>,
 }
 
+/// `MEASURE_WORLD=<a folder of maps, as Assets is one>`: the walks are made on that folder's pictures and the minimaps
+/// drawn from them, while the trackers compare with ALOGS_SANCTUM_ASSETS' own. The game draws from its own art whatever
+/// maps the helper has: this is the maps that came with the helper (256 colours) against the game's (build.rs).
+fn world(art: Arc<MapArt>) -> Arc<MapArt> {
+    static KEPT: Mutex<Option<std::collections::HashMap<std::path::PathBuf, Arc<MapArt>>>> = Mutex::new(None);
+    let Ok(root) = std::env::var("MEASURE_WORLD") else { return art };
+    let path = std::path::Path::new(&root).join("maps").join(art.path().file_name().unwrap());
+    let mut kept = KEPT.lock().unwrap();
+    kept.get_or_insert_with(Default::default).entry(path.clone()).or_insert_with(|| Arc::new(MapArt::load_with(&path, art.pad(), true).expect("MEASURE_WORLD lacks a picture"))).clone()
+}
+
 /// The minimap the game would draw at a place of the art.
 fn drawn(art: &MapArt, at: P2, h: &How) -> Mat {
     let bgr = art.bgr();
@@ -303,7 +314,7 @@ fn cones() {
     let all = each(layouts.len(), |n| {
         let (l, mut r) = (&layouts[n], Rnd::new(n + 9000));
         let on_island = Some(l.number) == island;
-        let art = arts.get(l, 0).unwrap();
+        let art = world(arts.get(l, 0).unwrap());
         let (path, zoom) = if on_island {
             let (mut p, mut d) = ((3072.0, 2048.0), 40.0f64);
             ((0..3000).map(|_| { d += (r.f() - 0.5) * 10.0; p = (p.0 + d.to_radians().sin() * 1.2, p.1 - d.to_radians().cos() * 1.2); p }).collect(), exact::ISLAND)
@@ -378,6 +389,47 @@ fn cost() {
     time("the minimap cut out of it", 200, &mut |_| { std::hint::black_box(corner.roi(100, 60, 420, 420)); });
 }
 
+/// By hand: how long the island's tracker takes to say where the player is at the first look, with its art still to
+/// be read (as it was at the start of each run and after each Sanctum until 1.0.23), and with its art made ready
+/// ahead (as the engine does while the island loads, track.rs `prepare_island`). At the places a player arrives at:
+/// the Egg Boat's landings and the Sanctums' entrances. 4K.
+#[test]
+#[ignore]
+fn island_first_look() {
+    let Ok(dir) = std::env::var("ALOGS_SANCTUM_ASSETS") else { return };
+    let db = Arc::new(LayoutDb::load(std::path::Path::new(&dir)).unwrap());
+    let isl = db.island().unwrap().clone();
+    let ms = |t: Instant| t.elapsed().as_secs_f64() * 1000.0;
+    // the minimaps drawn from art read apart: the trackers' own is not read yet
+    let pictures: Vec<(P2, Mat)> = {
+        let world = MapArtCache::new(db.clone()).get(&isl, 0).unwrap();
+        isl.markers.iter().filter(|m| m.kind == "boat" || m.kind.starts_with("entrance")).map(|m| (m.img[0], m.img[1])).enumerate()
+            .map(|(k, p)| (p, drawn(&world, p, &How { zoom: exact::ISLAND, ui: 2.0, cone: 40.0 + 30.0 * k as f64, icons: vec![], behind: (150.0, k as i64), cover: None }))).collect()
+    };
+    let middle = |mut v: Vec<f64>| { v.sort_by(|a, b| a.partial_cmp(b).unwrap()); (v[0], v[v.len() / 2], v[v.len() - 1]) };
+    for ready in [false, true] {
+        let (mut first, mut ahead, mut right) = (vec![], vec![], 0);
+        for (at, mm) in &pictures {
+            let arts = Arc::new(MapArtCache::new(db.clone()));
+            let mut t = crate::vision::IslandTracker::new(arts.clone());
+            CLOCK.set(Some(1000.0));
+            if ready {
+                let begun = Instant::now();
+                let art = arts.get(&isl, 0).unwrap();
+                t.take_ready(Arc::new(exact::Small::new(&art.bgr())));
+                ahead.push(ms(begun));
+            }
+            let begun = Instant::now();
+            let said = t.locate(mm, &isl, 2.0, true);
+            first.push(ms(begun));
+            right += usize::from(said.is_some_and(|s| (s.0 - at.0).hypot(s.1 - at.1) < 12.0));
+        }
+        let (least, mid, most) = middle(first);
+        let made = if ready { let (a, b, c) = middle(ahead); format!("; made ready ahead in {a:.0} / {b:.0} / {c:.0} ms") } else { String::new() };
+        println!("the island's first look, {}: {least:.0} / {mid:.0} / {most:.0} ms (least, middle, most of {}), the place right in {right}{made}", if ready { "its art made ready ahead" } else { "its art still to be read" }, pictures.len());
+    }
+}
+
 /// What working out the layout costs as the engine runs it, on one thread at 4K: the candidates' colours read (ahead,
 /// during the loading screen), the first round (it reads every other layout's too), then rounds by the colours alone.
 #[test]
@@ -392,7 +444,7 @@ fn guess_cost() {
         let l = &candidates[0];
         let mut r = Rnd::new(1);
         let pictures: Vec<Mat> = {
-            let art = MapArtCache::new(db.clone()).get(l, 0).unwrap();
+            let art = world(MapArtCache::new(db.clone()).get(l, 0).unwrap());
             let path = walk(&art.floor_binary(), door(l).unwrap(), 31, 5.0 * 6.12 / 15.0, &mut r);
             path.iter().enumerate().map(|(k, p)| drawn(&art, *p, &How { zoom: exact::SANCTUM, ui: 2.0, cone: 50.0, icons: vec![], behind: (80.0, k as i64), cover: None })).collect()
         };
@@ -525,7 +577,7 @@ fn sanctums(db: &Arc<LayoutDb>, arts: &Arc<MapArtCache>) {
     let all = each(layouts.len() * walks * 2, |n| {
         let (l, floor) = &layouts[n / 2 % layouts.len()];
         let mut r = Rnd::new(n);
-        let Some(art) = arts.get(l, *floor) else { return (n % 2, l.number, *floor, [Tally::default(), Tally::default()], [Count::default(); 2], vec![], [0; 5]) };
+        let Some(art) = arts.get(l, *floor).map(world) else { return (n % 2, l.number, *floor, [Tally::default(), Tally::default()], [Count::default(); 2], vec![], [0; 5]) };
         let from = start(l, &art, *floor, &mut r);
         // 6 and 12 m a second (6.12 px a metre)
         let path = walk(&art.floor_binary(), from, seconds * 15, [36.7, 73.4][n % 2] / 15.0, &mut r);
@@ -671,7 +723,7 @@ fn found(db: &Arc<LayoutDb>, arts: &Arc<MapArtCache>) {
         let (l, floor) = &layouts[n];
         let mut r = Rnd::new(n + 40_000);
         let mut out = vec![];
-        let Some(art) = arts.get(l, *floor) else { return (l.number, out) };
+        let Some(art) = arts.get(l, *floor).map(world) else { return (l.number, out) };
         let from = start(l, &art, *floor, &mut r);
         let path = walk(&art.floor_binary(), from, places * 40 + 8, 36.7 / 15.0, &mut r);
         let icons = marks(&path, &mut r);
@@ -732,7 +784,7 @@ fn portals(db: &Arc<LayoutDb>, arts: &Arc<MapArtCache>) {
     let all = each(layouts.len(), |n| {
         let l = &layouts[n];
         let mut r = Rnd::new(n + 70_000);
-        let art = arts.get(l, 0).unwrap();
+        let art = world(arts.get(l, 0).unwrap());
         let spots = |kind: &str| -> Vec<P2> { l.markers.iter().filter(|m| m.kind == kind).map(|m| (m.img[0], m.img[1])).collect() };
         let (ins, outs) = (spots("key_portal"), spots("key_exit"));
         // (seconds until right again, wrong looks) for each jump
@@ -795,7 +847,7 @@ fn portals(db: &Arc<LayoutDb>, arts: &Arc<MapArtCache>) {
 fn margins(db: &Arc<LayoutDb>, arts: &Arc<MapArtCache>) {
     let levels: Vec<(Layout, usize)> = db.candidates(None).into_iter().flat_map(|l| (0..LayoutDb::floor_count(l)).map(move |f| (l.clone(), f))).collect();
     let Some(isl) = db.island().cloned() else { return };
-    let island = arts.get(&isl, 0).unwrap();
+    let island = world(arts.get(&isl, 0).unwrap());
     let (sheet, small) = (exact::Sheet::whole(island.bgr()), exact::Small::new(&island.bgr()));
     let spots: Vec<P2> = isl.markers.iter().map(|m| (m.img[0], m.img[1])).collect();
     let places = number("MEASURE_PLACES", 12);
@@ -806,7 +858,7 @@ fn margins(db: &Arc<LayoutDb>, arts: &Arc<MapArtCache>) {
         let mut out: Vec<(&str, bool, exact::Found)> = vec![];
         let whole = |s: &exact::Sheet, look: &exact::Look| look.search_around(s, (1024.0 * s.size, 1024.0 * s.size), (1100.0 * s.size) as i32);
         if let Some((l, floor)) = levels.get(n) {
-            let Some(art) = arts.get(l, *floor) else { return out };
+            let Some(art) = arts.get(l, *floor).map(world) else { return out };
             let from = start(l, &art, *floor, &mut r);
             let path = walk(&art.floor_binary(), from, places * 40, 36.7 / 15.0, &mut r);
             let icons = marks(&path, &mut r);
@@ -882,7 +934,7 @@ fn margins(db: &Arc<LayoutDb>, arts: &Arc<MapArtCache>) {
 /// Over the island: followed, and found anew.
 fn island(db: &Arc<LayoutDb>, arts: &Arc<MapArtCache>) {
     let Some(isl) = db.island().cloned() else { return };
-    let art = arts.get(&isl, 0).unwrap();
+    let art = world(arts.get(&isl, 0).unwrap());
     let (walks, seconds) = (number("MEASURE_WALKS", 1) * 24, number("MEASURE_SECONDS", 30));
     let shapes = number("MEASURE_SHAPES", 0) > 0;
     println!("on the island{}: {walks} walks at a run and at a ride, {seconds} s, set {}", if hard() { ", hard" } else { "" }, number("MEASURE_SET", 0));
@@ -1072,7 +1124,7 @@ fn rounds(db: &Arc<LayoutDb>, arts: &Arc<MapArtCache>) {
         let lines = each(pool.len() * walks, |n| {
             let l = &pool[n % pool.len()];
             let mut r = Rnd::new(n + 20_000);
-            let art = arts.get(l, 0).unwrap();
+            let art = world(arts.get(l, 0).unwrap());
             let door = |l: &Layout| l.orange().map(|o| (o.img[0], o.img[1]));
             let Some(start) = door(l) else { return String::new() };
             // MEASURE_BUNDLES=1: only the Sanctums of the bundle the game's log would name for this one
@@ -1145,7 +1197,7 @@ fn known(db: &Arc<LayoutDb>, arts: &Arc<MapArtCache>) {
         let all = each(pool.len() * walks, |n| {
             let l = &pool[n % pool.len()];
             let mut r = Rnd::new(n + 20_000);
-            let art = arts.get(l, 0).unwrap();
+            let art = world(arts.get(l, 0).unwrap());
             let door = |l: &Layout| l.orange().map(|o| (o.img[0], o.img[1]));
             let Some(start) = door(l) else { return (l.number, 0, -1.0, 0, 0) };
             let (candidates, beside) = narrowed(db, levels.as_ref(), l, &pool);
@@ -1242,7 +1294,7 @@ fn guesses(db: &Arc<LayoutDb>, arts: &Arc<MapArtCache>) {
             let rest: Vec<Layout> = db.candidates(None).into_iter().filter(|l| !candidates.iter().any(|c| c.number == l.number)).cloned().collect();
             let l = &rest[n * 7 % rest.len()];
             let mut r = Rnd::new(n + 30_000);
-            let art = arts.get(l, 0).unwrap();
+            let art = world(arts.get(l, 0).unwrap());
             let door = |l: &Layout| l.orange().map(|o| (o.img[0], o.img[1]));
             let path = walk(&art.floor_binary(), door(l).unwrap(), 17, 5.0 * 6.12 * 0.6, &mut r);
             let live: Vec<(i64, Layout, Guess)> = candidates.iter().map(|l| {
@@ -1274,7 +1326,7 @@ fn guesses(db: &Arc<LayoutDb>, arts: &Arc<MapArtCache>) {
         let all = each(candidates.len() * walks, |n| {
             let l = &candidates[n % candidates.len()];
             let mut r = Rnd::new(n + 20_000);
-            let art = arts.get(l, 0).unwrap();
+            let art = world(arts.get(l, 0).unwrap());
             let Some(start) = l.orange().map(|d| (d.img[0], d.img[1])) else { return (l.number, [(0, 0), (0, 0)], [0.0; 2], [0; 6]) };
             // 5 m a second, with stops to open chests
             let path = walk(&art.floor_binary(), start, ROUNDS, 5.0 * 6.12 * 0.6, &mut r);

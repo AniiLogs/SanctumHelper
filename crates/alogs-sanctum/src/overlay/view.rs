@@ -290,12 +290,22 @@ impl OverlayView {
         if let Some(p) = self.images.get(&(l.number, floor)) {
             return Some(p.clone());
         }
-        let mut m = vision::imread(&self.db.floor_path(l, floor))?;
-        if l.is_island() && m.w > 1 {
-            let w = (l.image_size.first().copied().unwrap_or(m.w as i64) / 2).max(1) as usize;
-            let h = ((m.h as f64) * w as f64 / m.w as f64).round().max(1.0) as usize;
-            m = cv::resize(&m, w, h, 0.0, 0.0, Interp::Area);
-        }
+        let path = self.db.floor_path(l, floor);
+        // (the island at half size: a build from the game keeps it ready beside the picture, build.rs `half_size`: the
+        // same pixels as shrinking the picture here, without reading its 25 million first)
+        let ready = if l.is_island() { vision::imread(&crate::build::half_path(&path)).filter(|m| m.c == 4 && m.w as i64 == (l.image_size.first().copied().unwrap_or(0) / 2).max(1)) } else { None };
+        let m = match ready {
+            Some(m) => m,
+            None => {
+                let mut m = vision::imread(&path)?;
+                if l.is_island() && m.w > 1 {
+                    let w = (l.image_size.first().copied().unwrap_or(m.w as i64) / 2).max(1) as usize;
+                    let h = ((m.h as f64) * w as f64 / m.w as f64).round().max(1.0) as usize;
+                    m = cv::resize(&m, w, h, 0.0, 0.0, Interp::Area);
+                }
+                m
+            }
+        };
         let p = Arc::new(to_pixmap(&m)?);
         self.forget(l.number, false);
         self.images.insert((l.number, floor), p.clone());
