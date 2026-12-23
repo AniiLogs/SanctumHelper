@@ -91,14 +91,64 @@ impl Sheet {
         let drawn = SANCTUM;
         // each pixel the mean of what it covers, the art only: no dark of the empty parts at the rooms' edges
         let (w, h) = ((art.w as f64 * drawn) as usize, (art.h as f64 * drawn) as usize);
-        let spans = |n: usize, most: usize| -> Vec<(usize, Vec<u32>)> {
-            (0..n).map(|i| {
-                let (from, to) = (i as f64 / drawn, (i + 1) as f64 / drawn);
-                let first = from as usize;
-                (first, (first..(to.ceil() as usize).min(most)).map(|k| (((k as f64 + 1.0).min(to) - (k as f64).max(from)) * 64.0).round() as u32).collect())
-            }).collect()
-        };
-        let (xs, ys) = (spans(w, art.w), spans(h, art.h));
+        let (xs, ys) = (spans(w, art.w, drawn), spans(h, art.h, drawn));
+        // Most of a Sanctum's picture is empty. Where each of its rows has art (a pixel that counts: alpha 128 and
+        // up) is found once; and for each pixel of a row, the first and the last of the sheet's columns it is part of
+        // (the columns lie side by side from the left; the last pixels of a row can be part of none). A row then
+        // only goes over the columns its art reaches: to the others it would add nothing.
+        let reach: Vec<Option<(usize, usize)>> = art.data.chunks_exact(art.w.max(1) * 4).map(|row| {
+            let first = row.chunks_exact(4).position(|p| p[3] >= 128)?;
+            Some((first, row.chunks_exact(4).rposition(|p| p[3] >= 128)?))
+        }).collect();
+        let covered = xs.last().map_or(0, |(x0, across)| x0 + across.len());
+        let (mut first_of, mut last_of) = (vec![usize::MAX; covered], vec![0usize; covered]);
+        for (i, (x0, across)) in xs.iter().enumerate() {
+            for x in *x0..*x0 + across.len() {
+                first_of[x] = first_of[x].min(i);
+                last_of[x] = i;
+            }
+        }
+        let mut data = vec![0u8; w * h * 4];
+        let mut rows = vec![[0u32; 4]; w];
+        for (out, (y0, down)) in data.chunks_exact_mut(w * 4).zip(&ys) {
+            rows.fill([0; 4]);
+            let (mut whole, mut any) = (0, false);
+            for (y, wy) in (*y0..).zip(down) {
+                whole += wy;
+                let Some((from, to)) = reach[y].filter(|r| r.0 < covered) else { continue };
+                let (a, b) = (first_of[from], last_of[to.min(covered - 1)]);
+                any = true;
+                let row = &art.data[y * art.w * 4..][..art.w * 4];
+                for (sum, (x0, across)) in rows[a..=b].iter_mut().zip(&xs[a..=b]) {
+                    for (x, wx) in (*x0..).zip(across) {
+                        let p = &row[x * 4..][..4];
+                        let part = wy * wx * u32::from(p[3] >= 128);
+                        (0..3).for_each(|c| sum[c] += part * u32::from(p[c]));
+                        sum[3] += part;
+                    }
+                }
+            }
+            if !any {
+                continue;
+            }
+            for ((o, sum), (_, across)) in out.chunks_exact_mut(4).zip(&rows).zip(&xs) {
+                if sum[3] > 0 {
+                    (0..3).for_each(|c| o[c] = (sum[c] / sum[3]) as u8);
+                    // a pixel counts as the art's when nearly all of it is: the rest is a mix with what shows through
+                    let share = f64::from(sum[3]) / f64::from(whole * across.iter().sum::<u32>());
+                    o[3] = if share > 0.92 { 255 } else if share < 0.08 { 0 } else { 128 };
+                }
+            }
+        }
+        Sheet { w, h, art: Art::Parts(data), size: drawn, blocks: std::sync::OnceLock::new() }
+    }
+
+    /// The same, every row of the picture gone over whole: as it was made until 1.0.23, kept to compare with.
+    #[cfg(test)]
+    pub fn sanctum_plain(art: &Mat) -> Sheet {
+        let drawn = SANCTUM;
+        let (w, h) = ((art.w as f64 * drawn) as usize, (art.h as f64 * drawn) as usize);
+        let (xs, ys) = (spans(w, art.w, drawn), spans(h, art.h, drawn));
         let mut data = vec![0u8; w * h * 4];
         let mut rows = vec![[0u32; 4]; w];
         for (out, (y0, down)) in data.chunks_exact_mut(w * 4).zip(&ys) {
@@ -122,7 +172,6 @@ impl Sheet {
             for ((o, sum), (_, across)) in out.chunks_exact_mut(4).zip(&rows).zip(&xs) {
                 if sum[3] > 0 {
                     (0..3).for_each(|c| o[c] = (sum[c] / sum[3]) as u8);
-                    // a pixel counts as the art's when nearly all of it is: the rest is a mix with what shows through
                     let share = f64::from(sum[3]) / f64::from(whole * across.iter().sum::<u32>());
                     o[3] = if share > 0.92 { 255 } else if share < 0.08 { 0 } else { 128 };
                 }
@@ -130,6 +179,25 @@ impl Sheet {
         }
         Sheet { w, h, art: Art::Parts(data), size: drawn, blocks: std::sync::OnceLock::new() }
     }
+
+    /// Its colours and where it has any (BGRA), for comparing two sheets.
+    #[cfg(test)]
+    pub fn parts(&self) -> (usize, usize, &[u8]) {
+        match &self.art {
+            Art::Parts(d) => (self.w, self.h, d),
+            Art::Whole(m) => (self.w, self.h, &m.data),
+        }
+    }
+}
+
+/// What each of `n` pixels of a sheet covers of a picture `most` wide drawn at `drawn` times its size: the first
+/// pixel of the picture it covers, and how much of each it covers from there on (64 for a whole one).
+fn spans(n: usize, most: usize, drawn: f64) -> Vec<(usize, Vec<u32>)> {
+    (0..n).map(|i| {
+        let (from, to) = (i as f64 / drawn, (i + 1) as f64 / drawn);
+        let first = from as usize;
+        (first, (first..(to.ceil() as usize).min(most)).map(|k| (((k as f64 + 1.0).min(to) - (k as f64).max(from)) * 64.0).round() as u32).collect())
+    }).collect()
 }
 
 /// How the art's colours (BGR) look on the minimap: `gain` of them and a veil over them. A screen or a capture that
@@ -1721,6 +1789,76 @@ pub fn cone_white(d: f64, off: f64) -> f64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A made-up picture: rooms of every kind of pixel on an empty sheet (counted, half there, barely there), some
+    /// reaching the picture's edges, rows with nothing that counts in between.
+    fn rooms_on_a_sheet(w: usize, h: usize, mut seed: u64) -> Mat {
+        let mut next = |n: usize| {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            ((seed >> 33) as usize) % n.max(1)
+        };
+        let mut art = Mat::new(w, h, 4);
+        for _ in 0..7 {
+            let (x0, y0) = (next(w), next(h));
+            let (x1, y1) = ((x0 + 3 + next(w / 3)).min(w), (y0 + 3 + next(h / 3)).min(h));
+            for y in y0..y1 {
+                for x in x0..x1 {
+                    let alpha = [255, 254, 255, 200, 128, 127, 90, 1, 0][next(9)];
+                    art.data[(y * w + x) * 4..][..4].copy_from_slice(&[next(256) as u8, next(256) as u8, next(256) as u8, alpha]);
+                }
+            }
+        }
+        // the corners too: the last pixels of a row are part of none of a sheet's columns
+        for (x, y) in [(0, 0), (w - 1, 0), (0, h - 1), (w - 1, h - 1)] {
+            art.data[(y * w + x) * 4..][..4].copy_from_slice(&[10, 200, 90, 255]);
+        }
+        art
+    }
+
+    #[test]
+    fn a_sheet_made_by_the_rows_art_alone_is_the_sheet_made_by_whole_rows() {
+        for (k, (w, h)) in [(400, 300), (331, 257), (64, 64), (5, 7), (2, 2), (2048, 257), (203, 1792)].into_iter().enumerate() {
+            for seed in 0..4 {
+                let art = rooms_on_a_sheet(w, h, (k * 10 + seed) as u64);
+                assert!(Sheet::sanctum(&art).parts() == Sheet::sanctum_plain(&art).parts(), "{w} x {h}, picture {seed}");
+            }
+        }
+        // nothing on it at all, everything on it, and nothing that counts
+        for alpha in [0u8, 255, 127] {
+            let mut art = Mat::new(120, 90, 4);
+            art.data.chunks_exact_mut(4).enumerate().for_each(|(i, p)| p.copy_from_slice(&[(i % 251) as u8, (i % 13 * 19) as u8, (i % 7 * 36) as u8, alpha]));
+            assert!(Sheet::sanctum(&art).parts() == Sheet::sanctum_plain(&art).parts(), "alpha {alpha}");
+        }
+    }
+
+    /// By hand, with the maps (`ALOGS_SANCTUM_ASSETS`, as for measure.rs; `ALOGS_SANCTUM_GAME_MAPS` for a build from
+    /// the game beside them): every floor's sheet is the same made either way, and how long each way takes.
+    #[test]
+    #[ignore]
+    fn every_floors_sheet_is_the_same_made_either_way() {
+        let Ok(assets) = std::env::var("ALOGS_SANCTUM_ASSETS") else { return };
+        for root in std::iter::once(assets).chain(std::env::var("ALOGS_SANCTUM_GAME_MAPS").ok()) {
+            let (mut floors, mut fast, mut plain) = (0, 0.0, 0.0);
+            let mut all: Vec<std::path::PathBuf> = std::fs::read_dir(std::path::Path::new(&root).join("maps")).unwrap().flatten().map(|e| e.path()).collect();
+            all.sort();
+            for path in all.iter().filter(|p| p.extension().is_some_and(|x| x == "png") && !p.to_string_lossy().contains("3005")) {
+                let art = crate::vision::imread(path).unwrap();
+                if art.c != 4 {
+                    continue;
+                }
+                let t = std::time::Instant::now();
+                let a = Sheet::sanctum(&art);
+                fast += t.elapsed().as_secs_f64();
+                let t = std::time::Instant::now();
+                let b = Sheet::sanctum_plain(&art);
+                plain += t.elapsed().as_secs_f64();
+                assert!(a.parts() == b.parts(), "{}", path.display());
+                floors += 1;
+            }
+            println!("{floors} floors of {root}: every sheet the same; {:.1} ms a floor by the rows' art alone, {:.1} ms by whole rows", fast * 1000.0 / floors as f64, plain * 1000.0 / floors as f64);
+            assert!(floors > 80);
+        }
+    }
 
     #[test]
     fn both_ways_at_once_choose_the_places_each_way_chose() {
