@@ -407,6 +407,8 @@ pub struct Core {
     /// The game left the front: the island tracker forgets its last whole-island search before the next one.
     pub forget_island_searches: bool,
     pub island_search_run: Option<String>,
+    /// The island's art being made ready ahead of the first look at its minimap (track.rs `prepare_island`).
+    pub island_ready: Option<JoinHandle<()>>,
     pub portal_icon: Option<Option<Mat>>,
     /// The blue door the paths last said a portal icon is (portal_path.rs), and when; when they were last compared.
     pub portal_door: Option<(P2, Instant)>,
@@ -675,14 +677,19 @@ impl Core {
         self.island_door = None;
         self.island_door_kind = None;
         places::RunPlaces::forget();
+        // The island's art is the same for every run: it stays while the game's log has the player on the island (a
+        // new run begins there, and letting it go here had it read again at once).
+        let island = Some(self.game_log_place()).filter(|p| *p == Place::Island).and(self.db.island().map(|l| l.number));
         {
             let mut t = self.island_tracker();
             t.reset();
-            t.release();
+            if island.is_none() {
+                t.release();
+            }
         }
         self.clear_guesses();
         self.end_preload(None);
-        self.release_maps(|_| false);
+        self.release_maps(move |n| Some(n) == island);
         {
             let mut s = self.settings_mut();
             s.run_layout = 0;
@@ -1142,6 +1149,7 @@ impl Engine {
             paths_fix_at: None,
             forget_island_searches: false,
             island_search_run: None,
+            island_ready: None,
             portal_icon: None,
             portal_door: None,
             portal_paths_at: None,

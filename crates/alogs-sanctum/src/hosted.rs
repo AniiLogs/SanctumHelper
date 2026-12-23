@@ -316,6 +316,8 @@ impl Hosted {
         let info = json!({
             "version": env!("CARGO_PKG_VERSION"),
             "gameDataVersion": db.game_data_version,
+            // the game's build the maps in use were built from on this PC (build.rs), or null: the ones that came with it
+            "mapsFromGame": db.from_game,
             "dev": [],
             "difficulties": db.difficulties.iter().map(|d| json!({"value": d, "name": lang::difficulty(Some(d))})).collect::<Vec<_>>(),
             "styles": MINI_MAP_STYLES.iter().map(|m| json!({"value": m.0, "name": lang::t(m.1), "description": lang::t(m.2)})).collect::<Vec<_>>(),

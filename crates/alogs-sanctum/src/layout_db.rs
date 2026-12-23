@@ -203,6 +203,10 @@ pub struct LayoutDb {
     /// ...and the difficulties whose pools name each of them (none known: any of them).
     #[serde(skip)]
     pub unmapped_in: Vec<(i64, Vec<String>)>,
+    /// The game's build these maps were built from on this PC (build.rs), when they are: None, they are the ones
+    /// that came with the helper.
+    #[serde(skip)]
+    pub from_game: Option<String>,
 }
 
 impl LayoutDb {
@@ -234,6 +238,32 @@ impl LayoutDb {
         self.unmapped = found.unmapped.into_iter().map(|u| u.0).filter(|s| self.by_scene(*s).is_none()).collect();
         self.unmapped_in = found.unmapped_in.into_iter().filter(|u| self.unmapped.contains(&u.0)).collect();
         added
+    }
+
+    /// Takes in the maps built from the installed game (build.rs): each in place of the one of its scene that came with
+    /// the helper, the others added. Returns how many it put in place of one and how many it added.
+    pub fn take_from_game(&mut self, built: &crate::build::Kept) -> Result<(usize, usize), String> {
+        let theirs = LayoutDb::load(&built.root)?;
+        let (mut replaced, mut added) = (0, 0);
+        for mut l in theirs.layouts {
+            l.root = Some(built.root.clone());
+            if let Some(at) = self.layouts.iter().position(|x| x.scene == l.scene && x.is_island() == l.is_island()) {
+                self.layouts[at] = l;
+                replaced += 1;
+            } else {
+                // (before the island, which is last)
+                let at = self.layouts.iter().position(Layout::is_island).unwrap_or(self.layouts.len());
+                self.layouts.insert(at, l);
+                added += 1;
+            }
+        }
+        if !theirs.game_data_version.is_empty() {
+            self.game_data_version = theirs.game_data_version;
+        }
+        self.from_game = Some(built.version.clone());
+        self.unmapped = built.unmapped.iter().map(|u| u.0).filter(|s| self.by_scene(*s).is_none()).collect();
+        self.unmapped_in = built.unmapped_in.iter().filter(|u| self.unmapped.contains(&u.0)).cloned().collect();
+        Ok((replaced, added))
     }
 
     /// Do the game's pools name a Sanctum with no map here that a player on `difficulty` (None: any) can be in?

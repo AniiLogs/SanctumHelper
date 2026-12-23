@@ -687,6 +687,32 @@ impl Core {
         step
     }
 
+    /// The island's art read, and what a search of all of it needs worked out, ahead of the first look at its minimap:
+    /// by a thread of its own behind the others, as the game's log says the island is loading (a loading screen of
+    /// seconds). Read at the first look instead, the island's tracker said no place for as long as it took (seconds
+    /// until 1.0.23, at the start of each run and again on the way out of each Sanctum).
+    pub fn prepare_island(&mut self) {
+        if self.island_ready.as_ref().is_some_and(|h| !h.is_finished()) || !self.settings().island_map {
+            return;
+        }
+        let Some(isl) = self.db.island().cloned() else { return };
+        let (arts, tracker) = (self.arts.clone(), self.island_tracker.clone());
+        self.island_ready = Some(std::thread::spawn(move || {
+            super::steps_behind();
+            let begun = Instant::now();
+            let Some(art) = arts.get(&isl, 0) else { return };
+            let colours = art.bgr();
+            if !tracker.lock().unwrap().is_ready() {
+                let all = std::sync::Arc::new(crate::exact::Small::new(&colours));
+                tracker.lock().unwrap().take_ready(all);
+            }
+            // (said when there was something to read: it stays ready while the player is on the island)
+            if begun.elapsed() > Duration::from_millis(20) {
+                crate::log::write(&format!("island: its map made ready in {:.2} s, ahead of the first look", begun.elapsed().as_secs_f64()));
+            }
+        }));
+    }
+
     pub fn on_game_log_changed(&mut self, place: Place, new_run: bool) {
         crate::log::write(&format!("game log: {place:?}{}", if new_run { " (new run)" } else { "" }));
         let forced = self.settings().forced_layout;
@@ -719,6 +745,7 @@ impl Core {
                 self.place_vote.left_island();
             }
             Place::Island => {
+                self.prepare_island();
                 self.inside_streak = 0;
                 self.outside_streak = self.outside_streak.max(3);
                 // the player arrives somewhere known: out of the blue door at an exit portal, or at a boat landing

@@ -47,8 +47,16 @@ To uninstall, use Windows **Settings → Apps → Installed apps → Sanctum Hel
   game's Baked Global Illumination on, the log names the Sanctum itself; with the full map open, its door icons do.
 - **Full-map overlay:** with the map open (M), hold **Left Ctrl** (or a mouse side button, or a
   controller button) to line the whole layout up on the game's map.
+- **Maps from your own game:** Sanctum Helper reads every Lost Sanctum and the island from the game installed on your
+  PC (its tables and its map pictures, in all their colours) and keeps them in its own folder
+  (`%LOCALAPPDATA%\SanctumHelper\game-maps`, about 170 MB). It does this by itself, behind everything else on the PC,
+  once you have played Egg Heist with it and after each game update (between runs, never during one), and uses them
+  from then on: the maps as your game has them now, whatever came with Sanctum Helper. **Build maps** on its page in aLogs (General) does it at once, on all but one of
+  your processors, and is **Rebuild maps** once they are built. Read only; nothing is downloaded and nothing leaves
+  your PC. Until yours are built, and whenever the game's files can't be read, the maps that come with Sanctum Helper
+  are used.
 - **New Sanctums:** when the game adds a Sanctum before Sanctum Helper has its map, the map is built from your own
-  game files the next time Sanctum Helper starts (read only; nothing leaves your PC).
+  game files as Sanctum Helper starts.
 - **Where you are:** read from the minimap by the map's own colours. A place is shown only while what the minimap
   shows pins it down; half way along a bare corridor or out on open water, where the picture fits as well a few steps
   on, your arrow turns faint after a moment and the on-screen map goes after a few seconds, instead of guessing.
@@ -77,8 +85,8 @@ language's text recognition installed in Windows (Settings → Time & language �
 ## Fair play
 
 - It only **looks at screen pixels**, the same way a screenshot or streaming tool does. It
-  never reads or writes the game's memory, never injects anything and never touches the
-  game's files.
+  never reads or writes the game's memory, never injects anything and never changes the
+  game's files (it reads its maps from them, and nothing else).
 - It can read the game's own text log (`Player.log`) to know at once when you step out to the
   island or back into the Sanctum. That's read-only and can be turned off.
 - The overlay is click-through and never takes focus from the game.
