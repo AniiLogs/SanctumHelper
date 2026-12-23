@@ -15,5 +15,14 @@
   "default": true,
   "opt_in": false,
   "log": "sanctum",
-  "about": "The Egg Heist companion: the Lost Sanctum's layout on your map, nests, key rooms and where you are."
+  "about": "The Egg Heist companion: the Lost Sanctum's layout on your map, nests, key rooms and where you are.",
+  "features": [
+    "Finds which Lost Sanctum you're in and shows its whole layout, rooms still under fog included",
+    "Marks egg-nest spots, key rooms and their doors, and the Limited-Time Challenge room",
+    "Follows you on a map over the game: corner map, round minimap, radar, compass strip or see-through",
+    "Lines the whole layout up on the game's full map while you hold a key",
+    "Switches to the island outside, with Sanctum entrances and possible Egg Boat spots",
+    "Opens as a live map in a browser, on this PC or on a phone or tablet on your network",
+    "Builds its maps from your own installed game"
+  ]
 }
