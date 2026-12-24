@@ -1379,6 +1379,15 @@ pub struct IslandTracker {
     pub colours: bool,
 }
 
+/// On the island a place pinned look after look stays pinned while the ground holds it by this many times what pins
+/// one anew (exact::Pins::follows_keeping). Over the shallows between the islands the art holds a place by a little
+/// less than it must, on and off from look to look: the place was right each time, yet it went unsure and sure again,
+/// and once unsure for a moment it was looked for anew. Chosen on measure.rs `island_looks` and `island`, sets 0 to 2
+/// and 9 (and with the minimap drawn a little otherwise than exact.rs takes the game to draw it), then held against
+/// sets 7 and 8: no wrong place. Below 0.5 nothing more is told: a place then no longer stands alone
+/// (exact::Look::alone).
+const ISLAND_KEEPS: f64 = 0.5;
+
 const I_SEARCH_WORK: f64 = 0.35;
 const I_TRACK_WORK: f64 = 0.7;
 
@@ -1509,8 +1518,9 @@ impl IslandTracker {
         let pred = (last.0 + self.vel.0 * gap, last.1 + self.vel.1 * gap);
         let wide = (10.0 + 200.0 * gap) as i32;
         if !self.pins.sought && since < exact::BLIND && wide <= 40 {
-            let mut fit = look.expected(&sheet, pred, wide);
-            if self.pins.follows(&look, &sheet, &fit, pred, t) {
+            // (pinned at the look before, the player is a step from where they are expected: looked for there first)
+            let mut fit = if self.pins.following() { look.expected_on(&sheet, pred, wide) } else { look.expected(&sheet, pred, wide) };
+            if self.pins.follows_keeping(&look, &sheet, &fit, pred, t, exact::limit("TUNE_ISLAND_KEEPS", ISLAND_KEEPS)) {
                 let moved = self.doubts.better(&look, &sheet, &fit, 160, t);
                 if let Some(b) = moved {
                     fit = b;

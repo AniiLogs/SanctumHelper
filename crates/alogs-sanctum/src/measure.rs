@@ -21,6 +21,11 @@ fn number(k: &str, usual: usize) -> usize {
     std::env::var(k).ok().and_then(|v| v.parse().ok()).unwrap_or(usual)
 }
 
+/// A number that may be below nothing.
+fn signed(k: &str, usual: i64) -> i64 {
+    std::env::var(k).ok().and_then(|v| v.parse().ok()).unwrap_or(usual)
+}
+
 /// `MEASURE_SET`: other walks and places altogether. Limits are chosen on sets 0 to 2 and checked on set 9.
 fn set() -> usize {
     number("MEASURE_SET", 0) * 1_000_003
@@ -98,6 +103,12 @@ fn drawn(art: &MapArt, at: P2, h: &How) -> Mat {
     let mut mm = Mat::new(side, side, 3);
     // how far real pictures are off the art by themselves: by 2 at 4K, by 4 in small ones (MEASURE_GRAIN)
     let grain = number("MEASURE_GRAIN", 8) as f64;
+    // the game drawing it a little otherwise than exact.rs takes it to: the veil brighter or darker by hundredths of
+    // a level (MEASURE_VEIL), the art's share in thousandths (MEASURE_GAIN, 700), the minimap larger or smaller in
+    // thousandths (MEASURE_SIZE, 1000). A limit must not give wrong places when it does. (Left alone, the picture is
+    // the same to the last bit as it ever was.)
+    let (veil, more) = (signed("MEASURE_VEIL", 0) as f64 / 100.0, number("MEASURE_GAIN", 700) as f64 / 1000.0 - 0.70);
+    let by = match number("MEASURE_SIZE", 1000) { 1000 => by, size => by * size as f64 / 1000.0 };
     // the art shrunk: the mean of four spots in what a pixel covers
     let spots: &[(f64, f64)] = if by < 1.0 { &[(-0.25, -0.25), (0.25, -0.25), (-0.25, 0.25), (0.25, 0.25)] } else { &[(0.0, 0.0)] };
     for (i, out) in mm.data.chunks_exact_mut(3).enumerate() {
@@ -123,7 +134,7 @@ fn drawn(art: &MapArt, at: P2, h: &How) -> Mat {
         let covered = d > 0.2 && h.cover.is_some_and(|c| ((dx.atan2(-dy).to_degrees() - c + 540.0).rem_euclid(360.0) - 180.0).abs() < 45.0);
         for (k, o) in out.iter_mut().enumerate() {
             let scene = h.behind.0 * (1.0 + 0.5 * noise(dx / 40.0 / h.ui, dy / 40.0 / h.ui, h.behind.1 + k as i64)) + 20.0 * noise(dx / 7.0 / h.ui, dy / 7.0 / h.ui, h.behind.1 + 9);
-            let map = if a > 0.001 { 0.70 * (c[k] / a + grain * noise(gx * h.zoom / 1.5, gy * h.zoom / 1.5, k as i64)) + [54.5, 50.5, 50.5][k] } else { 0.0 };
+            let map = if a > 0.001 { 0.70 * (c[k] / a + grain * noise(gx * h.zoom / 1.5, gy * h.zoom / 1.5, k as i64)) + more * (c[k] / a) + [54.5, 50.5, 50.5][k] + veil } else { 0.0 };
             let v = map * a * edge + scene * (1.0 - a * edge);
             let v = icon.map_or(v, |i| i.1[k]);
             let v = if covered { [118.0, 104.0, 96.0][k] + 6.0 * noise(dx / 9.0 / h.ui, dy / 9.0 / h.ui, 77) } else { v };
@@ -427,6 +438,238 @@ fn island_first_look() {
         let (least, mid, most) = middle(first);
         let made = if ready { let (a, b, c) = middle(ahead); format!("; made ready ahead in {a:.0} / {b:.0} / {c:.0} ms") } else { String::new() };
         println!("the island's first look, {}: {least:.0} / {mid:.0} / {most:.0} ms (least, middle, most of {}), the place right in {right}{made}", if ready { "its art made ready ahead" } else { "its art still to be read" }, pictures.len());
+    }
+}
+
+/// The ways players take on the island: from each landing of the Egg Boat to the Sanctum entrances near it and back,
+/// as the places in players' own logs lie (46 reports, 1,000 visits, versions up to 1.0.17: a visit lasts 21 s and goes
+/// 84 m in the middle; nine places in ten are within 82 m of a landing, an entrance or a named place, 99 in 100 within
+/// 198 m; 3 in 100 have little but water around them, 80 m off the nearest landing in the middle: those the ways here
+/// leave out, `island`'s walks have plenty). Each way: where the player is at each look (15 a second), at `pace` art
+/// pixels a look, with a stop on the way and a little wandering to the side.
+fn ways(isl: &Layout, n: usize, pace: f64) -> Vec<P2> {
+    let spots = |kind: &str| -> Vec<P2> { isl.markers.iter().filter(|m| m.kind.starts_with(kind)).map(|m| (m.img[0], m.img[1])).collect() };
+    let (boats, doors) = (spots("boat"), spots("entrance"));
+    let mut r = Rnd::new(n + 77_000);
+    let from = boats[n % boats.len()];
+    // one of the three entrances nearest that landing; every other way the other way round
+    let mut near = doors.clone();
+    near.sort_by(|a, b| (a.0 - from.0).hypot(a.1 - from.1).total_cmp(&(b.0 - from.0).hypot(b.1 - from.1)));
+    let to = near[(n / boats.len()) % 3.min(near.len())];
+    let (from, to) = if (n / (boats.len() * 3)) % 2 == 0 { (from, to) } else { (to, from) };
+    let far = (to.0 - from.0).hypot(to.1 - from.1).max(1.0);
+    let (ux, uy) = ((to.0 - from.0) / far, (to.1 - from.1) / far);
+    let stop_at = far * (0.2 + 0.6 * r.f());
+    let (mut gone, mut side, mut drift, mut out) = (0.0, 0.0, 0.0f64, vec![]);
+    let mut stopped = 0;
+    while gone < far && out.len() < 15 * 120 {
+        if gone >= stop_at && stopped < 30 {
+            // a second and more standing: looking around, the map held
+            stopped += 1;
+        } else {
+            gone += pace;
+            drift = (drift + (r.f() - 0.5) * 0.25).clamp(-0.6, 0.6);
+            side = (side + drift * pace).clamp(-40.0, 40.0);
+        }
+        // (the wandering to the side goes back to nothing at both ends: the way ends at the door)
+        let ease = (gone.min(far - gone) / 60.0).clamp(0.0, 1.0);
+        out.push((from.0 + ux * gone - uy * side * ease, from.1 + uy * gone + ux * side * ease));
+    }
+    out
+}
+
+/// Where the player is at each look of walk `n`: as `island` walks (anywhere at all, the open sea too), or with
+/// `MEASURE_WAYS=1` along the ways players take (`ways`), or along the ways of a file (`MEASURE_ROUTES=<json>`: a list
+/// of ways, each a list of [seconds, x, y]; places in between in a straight line; a way is cut at two minutes. A file
+/// made from players' logs stays on the PC it was made on: their logs are private).
+fn island_walk(isl: &Layout, routes: Option<&Vec<Vec<[f64; 3]>>>, n: usize, seconds: usize) -> Vec<P2> {
+    if let Some(all) = routes {
+        let way = &all[n / 2 % all.len()];
+        let mut out = vec![];
+        for pair in way.windows(2) {
+            let (a, b) = (pair[0], pair[1]);
+            let looks = (((b[0] - a[0]) * 15.0).round() as usize).clamp(1, 15 * 20);
+            (0..looks).for_each(|i| { let f = i as f64 / looks as f64; out.push((a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f)); });
+        }
+        out.truncate(15 * 120);
+        return out;
+    }
+    let speed = [24.0, 60.0][n % 2] / 15.0;
+    if number("MEASURE_WAYS", 0) > 0 {
+        return ways(isl, n / 2, speed);
+    }
+    let spots: Vec<P2> = isl.markers.iter().map(|m| (m.img[0], m.img[1])).collect();
+    let mut r = Rnd::new(n + 5000);
+    let mut p = spots[(r.f() * spots.len() as f64) as usize];
+    let mut way = r.f() * 360.0;
+    (0..seconds * 15).map(|_| {
+        way += (r.f() - 0.5) * 16.0;
+        if p.0 < 300.0 || p.1 < 300.0 || p.0 > 5844.0 || p.1 > 3796.0 {
+            way = (3072.0 - p.0).atan2(p.1 - 2048.0).to_degrees();
+        }
+        let (s, c) = way.to_radians().sin_cos();
+        p = (p.0 + s * speed, p.1 - c * speed);
+        p
+    }).collect()
+}
+
+/// A look of `island_looks`: riding or running, how far off the place told was (metres), with none told how far off
+/// the one carried on meanwhile, what the minimap gave to go by where the player really was (the art's fit there, and
+/// whether it stood alone), and how the tracker stood before the look (f followed, s sought, l lost).
+struct Seen {
+    pace: usize,
+    told: Option<f64>,
+    carried: Option<f64>,
+    there: Option<(exact::Fit, bool)>,
+    stood: char,
+}
+
+impl Seen {
+    /// Why no place could be told, or that one could.
+    fn why(&self) -> &'static str {
+        match self.there {
+            None => "nothing to go by (no view cone, too little of the map)",
+            Some((f, alone)) if f.followed() && f.holds() && alone => "could be told",
+            Some((f, _)) if !f.followed() => "the art does not fit (covered)",
+            Some((f, _)) if !f.holds() => "plain: the art looks the same a step away",
+            Some(_) => "another place close by looks the same",
+        }
+    }
+}
+
+/// By hand: the island's looks sorted by what became of them. Told (and of those, wrong: over 3 m off), carried on
+/// (the tracker's own guess for a moment, never a place told; of those, over 3 m off), nothing; then the looks not told
+/// by what the minimap gave to go by where the player really was, and what share of all looks was told or could be.
+/// Which walks: `island_walk` (`MEASURE_SET`, `MEASURE_WALKS`, `MEASURE_SECONDS`, `MEASURE_HARD`, `MEASURE_WAYS`,
+/// `MEASURE_ROUTES`); `MEASURE_WORLD` draws them from the game's art; `MEASURE_VEIL`, `MEASURE_GAIN`, `MEASURE_SIZE`
+/// and `MEASURE_GRAIN` draw them a little otherwise than exact.rs takes the game to.
+/// `MEASURE_OUT=<a file>`: every look written out as well, one line a look.
+/// A line: walk, look, pace (0 running, 1 riding), ui, x, y, said (1/0), metres off, how the tracker stood before the
+/// look (f followed, s sought, l lost), what it said of it (the words before its numbers), off, next, held, how far its
+/// best place was from the truth in metres, how far the nearest landing, entrance or named place is in metres, how
+/// much the art's grey varies in what the minimap compares (its spread in grey levels), marks in view, covered, and
+/// with no place said, how far off the place is that the tracker carries on meanwhile (-1: it carries none). Then what
+/// the minimap gives to go by where the player really is (the art fitted within 4 px of the truth): 1 when that place
+/// would count (it fits, holds and stands alone), how far off the art is there, how it holds, alone or not, and how far
+/// that fit is from the truth in metres.
+#[test]
+#[ignore]
+fn island_looks() {
+    let Ok(dir) = std::env::var("ALOGS_SANCTUM_ASSETS") else { return };
+    let out = std::env::var("MEASURE_OUT").ok();
+    let db = Arc::new(LayoutDb::load(std::path::Path::new(&dir)).unwrap());
+    let arts = Arc::new(MapArtCache::new(db.clone()));
+    let isl = db.island().unwrap().clone();
+    let art = world(arts.get(&isl, 0).unwrap());
+    let seen = art.bgr();
+    // (the tracker's own art: what a place is told by)
+    let own = exact::Sheet::whole(arts.get(&isl, 0).unwrap().bgr());
+    let routes: Option<Vec<Vec<[f64; 3]>>> = std::env::var("MEASURE_ROUTES").ok().map(|f| serde_json::from_str(&std::fs::read_to_string(f).unwrap()).unwrap());
+    let walks = routes.as_ref().map_or(number("MEASURE_WALKS", 1) * 24, |r| r.len().min(number("MEASURE_WALKS", usize::MAX)));
+    let seconds = number("MEASURE_SECONDS", 30);
+    let spots: Vec<P2> = isl.markers.iter().map(|m| (m.img[0], m.img[1])).collect();
+    // what the minimap compares reaches this far around the player, in the art's pixels (exact.rs OUT of a disc 105 px
+    // across at 1080p, drawn at 1.2)
+    let reach = 0.72 * 105.0 / exact::ISLAND;
+    let spread = |p: P2| -> f64 {
+        let (mut n, mut sum, mut squares) = (0.0, 0.0, 0.0);
+        let r = reach as i64;
+        for dy in (-r..=r).step_by(2) {
+            for dx in (-r..=r).step_by(2) {
+                let (x, y) = (p.0 as i64 + dx, p.1 as i64 + dy);
+                if dx * dx + dy * dy > r * r || x < 0 || y < 0 || x >= seen.w as i64 || y >= seen.h as i64 {
+                    continue;
+                }
+                let at = (y as usize * seen.w + x as usize) * 3;
+                let grey = 0.114 * f64::from(seen.data[at]) + 0.587 * f64::from(seen.data[at + 1]) + 0.299 * f64::from(seen.data[at + 2]);
+                (n, sum, squares) = (n + 1.0, sum + grey, squares + grey * grey);
+            }
+        }
+        if n < 1.0 { 0.0 } else { (squares / n - (sum / n).powi(2)).max(0.0).sqrt() }
+    };
+    let number_after = |text: &str, word: &str| -> f64 { text.split_once(word).and_then(|(_, rest)| rest.trim_start().split([' ', ',', ')', '(']).next()?.parse().ok()).unwrap_or(-1.0) };
+    let lines = each(walks * 2, |n| {
+        let path = island_walk(&isl, routes.as_ref(), n, seconds);
+        let mut r = Rnd::new(n + 5000);
+        let ui = [1.0, 4.0 / 3.0, 2.0][n / 2 % 3];
+        let icons: Vec<_> = spots.iter().map(|s| (*s, [230.0, 180.0, 60.0])).collect();
+        let mut turn = r.f() * 360.0;
+        let cover = hard().then(|| r.f() * 360.0);
+        let mut t = IslandTracker::new(arts.clone());
+        let (mut out, mut looks) = (String::new(), vec![]);
+        // (a file's ways are walked once each: the second of each pair is left out)
+        for (k, p) in path.iter().copied().enumerate().filter(|_| routes.is_none() || n % 2 == 0) {
+            turn += (r.f() - 0.5) * 24.0;
+            CLOCK.set(Some(1000.0 + k as f64 / 15.0));
+            let mm = drawn(&art, p, &How { zoom: exact::ISLAND, ui, cone: turn.rem_euclid(360.0), icons: icons.clone(), behind: (150.0, n as i64 * 100 + k as i64 / 5), cover });
+            if k == 0 {
+                t.seed(p);
+            }
+            // what the minimap gives to go by where the player really is: the art's fit there, how it holds, alone or not
+            let there = exact::camera(&mm, None).map(|c| exact::Look::new(&mm, ui, exact::ISLAND, Some(c))).filter(|l| l.useful()).map(|l| { let f = l.around(&own, p, 4); (f, l.alone(&own, &f)) });
+            let stood = if !t.tracking() { 'l' } else if t.last_info.contains("(next") || t.last_info.is_empty() { 's' } else { 'f' };
+            let said = t.locate(&mm, &isl, ui, !t.tracking() && k % 18 == 0);
+            let info = t.last_info.clone();
+            let words = info.split(['(']).next().unwrap_or("").trim().trim_end_matches(|c: char| c.is_ascii_digit() || c == '.' || c == ' ').to_string();
+            let at = info.rsplit_once("at (").and_then(|(_, rest)| { let (x, y) = rest.trim_end_matches([')', ' ']).split_once(',')?; Some((x.trim().parse::<f64>().ok()?, y.trim().trim_end_matches(')').parse::<f64>().ok()?)) });
+            // (no place said: where the tracker carries the player on to meanwhile, if it does, and how far off that is)
+            let carried = if said.is_none() { t.carried().map_or(-1.0, |c| (c.0 - p.0).hypot(c.1 - p.1) / 3.98) } else { -1.0 };
+            looks.push(Seen { pace: n % 2, told: said.map(|a| (a.0 - p.0).hypot(a.1 - p.1) / 3.98), carried: (carried >= 0.0).then_some(carried), there, stood });
+            let nearest = spots.iter().map(|s| (s.0 - p.0).hypot(s.1 - p.1)).fold(f64::MAX, f64::min) / 3.98;
+            let marks = spots.iter().filter(|s| (s.0 - p.0).hypot(s.1 - p.1) < reach + 13.0 / exact::ISLAND).count();
+            out.push_str(&format!(
+                "{n},{k},{},{ui:.2},{:.0},{:.0},{},{:.2},{stood},{},{:.2},{:.2},{:.2},{:.1},{nearest:.0},{:.1},{marks},{},{carried:.2},{},{:.2},{:.2},{},{:.2}\n",
+                n % 2, p.0, p.1, u8::from(said.is_some()), said.map_or(-1.0, |a| (a.0 - p.0).hypot(a.1 - p.1) / 3.98), words.replace(',', ";"),
+                number_after(&info, "off "), number_after(&info, "(next "), number_after(&info, "holds by "), at.map_or(-1.0, |a| (a.0 - p.0).hypot(a.1 - p.1) / 3.98), spread(p), u8::from(cover.is_some()),
+                there.map_or(-1, |(f, alone)| i32::from(f.followed() && f.holds() && alone)), there.map_or(-1.0, |(f, _)| f.over), there.map_or(-1.0, |(f, _)| f.held), there.map_or(-1, |(_, alone)| i32::from(alone)),
+                there.map_or(-1.0, |(f, _)| (f.at.0 - p.0).hypot(f.at.1 - p.1) / 3.98),
+            ));
+        }
+        (out, looks)
+    });
+    let all: Vec<&Seen> = lines.iter().flat_map(|l| &l.1).collect();
+    let share = |n: usize, of: usize| 100.0 * n as f64 / of.max(1) as f64;
+    println!(
+        "the island's looks{}: {} {}, {} looks, set {}",
+        if hard() { ", hard" } else { "" },
+        lines.iter().filter(|l| !l.1.is_empty()).count(),
+        if routes.is_some() { "ways from a file" } else if number("MEASURE_WAYS", 0) > 0 { "ways from a landing to an entrance" } else { "walks anywhere" },
+        all.len(),
+        number("MEASURE_SET", 0)
+    );
+    for (name, pace) in [("running", Some(0)), ("riding", Some(1)), ("all", None)] {
+        let mine: Vec<&&Seen> = all.iter().filter(|s| pace.is_none_or(|p| s.pace == p)).collect();
+        if mine.is_empty() || (pace.is_some() && routes.is_some()) {
+            continue;
+        }
+        let count = |f: &dyn Fn(&Seen) -> bool| mine.iter().filter(|s| f(s)).count();
+        let (told, wrong) = (count(&|s| s.told.is_some()), count(&|s| s.told.is_some_and(|m| m > 3.0)));
+        let (carried, astray) = (count(&|s| s.told.is_none() && s.carried.is_some()), count(&|s| s.told.is_none() && s.carried.is_some_and(|m| m > 3.0)));
+        let could = count(&|s| s.told.is_some() || s.why() == "could be told");
+        println!(
+            "  {name}: {} looks; told {:.2}% (WRONG {wrong}); carried on {:.2}% ({astray} of them over 3 m off); nothing {:.2}%; told or could be told where the player was {:.2}%",
+            mine.len(), share(told, mine.len()), share(carried, mine.len()), share(mine.len() - told - carried, mine.len()), share(could, mine.len())
+        );
+    }
+    let not: Vec<&&Seen> = all.iter().filter(|s| s.told.is_none()).collect();
+    let mut whys: Vec<&str> = not.iter().map(|s| s.why()).collect();
+    whys.sort();
+    whys.dedup();
+    whys.sort_by_key(|w| std::cmp::Reverse(not.iter().filter(|s| s.why() == *w).count()));
+    for why in whys {
+        let mine: Vec<&&&Seen> = not.iter().filter(|s| s.why() == why).collect();
+        let by = |c: char| mine.iter().filter(|s| s.stood == c).count();
+        println!("  not told, {} ({:.2}% of all looks): {why}; while following {}, looking around {}, lost {}", mine.len(), share(mine.len(), all.len()), by('f'), by('s'), by('l'));
+    }
+    let mut off: Vec<f64> = all.iter().filter_map(|s| s.told).collect();
+    off.sort_by(f64::total_cmp);
+    if !off.is_empty() {
+        println!("  places told are off by {:.2} m usually, {:.2} m for 1 of 100, {:.2} m at most", off[off.len() / 2], off[(off.len() - 1) * 99 / 100], off[off.len() - 1]);
+    }
+    if let Some(out) = out {
+        let text: String = lines.iter().map(|l| l.0.as_str()).collect();
+        std::fs::write(&out, format!("walk,look,pace,ui,x,y,said,off_m,stood,words,off,next,held,best_m,nearest_m,spread,marks,covered,carried_m,there_ok,there_off,there_held,there_alone,there_m\n{text}")).unwrap();
+        println!("{} looks written to {out}", all.len());
     }
 }
 
@@ -1489,4 +1732,76 @@ fn replay() {
     whys.sort_by_key(|w| std::cmp::Reverse(w.1));
     println!("{} looks over {:.0} s of {}: a place said at {:.1}%, {jumps} jumps no player can make, longest without a place {longest:.1} s; {:.2} ms a look", files.len(), files.last().map_or(0.0, |f| f.0 - files[0].0), layout.title(), 100.0 * said as f64 / files.len().max(1) as f64, ms / files.len().max(1) as f64);
     println!("  nothing said: {}", whys.iter().map(|(w, n)| format!("{n} x {w}")).collect::<Vec<_>>().join("; "));
+}
+
+/// By hand: what following costs in the matcher itself, on one thread at 4K, to be taken alone: the minimap read
+/// (Look::new) and the place fitted a step on from where the player was (Look::expected in a Sanctum, Look::expected_on
+/// on the island, as their trackers follow a pinned place), along a ride with a stop in it. A change to the matcher is
+/// held against this.
+#[test]
+#[ignore]
+fn fit_cost() {
+    let Ok(dir) = std::env::var("ALOGS_SANCTUM_ASSETS") else { return };
+    let db = Arc::new(LayoutDb::load(std::path::Path::new(&dir)).unwrap());
+    let arts = Arc::new(MapArtCache::new(db.clone()));
+    let mut r = Rnd::new(4242);
+    let ui = 2.0;
+    // the pictures of a ride, each with where the player was the look before and is now, in the sheet's pixels
+    let ride = |art: &MapArt, path: &[P2], zoom: f64, by: f64, r: &mut Rnd| -> Vec<(Mat, P2, P2)> {
+        let mut turn = 0.0;
+        let mut looks = vec![];
+        for (k, w) in path.windows(2).enumerate() {
+            turn += (r.f() - 0.5) * 24.0;
+            let mm = drawn(art, w[1], &How { zoom, ui, cone: f64::rem_euclid(turn, 360.0), icons: vec![], behind: (120.0, k as i64 / 5), cover: None });
+            looks.push((mm, (w[0].0 * by, w[0].1 * by), (w[1].0 * by, w[1].1 * by)));
+        }
+        looks
+    };
+    let time = |name: &str, sheet: &exact::Sheet, zoom: f64, on: bool, looks: &[(Mat, P2, P2)]| {
+        let (mut read, mut fit, mut right) = (vec![], vec![], 0);
+        for pass in 0..5 {
+            for (mm, was, is) in looks {
+                let t0 = Instant::now();
+                let look = exact::Look::new(mm, ui, zoom, exact::camera(mm, None));
+                let t1 = Instant::now();
+                let f = if on { look.expected_on(sheet, *was, 23) } else { look.expected(sheet, *was, 23) };
+                let t2 = Instant::now();
+                read.push((t1 - t0).as_secs_f64() * 1e6);
+                fit.push((t2 - t1).as_secs_f64() * 1e6);
+                if pass == 0 && (f.at.0 - is.0).hypot(f.at.1 - is.1) <= 1.0 {
+                    right += 1;
+                }
+            }
+        }
+        read.sort_by(f64::total_cmp);
+        fit.sort_by(f64::total_cmp);
+        let at = |v: &[f64], p: f64| v[((v.len() - 1) as f64 * p) as usize];
+        println!(
+            "  {name}: {} looks; the minimap read {:.0} us usually; the place fitted {:.0} us usually, {:.0} us on average, {:.0} us for 1 of 20; within a pixel of the truth {right} of {}",
+            looks.len(), at(&read, 0.5), at(&fit, 0.5), fit.iter().sum::<f64>() / fit.len() as f64, at(&fit, 0.95), looks.len()
+        );
+    };
+    println!("what following costs in the matcher, one thread, a 4K minimap:");
+    // a Sanctum's ground level: 20 s at a ride, with a stop of 2 s
+    let l = db.candidates(None).into_iter().next().unwrap().clone();
+    let art = world(arts.get(&l, 0).unwrap());
+    let from = start(&l, &art, 0, &mut r);
+    let mut path = walk(&art.floor_binary(), from, 300, 15.0 * 6.12 / 15.0, &mut r);
+    path.truncate(300);
+    let stop = path[path.len() / 3];
+    path.splice(path.len() / 3..path.len() / 3, std::iter::repeat_n(stop, 30));
+    let sheet = arts.sheet(&l, 0).unwrap();
+    time("in a Sanctum", &sheet, 1.0, false, &ride(&art, &path, exact::SANCTUM, sheet.size, &mut r));
+    // the island: from a landing to the nearest entrance at a ride, with a stop of 2 s
+    let isl = db.island().unwrap().clone();
+    let art = world(arts.get(&isl, 0).unwrap());
+    let boat = isl.markers.iter().find(|m| m.kind == "boat").unwrap();
+    let from = (boat.img[0], boat.img[1]);
+    let to = isl.markers.iter().filter(|m| m.kind.starts_with("entrance")).map(|m| (m.img[0], m.img[1])).min_by(|a, b| (a.0 - from.0).hypot(a.1 - from.1).total_cmp(&(b.0 - from.0).hypot(b.1 - from.1))).unwrap();
+    let far = (to.0 - from.0).hypot(to.1 - from.1);
+    let mut path: Vec<P2> = (0..300).map(|k| { let d = (k as f64 * 4.0).min(far); (from.0 + (to.0 - from.0) * d / far, from.1 + (to.1 - from.1) * d / far) }).collect();
+    let stop = path[60];
+    path.splice(60..60, std::iter::repeat_n(stop, 30));
+    let sheet = exact::Sheet::whole(arts.get(&isl, 0).unwrap().bgr());
+    time("on the island", &sheet, exact::ISLAND, true, &ride(&art, &path, exact::ISLAND, 1.0, &mut r));
 }
