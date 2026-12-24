@@ -236,11 +236,13 @@ impl WebMap {
         };
         let (key, size, fit) = {
             let s = self.settings.read().unwrap().clone();
-            let key = picture_key(n, floor, &s);
+            // (the run's difficulty, where this map has a spot that is only one on some difficulties)
+            let difficulty = l.marks_difficulty(f.difficulty.as_deref());
+            let key = picture_key(n, floor, &s, difficulty);
             let mut pic = self.picture.lock().unwrap();
             if pic.as_ref().is_none_or(|p| p.key != key) {
                 let t0 = Instant::now();
-                *pic = draw(&self.db, &s, &l, floor, key.clone());
+                *pic = draw(&self.db, &s, &l, floor, difficulty, key.clone());
                 if let Some(p) = pic.as_ref() {
                     log::write(&format!("live map: drew Sanctum {n} floor {floor} at {}x{} in {} ms", p.size.0, p.size.1, t0.elapsed().as_millis()));
                 }
@@ -286,9 +288,10 @@ fn html_escape(s: &str) -> String {
     s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;")
 }
 
-/// Changes whenever the picture would: the layout, floor, and the settings and language it's drawn with.
-fn picture_key(n: i64, floor: usize, s: &Settings) -> String {
-    let basis = json!([s.layers, s.show_labels, s.marker_scale, s.show_map_image, lang::code()]).to_string();
+/// Changes whenever the picture would: the layout, floor, the settings and language it's drawn with, and the
+/// difficulty where the layout's marks go by it.
+fn picture_key(n: i64, floor: usize, s: &Settings, difficulty: Option<&str>) -> String {
+    let basis = json!([s.layers, s.show_labels, s.marker_scale, s.show_map_image, lang::code(), difficulty]).to_string();
     let mut h: u64 = 0xcbf29ce484222325;
     for b in basis.bytes() {
         h = (h ^ u64::from(b)).wrapping_mul(0x100000001b3);
@@ -297,7 +300,7 @@ fn picture_key(n: i64, floor: usize, s: &Settings) -> String {
 }
 
 /// The picture: the map as the overlay's full map draws it, art size (at most MAX_SIDE), no legend, no player.
-fn draw(db: &Arc<LayoutDb>, s: &Settings, l: &crate::layout_db::Layout, floor: usize, key: String) -> Option<Picture> {
+fn draw(db: &Arc<LayoutDb>, s: &Settings, l: &crate::layout_db::Layout, floor: usize, difficulty: Option<&str>, key: String) -> Option<Picture> {
     let occ = view::occupied(l)?;
     let (bw, bh) = (occ.2 - occ.0, occ.3 - occ.1);
     if bw <= 0.0 || bh <= 0.0 {
@@ -310,7 +313,7 @@ fn draw(db: &Arc<LayoutDb>, s: &Settings, l: &crate::layout_db::Layout, floor: u
     v.web = true;
     // markers and labels as large against the map as on a big screen
     v.preview_ui = (w.max(h) / 1600.0).max(1.0);
-    let f = OverlayFrame { client: (0, 0, w as i32, h as i32), visible: true, layout: Some(l.number), floor, ..Default::default() };
+    let f = OverlayFrame { client: (0, 0, w as i32, h as i32), visible: true, layout: Some(l.number), floor, difficulty: difficulty.map(str::to_string), ..Default::default() };
     let mut cv = Canvas::new(w as u32, h as u32)?;
     v.render(&mut cv, s, &f, None, None, None);
     let png = cv.finish().encode_png().ok()?;

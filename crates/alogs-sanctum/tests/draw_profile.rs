@@ -53,7 +53,7 @@ fn where_a_drawing_goes() {
     });
     println!("  (pictures of the map around the player made so far: {})", view.around_made);
     let mut bare = s.clone();
-    for k in ["doors", "key", "challenge", "pile", "pot", "mound", "simple", "exquisite", "luxurious", "legendary", "nest", "portal"] {
+    for k in ["doors", "key", "challenge", "pile", "pot", "mound", "simple", "exquisite", "luxurious", "legendary", "nest", "portal", "lucky"] {
         bare.layers.insert(k.into(), false);
     }
     time("without the markers", &mut |k| {
@@ -255,4 +255,124 @@ fn what_putting_a_picture_on_screen_costs() {
         println!("  {what} ({w} x {h}): {:.2} ms a showing", (cycles() - begun) as f64 / rate / 60.0);
     }
     win.park();
+}
+
+/// What the marks of where a Lucky Pouchwisp can appear cost at 4K, with Layout 75's five (the most a Sanctum has), in
+/// this thread's processor time: in a drawing of the full map lined up over the game's (the marks are drawn anew each
+/// time there), the first time (the face's picture is read then), in the corner map's picture of the map around the
+/// player (made once every few seconds of walking, then only moved) and in a drawing of the corner map from that
+/// picture. Each with the layer on and off, in turn.
+#[test]
+#[ignore]
+fn what_the_lucky_pouchwisp_marks_cost() {
+    let Ok(dir) = std::env::var("ALOGS_SANCTUM_ASSETS") else { return };
+    let db = Arc::new(LayoutDb::load(&PathBuf::from(dir)).unwrap());
+    let (t, c) = (std::time::Instant::now(), unsafe { core::arch::x86_64::_rdtsc() });
+    std::thread::sleep(std::time::Duration::from_millis(250));
+    let rate = (unsafe { core::arch::x86_64::_rdtsc() } - c) as f64 / (t.elapsed().as_secs_f64() * 1000.0);
+    let client = (0, 0, 3840, 2160);
+    let l = db.by_number(75).unwrap().clone();
+    let spots: Vec<(f64, f64)> = l.markers.iter().filter(|m| m.kind == "lucky").map(|m| (m.img[0], m.img[1])).collect();
+    let on = Settings::default();
+    let mut off = on.clone();
+    off.layers.insert("lucky".into(), false);
+    let one = |view: &mut OverlayView, s: &Settings, f: &OverlayFrame, w: u32, h: u32| {
+        let begun = cycles();
+        let mut cv = Canvas::new(w, h).unwrap();
+        view.render(&mut cv, s, f, None, None, None);
+        Canvas::done_with(cv.finish());
+        (cycles() - begun) as f64 / rate
+    };
+    let middle = |v: &mut Vec<f64>| {
+        v.sort_by(f64::total_cmp);
+        v[v.len() / 2]
+    };
+    // the full map as large as the game's own at 4K
+    let pose = alogs_sanctum::vision::MapPose { layout: 75, scale: 0.98, tx: 900.0, ty: 60.0, inliers: 100, rotation: 0.0 };
+    let full = OverlayFrame { client, visible: true, layout: Some(75), pose: Some(pose), difficulty: Some("Chaos".into()), ..Default::default() };
+    let mut view = OverlayView::new(db.clone());
+    // (the map's own picture and the other marks' are read by this one)
+    let cold = one(&mut view, &off, &full, 3840, 2160);
+    let first = one(&mut view, &on, &full, 3840, 2160);
+    let (mut with, mut without) = (vec![], vec![]);
+    for _ in 0..40 {
+        with.push(one(&mut view, &on, &full, 3840, 2160));
+        without.push(one(&mut view, &off, &full, 3840, 2160));
+    }
+    let (a, b) = (middle(&mut with), middle(&mut without));
+    println!("  Layout 75, {} spots, the full map at 4K: {a:.2} ms a drawing with them, {b:.2} ms without: {:+.3} ms ({:+.1}%)", spots.len(), a - b, (a - b) / b * 100.0);
+    println!("  the first drawing with them (the face's picture is read): {first:.2} ms, {:+.2} ms over a later one; the very first drawing of the map, without them: {cold:.1} ms", first - a);
+    // (without the labels: the ring and the face alone)
+    let (mut bare_on, mut bare_off) = (on.clone(), off.clone());
+    bare_on.show_labels = false;
+    bare_off.show_labels = false;
+    let (mut with, mut without) = (vec![], vec![]);
+    for _ in 0..40 {
+        with.push(one(&mut view, &bare_on, &full, 3840, 2160));
+        without.push(one(&mut view, &bare_off, &full, 3840, 2160));
+    }
+    let (a, b) = (middle(&mut with), middle(&mut without));
+    println!("  the same without any label: {a:.2} ms with them, {b:.2} ms without: {:+.3} ms ({:+.1}%)", a - b, (a - b) / b * 100.0);
+    // the marks by themselves (no art, no other mark): what the difference is to a few hundredths of a millisecond
+    let alone = |labels: bool, lucky: bool| {
+        let mut s = Settings::default();
+        for k in ["doors", "key", "challenge", "pile", "pot", "mound", "simple", "exquisite", "luxurious", "legendary", "nest"] {
+            s.layers.insert(k.into(), false);
+        }
+        s.layers.insert("lucky".into(), lucky);
+        s.show_map_image = false;
+        s.show_labels = labels;
+        s
+    };
+    for labels in [true, false] {
+        let (alone_on, alone_off) = (alone(labels, true), alone(labels, false));
+        let (mut with, mut without) = (vec![], vec![]);
+        for _ in 0..80 {
+            with.push(one(&mut view, &alone_on, &full, 3840, 2160));
+            without.push(one(&mut view, &alone_off, &full, 3840, 2160));
+        }
+        let (a, b) = (middle(&mut with), middle(&mut without));
+        println!("  the {} marks by themselves{}: {a:.3} ms a drawing with them, {b:.3} ms without: {:+.3} ms, {:.3} ms a mark", spots.len(), if labels { "" } else { ", without their labels" }, a - b, (a - b) / spots.len() as f64);
+    }
+    // (for scale: the possible key room portals and the key rooms' frames, the layer they are on)
+    let mut no_keys = on.clone();
+    no_keys.layers.insert("key".into(), false);
+    let portals = l.markers.iter().filter(|m| m.kind == "key_portal" || m.kind == "key_exit").count();
+    let (mut with, mut without) = (vec![], vec![]);
+    for _ in 0..40 {
+        with.push(one(&mut view, &on, &full, 3840, 2160));
+        without.push(one(&mut view, &no_keys, &full, 3840, 2160));
+    }
+    let (a, b) = (middle(&mut with), middle(&mut without));
+    println!("  for scale, the key layer ({portals} portal spots and exits, {} key rooms): {:+.3} ms", l.key_rooms().count(), a - b);
+    // the corner map: its picture of the map around the player holds the marks; at a spot, then at another
+    let mut corner_on = on.clone();
+    corner_on.mini_map_mode = "Corner".into();
+    corner_on.mini_map_size = 300.0;
+    corner_on.mini_map_zoom = 0.33;
+    let mut corner_off = corner_on.clone();
+    corner_off.layers.insert("lucky".into(), false);
+    let at = |me: (f64, f64)| OverlayFrame { client, visible: true, layout: Some(75), player: Some(me), player_fresh: true, mini: true, heading: Some(40.0), camera: Some(60.0), difficulty: Some("Chaos".into()), ..Default::default() };
+    let mut view = OverlayView::new(db.clone());
+    view.offset = (3840.0 - 880.0 - 400.0, 60.0);
+    one(&mut view, &corner_on, &at(spots[0]), 880, 880);
+    let (mut with, mut without) = (vec![], vec![]);
+    for k in 1..=40 {
+        // (the layers differ from the drawing before: the picture is made anew each time)
+        let me = spots[k % spots.len()];
+        with.push(one(&mut view, &corner_on, &at(me), 880, 880));
+        without.push(one(&mut view, &corner_off, &at(me), 880, 880));
+    }
+    let made = view.around_made;
+    let (a, b) = (middle(&mut with), middle(&mut without));
+    println!("  the corner map's picture of the map around the player made anew at a spot ({made} made): {a:.2} ms with them, {b:.2} ms without: {:+.3} ms ({:+.1}%)", a - b, (a - b) / b * 100.0);
+    let (mut with, mut without) = (vec![], vec![]);
+    for (s, times) in [(&corner_on, &mut with), (&corner_off, &mut without)] {
+        one(&mut view, s, &at(spots[0]), 880, 880);
+        for k in 1..=40 {
+            times.push(one(&mut view, s, &at((spots[0].0 + k as f64 * 0.8, spots[0].1 + k as f64 * 0.5)), 880, 880));
+        }
+    }
+    let (a, b) = (middle(&mut with), middle(&mut without));
+    println!("  a drawing of the corner map from that picture, walking beside a spot: {a:.2} ms with them, {b:.2} ms without: {:+.3} ms ({} more pictures made)", a - b, view.around_made - made);
 }

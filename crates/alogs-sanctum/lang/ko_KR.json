@@ -30,5 +30,7 @@
   "Mouse back (X1)": "마우스 뒤로 (X1)",
   "Mouse forward (X2)": "마우스 앞으로 (X2)",
   "Numpad {0}": "숫자 패드 {0}",
-  "Turn on {0} in Aniimo's {1} settings for instant Sanctum maps.": "Aniimo의 '{1}'에서 '{0}'을(를) 켜면 지하 궁전 지도가 바로 표시됩니다."
+  "Turn on {0} in Aniimo's {1} settings for instant Sanctum maps.": "Aniimo의 '{1}'에서 '{0}'을(를) 켜면 지하 궁전 지도가 바로 표시됩니다.",
+  "Possible {0}": "{0} 출현 가능 지점",
+  "Possible {0} (underwater)": "{0} 출현 가능 지점 (물속)"
 }

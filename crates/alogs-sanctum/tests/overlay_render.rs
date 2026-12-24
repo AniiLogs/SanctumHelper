@@ -53,7 +53,7 @@ fn every_style_draws() {
         eprintln!("corner map frame: {:.1} ms", t.elapsed().as_secs_f64() * 1000.0 / 20.0);
         if std::env::var_os("OVERLAY_PROFILE").is_some() {
             let mut bare = s.clone();
-            for k in ["doors", "key", "challenge", "pile", "pot", "mound", "simple", "exquisite", "luxurious", "legendary", "nest"] {
+            for k in ["doors", "key", "challenge", "pile", "pot", "mound", "simple", "exquisite", "luxurious", "legendary", "nest", "lucky"] {
                 bare.layers.insert(k.into(), false);
             }
             let t = std::time::Instant::now();
@@ -124,6 +124,116 @@ fn the_boss_room_is_framed() {
         pix.save_png(dir.join(format!("Boss-{}.png", l.number))).unwrap();
     }
     assert!(on > off + 20, "{}: boss frame {on} px on its top edge, {off} with the Challenge layer off", l.title());
+}
+
+/// Where a Lucky Pouchwisp can appear gets its dashed ring (rose; the water's blue under water), on the layer of its
+/// own, and by the run's difficulty: a spot whose spawners are all Chaos only is not drawn on a run the helper knows
+/// to be on Nightmare, and is while it knows of no difficulty, or only of one the Sanctum is in no pool of. Its label
+/// is above the ring, whole, whatever lies beside it. Layout 73 has one spot of every difficulty (room 108)
+/// and two of Chaos only (rooms 57 and 109); Layout 71's room 9 has one under water. Set OVERLAY_SHOTS=<folder> to
+/// keep the pictures.
+#[test]
+fn a_possible_lucky_pouchwisp_is_drawn_by_the_difficulty() {
+    let assets = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../app/SanctumHelper/Assets");
+    if !assets.exists() {
+        eprintln!("skipped: reference/ not cloned");
+        return;
+    }
+    let db = Arc::new(LayoutDb::load(&assets).unwrap());
+    let keep = std::env::var_os("OVERLAY_SHOTS").map(PathBuf::from);
+    let mut view = OverlayView::new(db.clone());
+    // the pixels of the ring's colour on the ring of each spot, in the order of the layout's marks: (room, rose,
+    // blue), and the pixels of the label's colour just above the ring, from the ring's middle
+    let mut look = |n: i64, s: &Settings, difficulty: Option<&str>, name: &str| -> (Vec<(i64, usize, usize)>, Vec<Vec<(i64, i64)>>) {
+        let l = db.by_number(n).unwrap();
+        let pose = MapPose { layout: n, scale: 0.5, tx: 100.0, ty: 20.0, inliers: 100, rotation: 0.0 };
+        let f = OverlayFrame { client: (0, 0, 1920, 1080), visible: true, layout: Some(n), pose: Some(pose.clone()), difficulty: difficulty.map(str::to_string), ..Default::default() };
+        let mut cv = Canvas::new(1920, 1080).unwrap();
+        view.render(&mut cv, s, &f, None, None, None);
+        let pix = cv.finish();
+        if let Some(dir) = &keep {
+            std::fs::create_dir_all(dir).unwrap();
+            pix.save_png(dir.join(format!("Lucky-{n}-{name}.png"))).unwrap();
+        }
+        // (the ring's radius at this size: 36 px of icon times 0.62)
+        let r = 36.0 * 0.62;
+        let labels = l.markers.iter().filter(|m| m.kind == "lucky").map(|m| {
+            let c = (m.img[0] * pose.scale + pose.tx, m.img[1] * pose.scale + pose.ty);
+            // (the label's bottom is 5 px above the ring, its text some 15 px high; as wide as its words)
+            let mut rose = vec![];
+            for y in (c.1 - r - 24.0) as i64..=(c.1 - r - 4.0) as i64 {
+                for x in (c.0 - 160.0) as i64..=(c.0 + 160.0) as i64 {
+                    if pix.pixel(x.max(0) as u32, y.max(0) as u32).is_some_and(|p| p.red() > 180 && p.green() > 110 && p.blue() > p.green() + 25 && p.red() > p.blue() + 25) {
+                        rose.push((x - c.0.round() as i64, y - c.1.round() as i64));
+                    }
+                }
+            }
+            rose
+        }).collect();
+        let rings = l.markers.iter().filter(|m| m.kind == "lucky").map(|m| {
+            let c = (m.img[0] * pose.scale + pose.tx, m.img[1] * pose.scale + pose.ty);
+            let (mut rose, mut blue) = (0, 0);
+            for y in (c.1 - r - 4.0) as i64..=(c.1 + r + 4.0) as i64 {
+                for x in (c.0 - r - 4.0) as i64..=(c.0 + r + 4.0) as i64 {
+                    let d = (x as f64 - c.0).hypot(y as f64 - c.1);
+                    let Some(p) = pix.pixel(x.max(0) as u32, y.max(0) as u32).filter(|_| (d - r).abs() <= 2.5) else { continue };
+                    // (FF9AC8 and 4FC3F7 at the ring's strength: only the hue is compared)
+                    rose += usize::from(p.red() > 180 && p.green() > 110 && p.blue() > p.green() + 25 && p.red() > p.blue() + 25);
+                    blue += usize::from(p.blue() > 180 && p.blue() > p.red() + 100 && p.green() > p.red() + 60);
+                }
+            }
+            (m.room, rose, blue)
+        }).collect();
+        (rings, labels)
+    };
+    let on = Settings::default();
+    assert!(on.layer("lucky"), "the layer is on unless the player turns it off");
+    let mut off = on.clone();
+    off.layers.insert("lucky".into(), false);
+    let (bare, no_labels) = look(73, &off, None, "off");
+    assert_eq!(bare.iter().map(|b| b.0).collect::<Vec<_>>(), [57, 108, 109], "Layout 73's spots, by their rooms");
+    // the label is above its ring, centred on it: drawn once as a picture of its own, then put down (twice here)
+    for again in [false, true] {
+        let labels = look(73, &on, Some("Chaos"), "Chaos").1;
+        for (i, (with, without)) in labels.iter().zip(&no_labels).enumerate() {
+            // (the label's own pixels: those of its colour that are not there with the layer off)
+            let own: Vec<&(i64, i64)> = with.iter().filter(|p| !without.contains(p)).collect();
+            assert!(own.len() > 80, "spot {i}, drawn again: {again}: {} px of the label above the ring", own.len());
+            let middle = own.iter().map(|p| p.0 as f64).sum::<f64>() / own.len() as f64;
+            assert!(middle.abs() < 8.0, "spot {i}, drawn again: {again}: the label's middle is {middle:.1} px from the ring's");
+            let (left, right) = (own.iter().map(|p| p.0).min().unwrap(), own.iter().map(|p| p.0).max().unwrap());
+            assert!(left < -40 && right > 40 && left > -110 && right < 110, "spot {i}, drawn again: {again}: the label reaches from {left} to {right} px of the ring's middle");
+        }
+    }
+    let drawn = |got: &[(i64, usize, usize)], bare: &[(i64, usize, usize)]| -> Vec<i64> { got.iter().zip(bare).filter(|(g, b)| g.1 > b.1 + 40).map(|(g, _)| g.0).collect() };
+    // (Hard: no Hard run is in Layout 73, so that is a reading left from an earlier run and as good as none)
+    for (difficulty, rooms) in [(None, vec![57, 108, 109]), (Some("Chaos"), vec![57, 108, 109]), (Some("Nightmare"), vec![108]), (Some("Hard"), vec![57, 108, 109])] {
+        let got = look(73, &on, difficulty, difficulty.unwrap_or("unknown")).0;
+        assert_eq!(drawn(&got, &bare), rooms, "Layout 73 on {difficulty:?}: {got:?} against {bare:?} with the layer off");
+    }
+    assert!(drawn(&look(73, &off, Some("Chaos"), "off-chaos").0, &bare).is_empty(), "nothing with the layer off");
+    // under water: the ring is the water's blue, not rose
+    let (bare, got) = (look(71, &off, None, "off").0, look(71, &on, None, "unknown").0);
+    let wet = db.by_number(71).unwrap().markers.iter().filter(|m| m.kind == "lucky").position(|m| m.underwater).expect("Layout 71's spot under water");
+    assert!(got[wet].2 > bare[wet].2 + 40 && got[wet].1 <= bare[wet].1 + 10, "the spot under water: {:?} against {:?}", got[wet], bare[wet]);
+    assert!(got.iter().zip(&bare).enumerate().filter(|(i, _)| *i != wet).all(|(_, (g, b))| g.1 > b.1 + 40), "the others are rose: {got:?} against {bare:?}");
+}
+
+/// What such a spot is called: by the game's own name for the Aniimo (the name the layouts hold, where the game's
+/// words for this language have none), that it is only possible, that it is under water, and the difficulties a spot
+/// of some only is one on, while the helper knows of none.
+#[test]
+fn a_possible_lucky_pouchwisp_is_called_what_it_is() {
+    use alogs_sanctum::layout_db::Marker;
+    use alogs_sanctum::overlay::view::lucky_label;
+    let spot = |underwater: bool, difficulties: &[&str]| Marker { kind: "lucky".into(), name: "Lucky Pouchwisp".into(), underwater, difficulties: difficulties.iter().map(|d| d.to_string()).collect(), ..Default::default() };
+    assert_eq!(lucky_label(&spot(false, &[]), None), "Possible Lucky Pouchwisp");
+    assert_eq!(lucky_label(&spot(false, &[]), Some("Nightmare")), "Possible Lucky Pouchwisp");
+    assert_eq!(lucky_label(&spot(true, &[]), None), "Possible Lucky Pouchwisp (underwater)");
+    assert_eq!(lucky_label(&spot(false, &["Chaos"]), None), "Possible Lucky Pouchwisp  ·  Chaos");
+    assert_eq!(lucky_label(&spot(false, &["Chaos"]), Some("Chaos")), "Possible Lucky Pouchwisp", "known to be on Chaos: nothing to add");
+    assert_eq!(lucky_label(&spot(true, &["Nightmare", "Chaos"]), None), "Possible Lucky Pouchwisp (underwater)  ·  Nightmare, Chaos");
+    assert_eq!(lucky_label(&Marker { kind: "lucky".into(), ..Default::default() }, None), "Possible Lucky Pouchwisp", "a mark without a name");
 }
 
 /// The corner map drawn from its picture of the map around the player (overlay/view.rs `panel_from_around`) is the map

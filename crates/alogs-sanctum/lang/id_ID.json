@@ -30,5 +30,7 @@
   "Mouse back (X1)": "Mouse mundur (X1)",
   "Mouse forward (X2)": "Mouse maju (X2)",
   "Numpad {0}": "Numpad {0}",
-  "Turn on {0} in Aniimo's {1} settings for instant Sanctum maps.": "Aktifkan \"{0}\" di \"{1}\" Aniimo agar peta Suaka langsung muncul."
+  "Turn on {0} in Aniimo's {1} settings for instant Sanctum maps.": "Aktifkan \"{0}\" di \"{1}\" Aniimo agar peta Suaka langsung muncul.",
+  "Possible {0}": "Kemungkinan {0}",
+  "Possible {0} (underwater)": "Kemungkinan {0} (di bawah air)"
 }

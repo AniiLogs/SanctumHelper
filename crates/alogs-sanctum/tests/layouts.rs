@@ -415,6 +415,78 @@ fn the_crystal_caverns_chests_are_on_the_map_by_their_loot() {
     assert_eq!(all, 775);
 }
 
+/// Where a Lucky Pouchwisp can appear (the game's update of 24 Dec 2026) is on the maps of the Crystal Cavern's
+/// layouts and of no other: the spawners that name its group (`spawner_item_group_data` (2, 15), all of whose weight
+/// is its) sit in four of the Crystal Cavern's room templates, 32 rooms of Layouts 71 to 80. One spot a room, inside
+/// the room's square. The spawners of Level_Room_40_013 and Level_Room_50_013 are Chaos only (`difficultyLevel` 32):
+/// those 15 spots are of Chaos, the other 17 of every difficulty; Level_Room_30_020_UniqueBulid's three are under
+/// water (their sandbox's own tag).
+#[test]
+fn the_lucky_pouchwisps_spots_are_on_the_crystal_caverns_maps() {
+    let Some(assets) = shipped_assets() else { eprintln!("skipped: app/SanctumHelper/Assets missing"); return };
+    let db = LayoutDb::load(&assets).unwrap();
+    let mut counts = vec![];
+    let (mut chaos, mut wet, mut nightmare) = (0, 0, 0);
+    for l in &db.layouts {
+        let spots: Vec<_> = l.markers.iter().filter(|m| m.kind == "lucky").collect();
+        if !(71..=80).contains(&l.number) {
+            assert!(spots.is_empty(), "{}: {} spots outside the Crystal Cavern", l.title(), spots.len());
+            assert_eq!(l.marks_difficulty(Some("Chaos")), None, "{}: no mark of it goes by the difficulty", l.title());
+            continue;
+        }
+        counts.push(spots.len());
+        assert_eq!(l.difficulties, ["Nightmare", "Chaos"], "{}", l.title());
+        assert_eq!(l.marks_difficulty(Some("Nightmare")), spots.iter().any(|m| !m.difficulties.is_empty()).then_some("Nightmare"), "{}", l.title());
+        assert_eq!(l.marks_difficulty(None), None);
+        assert_eq!(l.marks_difficulty(Some("Hard")), None, "{}: no Hard run is in it: a reading left from an earlier run", l.title());
+        let mut rooms: Vec<i64> = spots.iter().map(|m| m.room).collect();
+        rooms.dedup();
+        assert_eq!(rooms.len(), spots.len(), "{}: one spot a room", l.title());
+        for m in spots {
+            let room = l.rooms.iter().find(|r| r.id == m.room).unwrap_or_else(|| panic!("{}: a spot in no room", l.title()));
+            let q = l.room_rect(room).unwrap();
+            assert!(m.img[0] > q[0] && m.img[0] < q[2] && m.img[1] > q[1] && m.img[1] < q[3], "{}: the spot of room {} lies in its square", l.title(), room.id);
+            assert_eq!(m.name, "Lucky Pouchwisp");
+            let only_chaos = match room.prefab.as_str() {
+                "Level_Room_40_013" | "Level_Room_50_013" => true,
+                "Level_Room_40_009" | "Level_Room_30_020_UniqueBulid" => false,
+                other => panic!("{}: a spot in a {other}", l.title()),
+            };
+            assert_eq!(m.difficulties, if only_chaos { vec!["Chaos"] } else { vec![] }, "{}: room {} ({})", l.title(), room.id, room.prefab);
+            assert_eq!(m.underwater, room.prefab == "Level_Room_30_020_UniqueBulid", "{}: room {}", l.title(), room.id);
+            assert!(m.possible_on(None) && m.possible_on(Some("Chaos")), "possible on Chaos, and when no difficulty is known");
+            assert_eq!(m.possible_on(Some("Nightmare")), !only_chaos);
+            chaos += usize::from(only_chaos);
+            wet += usize::from(m.underwater);
+            nightmare += usize::from(m.possible_on(Some("Nightmare")));
+        }
+    }
+    assert_eq!(counts, [4, 3, 3, 3, 5, 3, 3, 3, 2, 3], "the spots of Layouts 71 to 80");
+    assert_eq!((chaos, nightmare, wet), (15, 17, 3));
+}
+
+/// A mark's difficulties come in from the layouts file; without any it is one on every difficulty.
+#[test]
+fn a_spot_of_some_difficulties_only_goes_by_the_difficulty() {
+    let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("lucky-layouts");
+    std::fs::create_dir_all(&dir).unwrap();
+    let json = r#"{"layouts": [{"scene": 20099, "layout": 99, "difficulties": ["Hard", "Nightmare", "Chaos"], "markers": [
+        {"kind": "lucky", "name": "Lucky Pouchwisp", "room": 1, "world": [1, 2], "img": [3, 4], "group": "", "height": 0.5, "underwater": false, "difficulties": ["Nightmare", "Chaos"]},
+        {"kind": "lucky", "name": "Lucky Pouchwisp", "room": 2, "world": [1, 2], "img": [3, 4], "group": "", "height": -11, "underwater": true},
+        {"kind": "nest", "name": "Egg Nest", "room": 3, "world": [1, 2], "img": [3, 4], "group": ""}]}]}"#;
+    std::fs::write(dir.join("layouts.json"), json).unwrap();
+    let db = LayoutDb::load(&dir).unwrap();
+    let m = &db.layouts[0].markers;
+    assert_eq!(m[0].difficulties, ["Nightmare", "Chaos"]);
+    assert!(m[0].possible_on(None) && m[0].possible_on(Some("Nightmare")) && m[0].possible_on(Some("Chaos")));
+    assert!(!m[0].possible_on(Some("Hard")) && !m[0].possible_on(Some("Normal")));
+    assert!(m[1].difficulties.is_empty() && m[1].underwater && m[1].possible_on(Some("Hard")) && m[1].possible_on(None));
+    assert!(m[2].possible_on(Some("Normal")), "a mark of any other kind has none");
+    assert_eq!(db.layouts[0].marks_difficulty(Some("Hard")), Some("Hard"));
+    assert_eq!(db.layouts[0].marks_difficulty(None), None);
+    assert_eq!(db.layouts[0].marks_difficulty(Some("Normal")), None, "not a difficulty this layout is in a pool of");
+}
+
 /// The marks no one sees (the game puts them into its texts: `lang::UNSEEN`) are in no text of the game that comes
 /// with the helper: not in a name of layouts.json, not in a wording of game_terms.json. tools/build_data.py and
 /// tools/extract_text.py take them out as they read the game's text.

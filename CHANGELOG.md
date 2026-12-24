@@ -4,6 +4,11 @@ Each `## x.y.z` section is that version's patch notes: aLogs shows them (General
 the build puts them on the GitHub release. Write for players: what is different for them, not how it was done. Newest
 first; group under **New**, **Improved** and **Fixed**. The build fails when plugin.json's version has no section.
 
+## 1.0.27
+
+### New
+- **Where a Lucky Pouchwisp can appear:** the game's update of 24 December added the Lucky Pouchwisp, the Aniimo whose blessing makes chests give more. The game puts it only in the Crystal Cavern, Sanctums 71 to 80, and their maps now show every spot it can turn up at: its face in a dashed rose ring, 2 to 5 spots in each Sanctum. Like a possible key room portal, a spot is only possible: the game decides anew for every run which rooms get one. Some of the spots are for Chaos only and are left out on a Nightmare run. One spot in each of Sanctums 71, 74 and 75 is under water and drawn in blue.
+
 ## 1.0.26
 
 ### Improved

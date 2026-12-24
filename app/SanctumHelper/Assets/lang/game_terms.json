@@ -56,6 +56,9 @@
    ],
    "DisplaySettingsTab": [
     "显示设置"
+   ],
+   "LuckyPouchwisp": [
+    "幸运钱兜兜"
    ]
   },
   "zh_TW": {
@@ -99,6 +102,9 @@
    ],
    "DisplaySettingsTab": [
     "顯示設定"
+   ],
+   "LuckyPouchwisp": [
+    "幸運錢兜兜"
    ]
   },
   "en": {
@@ -134,6 +140,9 @@
    ],
    "DisplaySettingsTab": [
     "Display"
+   ],
+   "LuckyPouchwisp": [
+    "Lucky Pouchwisp"
    ]
   },
   "ko_KR": {
@@ -177,6 +186,9 @@
    ],
    "DisplaySettingsTab": [
     "표시 설정"
+   ],
+   "LuckyPouchwisp": [
+    "럭키 코인포켓"
    ]
   },
   "ja_JP": {
@@ -220,6 +232,9 @@
    ],
    "DisplaySettingsTab": [
     "表示設定"
+   ],
+   "LuckyPouchwisp": [
+    "ラッキーゼニマクラ"
    ]
   },
   "vi_VN": {
@@ -256,6 +271,9 @@
    ],
    "DisplaySettingsTab": [
     "Hiển Thị"
+   ],
+   "LuckyPouchwisp": [
+    "Pouchwisp May Mắn"
    ]
   },
   "ru_RU": {
@@ -293,6 +311,9 @@
    ],
    "DisplaySettingsTab": [
     "Изображение"
+   ],
+   "LuckyPouchwisp": [
+    "Везучий кошмарик"
    ]
   },
   "de_DE": {
@@ -329,6 +350,9 @@
    ],
    "DisplaySettingsTab": [
     "Anzeige"
+   ],
+   "LuckyPouchwisp": [
+    "Glücks-Beutelirrwisch"
    ]
   },
   "fr_FR": {
@@ -366,6 +390,9 @@
    ],
    "DisplaySettingsTab": [
     "Paramètres d'affichage"
+   ],
+   "LuckyPouchwisp": [
+    "Farfabourse veinard"
    ]
   },
   "es_ES": {
@@ -403,6 +430,9 @@
    ],
    "DisplaySettingsTab": [
     "Pantalla"
+   ],
+   "LuckyPouchwisp": [
+    "Pouchwisp de la suerte"
    ]
   },
   "pt_PT": {
@@ -439,6 +469,9 @@
    ],
    "DisplaySettingsTab": [
     "Vídeo"
+   ],
+   "LuckyPouchwisp": [
+    "Bolsifada Sortudo"
    ]
   },
   "id_ID": {
@@ -475,6 +508,9 @@
    ],
    "DisplaySettingsTab": [
     "Tampilan"
+   ],
+   "LuckyPouchwisp": [
+    "Pouchwisp Beruntung"
    ]
   },
   "th_TH": {
@@ -512,6 +548,9 @@
    ],
    "DisplaySettingsTab": [
     "การแสดงผล"
+   ],
+   "LuckyPouchwisp": [
+    "ภูตถุงเหรียญนําโชค"
    ]
   }
  }
