@@ -30,5 +30,7 @@
   "Mouse back (X1)": "マウス戻る (X1)",
   "Mouse forward (X2)": "マウス進む (X2)",
   "Numpad {0}": "テンキー {0}",
-  "Turn on {0} in Aniimo's {1} settings for instant Sanctum maps.": "Aniimoの「{1}」で「{0}」をオンにすると、宮殿マップがすぐに表示されます。"
+  "Turn on {0} in Aniimo's {1} settings for instant Sanctum maps.": "Aniimoの「{1}」で「{0}」をオンにすると、宮殿マップがすぐに表示されます。",
+  "Possible {0}": "{0}の出現候補地",
+  "Possible {0} (underwater)": "{0}の出現候補地（水中）"
 }

@@ -30,9 +30,11 @@ TERMS = {
 # Terms taken by their text id, where the English word has other uses with other translations ("Display"):
 # - the game's "Baked Global Illumination" switch: video_setting_data, key supportXGIProbe, its name
 # - the settings tab that switch is on: setting_type_data, tab "video", its tabName ("Display" in English)
+# - the Lucky Pouchwisp: puppet_data 11063300050, its name (the game's update of 24 Dec 2026)
 TERM_IDS = {
     "BakedGlobalIllumination": "1659295488",
     "DisplaySettingsTab": "1290235127",
+    "LuckyPouchwisp": "1857304206",
 }
 
 

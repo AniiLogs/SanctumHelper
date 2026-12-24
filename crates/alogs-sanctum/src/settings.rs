@@ -21,8 +21,8 @@ pub struct RegionF {
 }
 
 fn default_layers() -> BTreeMap<String, bool> {
-    [("doors", true), ("nest", true), ("key", true), ("challenge", true), ("legendary", true), ("luxurious", true), ("exquisite", false),
-        ("simple", false), ("pot", false), ("pile", false)].into_iter().map(|(k, v)| (k.to_string(), v)).collect()
+    [("doors", true), ("nest", true), ("key", true), ("challenge", true), ("lucky", true), ("legendary", true), ("luxurious", true),
+        ("exquisite", false), ("simple", false), ("pot", false), ("pile", false)].into_iter().map(|(k, v)| (k.to_string(), v)).collect()
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

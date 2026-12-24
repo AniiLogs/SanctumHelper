@@ -9,7 +9,7 @@ use crate::cv2::{self, Kernel};
 use crate::detectors::{self, Anchor};
 use crate::engine::OverlayFrame;
 use crate::lang;
-use crate::layout_db::{Layout, LayoutDb, Room};
+use crate::layout_db::{Layout, LayoutDb, Marker, Room};
 use crate::settings::Settings;
 use crate::vision::{self, P2};
 use std::collections::HashMap;
@@ -45,6 +45,8 @@ const PALE: Rgba = Rgba::rgb(0xE9, 0xEA, 0xF2);
 const WATER: Rgba = Rgba::rgb(0x4F, 0xC3, 0xF7);
 /// Boss rooms (their frame, label and mark), as Sanctum Helper's OverlayWindow.cs draws them.
 const BOSS: Rgba = Rgba::rgb(0xFF, 0x7A, 0x6B);
+/// Where a Lucky Pouchwisp can appear (the rose of the Aniimo itself).
+const LUCKY: Rgba = Rgba::rgb(0xFF, 0x9A, 0xC8);
 
 /// The on-screen map styles, in the order the settings list them: (value, name, description).
 pub const MINI_MAP_STYLES: [(&str, &str, &str); 6] = [
@@ -82,6 +84,19 @@ fn key_color(r: &Room) -> Rgba {
         Some("blue") => Rgba::rgb(0x5C, 0xB8, 0xFF),
         _ => color("key"),
     }
+}
+
+/// What a spot a Lucky Pouchwisp can appear at is called on the map: the Aniimo by the game's own name for it, that
+/// it is only possible, that it is under water, and, while the run's difficulty is not known, the difficulties a spot
+/// of some only is one on.
+pub fn lucky_label(m: &Marker, difficulty: Option<&str>) -> String {
+    let who = lang::term("LuckyPouchwisp", Some(if m.name.is_empty() { "Lucky Pouchwisp" } else { &m.name }));
+    let name = lang::f(if m.underwater { "Possible {0} (underwater)" } else { "Possible {0}" }, &[&who]);
+    if difficulty.is_some() || m.difficulties.is_empty() {
+        return name;
+    }
+    let on: Vec<String> = m.difficulties.iter().map(|d| lang::difficulty(Some(d))).collect();
+    format!("{name}  ·  {}", on.join(", "))
 }
 
 fn dist(img: &[f64], me: P2) -> f64 {
@@ -141,6 +156,9 @@ pub struct OverlayView {
     images: HashMap<(i64, usize), Arc<Pixmap>>,
     outlines: HashMap<(i64, usize), Arc<Sparse>>,
     icons: HashMap<String, Option<Arc<Pixmap>>>,
+    /// Labels as small pictures of their own (`label_kept`), by their text, size, colour and side: the picture, and
+    /// where its corner lies from the label's place.
+    kept_labels: HashMap<(String, u64, (u8, u8, u8, u8), bool), Option<KeptLabel>>,
     /// Drawn inside the settings window: no "not lined up" hint.
     pub preview: bool,
     pub preview_ui: f64,
@@ -179,6 +197,9 @@ pub struct OverlayView {
     was_shown: Option<String>,
     pub unchanged: bool,
 }
+
+/// A label drawn once: its picture, and where the picture's corner lies from the label's place.
+type KeptLabel = (Arc<Pixmap>, (f64, f64));
 
 /// The art and the marks around a place, at the size the panel shows them.
 struct Around {
@@ -239,6 +260,7 @@ impl OverlayView {
             images: HashMap::new(),
             outlines: HashMap::new(),
             icons: HashMap::new(),
+            kept_labels: HashMap::new(),
             preview: false,
             preview_ui: 0.9,
             offset: (0.0, 0.0),
@@ -493,7 +515,7 @@ impl OverlayView {
                 cv.image(&bmp, r.0, r.1, r.2, r.3, if aligned { s.map_opacity } else { 0.95 });
             }
         }
-        self.draw_markers(cv, s, &l, &p, ms, s.show_labels);
+        self.draw_markers(cv, s, &l, &p, ms, s.show_labels, f.difficulty.as_deref());
         if s.show_player
             && let Some(pl) = f.player
         {
@@ -555,7 +577,7 @@ impl OverlayView {
             let r = Self::image_rect(l, f.floor, &bmp, tx, ty, scale);
             cv.image(&bmp, r.0, r.1, r.2, r.3, 0.9);
         }
-        self.draw_markers(cv, s, l, &p, ms, f.big && s.show_labels);
+        self.draw_markers(cv, s, l, &p, ms, f.big && s.show_labels, f.difficulty.as_deref());
         // you: the game's arrow, turned the way you face, under the camera's view cone
         self.view_cone(cv, s, c, f.camera, if f.big { 130.0 } else { 70.0 } * ui);
         self.player(cv, c, f.heading, if f.big { 44.0 } else { 34.0 } * ui, f.player_fresh);
@@ -593,7 +615,8 @@ impl OverlayView {
         let (mx, my) = ((c.0 - me.0 * scale + ox).round() as i32, (c.1 - me.1 * scale + oy).round() as i32);
         let view = ((panel.0 + ox).floor() as i32 - 1, (panel.1 + oy).floor() as i32 - 1, (panel.0 + panel.2 + ox).ceil() as i32 + 1, (panel.1 + panel.3 + oy).ceil() as i32 + 1);
         let labels = f.big && s.show_labels;
-        let key = format!("{} {} {scale:.6} {ms:.4} {labels} {:?} {}", l.number, f.floor, s.layers, lang::t("Gold key door"));
+        // (the difficulty: a spot that is only one on some difficulties is drawn or not by it)
+        let key = format!("{} {} {scale:.6} {ms:.4} {labels} {:?} {} {:?}", l.number, f.floor, s.layers, lang::t("Gold key door"), f.difficulty);
         let holds = |a: &Around| {
             let (x0, y0) = (mx + a.corner.0, my + a.corner.1);
             a.key == key && x0 <= view.0 && y0 <= view.1 && x0 + a.pix.width() as i32 >= view.2 && y0 + a.pix.height() as i32 >= view.3
@@ -612,7 +635,7 @@ impl OverlayView {
                 let r = Self::image_rect(l, f.floor, &bmp, 0.0, 0.0, scale);
                 all.image(&bmp, r.0, r.1, r.2, r.3, 0.9);
             }
-            self.draw_markers(&mut all, s, l, &|img: &[f64]| (img[0] * scale, img[1] * scale), ms, labels);
+            self.draw_markers(&mut all, s, l, &|img: &[f64]| (img[0] * scale, img[1] * scale), ms, labels, f.difficulty.as_deref());
             self.around = Some(Around { key, pix: Arc::new(all.finish()), corner });
             self.around_made += 1;
         }
@@ -668,7 +691,7 @@ impl OverlayView {
         // the very picture that is on screen (nobody has moved, nothing has turned): not drawn again
         if let (Some(moved), false) = (cv.moved_by(), self.placing || self.preview) {
             let bits = |a: Option<f64>| a.map(f64::to_bits);
-            let shows = format!("see-through {} {} {:x} {:x} {scale:.6} {ms:.4} {ui:.4} {:?} {} {:?} {:?} {:?} {:?} {} {} {:.3} {} {:?}", l.number, f.floor, tx.to_bits(), ty.to_bits(), s.layers, lang::t("Gold key door"), f.client, moved, bits(f.heading), bits(f.camera), f.player_fresh, self.egg, s.overlay_opacity, s.show_view_cone, cv.size());
+            let shows = format!("see-through {} {} {:x} {:x} {scale:.6} {ms:.4} {ui:.4} {:?} {} {:?} {:?} {:?} {:?} {} {} {:.3} {} {:?} {:?}", l.number, f.floor, tx.to_bits(), ty.to_bits(), s.layers, lang::t("Gold key door"), f.client, moved, bits(f.heading), bits(f.camera), f.player_fresh, self.egg, s.overlay_opacity, s.show_view_cone, cv.size(), f.difficulty);
             let same = self.was_shown.as_ref() == Some(&shows);
             self.shown = Some(shows);
             if same {
@@ -689,7 +712,7 @@ impl OverlayView {
         if let Some(o) = outline {
             cv.picture(&o, tx, ty, f64::from(o.pix.width()) * scale, f64::from(o.pix.height()) * scale, 1.0);
         }
-        self.draw_markers(cv, s, l, &p, ms, false);
+        self.draw_markers(cv, s, l, &p, ms, false, f.difficulty.as_deref());
         cv.pop_layer();
         cv.pop_layer();
         cv.pop_layer();
@@ -729,7 +752,7 @@ impl OverlayView {
             let rr = Self::image_rect(l, f.floor, &bmp, tx, ty, scale);
             cv.image(&bmp, rr.0, rr.1, rr.2, rr.3, 0.9);
         }
-        self.draw_markers(cv, s, l, &p, ms, false);
+        self.draw_markers(cv, s, l, &p, ms, false, f.difficulty.as_deref());
         self.spin = 0.0;
         cv.pop_transform();
         // a soft vignette so the edge reads as a lens, not a cut: the same at every drawing while the map stays where
@@ -1052,8 +1075,12 @@ impl OverlayView {
         }
     }
 
-    /// Doors, key rooms, the challenge room, boss rooms, nests and loot with the game's own map icons.
-    fn draw_markers(&mut self, cv: &mut Canvas, s: &Settings, l: &Layout, p: &dyn Fn(&[f64]) -> P2, ms: f64, labels: bool) {
+    /// Doors, key rooms, the challenge room, boss rooms, nests and loot with the game's own map icons. `difficulty`:
+    /// the run's, as far as the helper knows it (a spot that is only one on some difficulties is left out on another).
+    #[allow(clippy::too_many_arguments)]
+    fn draw_markers(&mut self, cv: &mut Canvas, s: &Settings, l: &Layout, p: &dyn Fn(&[f64]) -> P2, ms: f64, labels: bool, difficulty: Option<&str>) {
+        // (a difficulty this Sanctum is in no pool of is a reading left from an earlier run: as good as none)
+        let difficulty = l.marks_difficulty(difficulty);
         let icon = 36.0 * ms;
         if s.layer("key") {
             for r in l.key_rooms() {
@@ -1137,6 +1164,24 @@ impl OverlayView {
                 }
             }
         }
+        // Where a Lucky Pouchwisp can appear (the game's update of 24 Dec 2026: in rooms of the Crystal Cavern, Sanctums
+        // 71 to 80). Each of a room's monster packs has its own spawner of it and the game picks one pack for a run
+        // (not in its files which): every spot is only possible, drawn as the possible portals are. A spot whose
+        // spawners are all Chaos only is left out on a run the helper knows is not on Chaos, and says so while the
+        // difficulty is not known. Over the loot and under the possible portals: one is often a few metres away, and
+        // its key stays whole.
+        let lucky_ring = icon * 0.62;
+        if s.layer("lucky") {
+            for m in l.markers.iter().filter(|m| m.kind == "lucky" && m.possible_on(difficulty)) {
+                let q = p(&m.img);
+                let c = if m.underwater { WATER } else { LUCKY };
+                // (a spot off the canvas costs nothing: the on-screen maps show a small part of the Sanctum)
+                if cv.near_view(q.0, q.1, lucky_ring + 2.0 * ms) {
+                    cv.draw(ellipse(q.0, q.1, lucky_ring, lucky_ring), Some(&Fill::Solid(c.with_alpha(46))), Some(Pen::new(c.with_alpha(235), (2.0 * ms).max(1.5)).dashed()));
+                    self.icon(cv, "lucky", q, lucky_ring * 1.7, 1.0);
+                }
+            }
+        }
         // (over the loot, so a spot beside a nest still shows)
         // Season 2: where a portal to a key room off the corridors can appear, and where that room's exit portal stands.
         // Which of the spots get a portal the game decides for each run (not in its files): every one is only possible
@@ -1152,6 +1197,15 @@ impl OverlayView {
                     let name = if exit { "Key room exit" } else if m.underwater { "Possible key room portal (underwater)" } else { "Possible key room portal" };
                     self.label(cv, &lang::t(name), (q.0, q.1 + r + 6.0 * ms), c, 11.0 * ms, false);
                 }
+            }
+        }
+        // (a Lucky Pouchwisp spot's label, over the possible portals: a portal's ring across it cut it in half. Above
+        // its ring, where the portal beside it has its own below.)
+        if labels && s.layer("lucky") {
+            for m in l.markers.iter().filter(|m| m.kind == "lucky" && m.possible_on(difficulty)) {
+                let q = p(&m.img);
+                let c = if m.underwater { WATER } else { LUCKY };
+                self.label_kept(cv, &lucky_label(m, difficulty), (q.0, q.1 - lucky_ring - 5.0 * ms), c, 11.0 * ms, true);
             }
         }
         if s.layer("doors")
@@ -1195,7 +1249,8 @@ impl OverlayView {
         }
     }
 
-    /// An icon centred on c, fitted into a size x size box; icons without their own backing sit on a dark disc.
+    /// An icon centred on c, fitted into a size x size box; icons without their own backing sit on a dark disc (the
+    /// doors' and the key's have one; the Lucky Pouchwisp's face has its dashed ring).
     fn icon(&mut self, cv: &mut Canvas, name: &str, c: P2, size: f64, opacity: f64) {
         if !cv.near_view(c.0, c.1, size) {
             return;
@@ -1205,7 +1260,8 @@ impl OverlayView {
             cv.push_rotate(self.spin, c.0, c.1);
         }
         let mut size = size;
-        if !name.starts_with("door_") && name != "key" {
+        // (the Lucky Pouchwisp's face fills the ring it is drawn in)
+        if !name.starts_with("door_") && name != "key" && name != "lucky" {
             // (faded by its colours' alpha rather than a layer of its own: a whole-canvas layer per faded loot mark
             // was most of a frame)
             let fade = |c: Rgba| c.with_alpha((f64::from(c.3) * opacity).round() as u8);
@@ -1292,6 +1348,39 @@ impl OverlayView {
         cv.pop_transform();
         if spun {
             cv.pop_transform();
+        }
+    }
+
+    /// `label` for a label that one drawing after another shows the same: drawn once as a small picture of its own
+    /// and put down from then on, on whole pixels (at most half a pixel from where `label` draws it). The outlined
+    /// text is most of what a labelled mark costs in a drawing: 0.8 ms of 0.9 at 4K, each time. Where the canvas turns
+    /// or scales (the round map, the settings' preview) it is drawn as `label` draws it.
+    fn label_kept(&mut self, cv: &mut Canvas, s: &str, at: P2, c: Rgba, size: f64, above: bool) {
+        let size = size.max(9.0);
+        let Some(moved) = cv.moved_by().filter(|_| self.spin == 0.0) else { return self.label(cv, s, at, c, size, above) };
+        if !cv.near_view(at.0, at.1, size * (s.chars().count() as f64 + 2.0)) {
+            return;
+        }
+        let key = (s.to_string(), size.to_bits(), (c.0, c.1, c.2, c.3), above);
+        if !self.kept_labels.contains_key(&key) {
+            if self.kept_labels.len() >= 64 {
+                self.kept_labels.clear();
+            }
+            let outline = (size / 4.0).max(2.5);
+            let made = text::label_path(s, size, above).and_then(|(path, _, _)| {
+                // (the outline reaches half its width beyond the glyphs; a pixel more on every side)
+                let (b, grow) = (path.bounds(), outline / 2.0 + 1.0);
+                let corner = ((f64::from(b.left()) - grow).floor(), (f64::from(b.top()) - grow).floor());
+                let (w, h) = ((f64::from(b.right()) + grow).ceil() - corner.0, (f64::from(b.bottom()) + grow).ceil() - corner.1);
+                let mut one = Canvas::new(w.max(1.0) as u32, h.max(1.0) as u32)?;
+                one.push_translate(-corner.0, -corner.1);
+                one.text_path(&path, c, Some((Rgba(0, 0, 0, 220), outline)));
+                Some((Arc::new(one.finish()), corner))
+            });
+            self.kept_labels.insert(key.clone(), made);
+        }
+        if let Some(Some((pix, corner))) = self.kept_labels.get(&key) {
+            cv.stamp(pix, (at.0 + f64::from(moved.0) + corner.0).round() as i32, (at.1 + f64::from(moved.1) + corner.1).round() as i32, None, None);
         }
     }
 

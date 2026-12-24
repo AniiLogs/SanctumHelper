@@ -30,5 +30,7 @@
   "Mouse back (X1)": "鼠标后退键 (X1)",
   "Mouse forward (X2)": "鼠标前进键 (X2)",
   "Numpad {0}": "小键盘 {0}",
-  "Turn on {0} in Aniimo's {1} settings for instant Sanctum maps.": "在Aniimo的「{1}」中开启「{0}」，地宫地图即可立即显示。"
+  "Turn on {0} in Aniimo's {1} settings for instant Sanctum maps.": "在Aniimo的「{1}」中开启「{0}」，地宫地图即可立即显示。",
+  "Possible {0}": "可能出现的{0}",
+  "Possible {0} (underwater)": "可能出现的{0}（水下）"
 }

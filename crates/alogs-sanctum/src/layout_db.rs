@@ -49,8 +49,18 @@ pub struct Marker {
     pub group: String,
     pub world: Vec<f64>,
     pub img: Vec<f64>,
-    /// A key room portal's spot is under water (the game's own tag on it).
+    /// A key room portal's spot, or a Lucky Pouchwisp's, is under water (the game's own tag on it).
     pub underwater: bool,
+    /// The difficulties of its Sanctum's on which the spot is one at all (a Lucky Pouchwisp's: some of its spawners
+    /// are Chaos only). Empty: on every one.
+    pub difficulties: Vec<String>,
+}
+
+impl Marker {
+    /// Can this be there on the difficulty the helper knows of? Yes when it knows of none.
+    pub fn possible_on(&self, difficulty: Option<&str>) -> bool {
+        self.difficulties.is_empty() || difficulty.is_none_or(|d| self.difficulties.iter().any(|own| own == d))
+    }
 }
 
 #[derive(Clone, Debug, Default, Deserialize)]
@@ -180,6 +190,13 @@ impl Layout {
 
     pub fn nest_count(&self) -> usize {
         self.markers.iter().filter(|m| m.kind == "nest").count()
+    }
+
+    /// The run's difficulty as far as this layout's marks go by it. None where every mark is one on every difficulty,
+    /// and where the difficulty is not one this Sanctum is in a pool of: a reading left from an earlier run, taken as
+    /// not known (the marks of some difficulties only all show then, and say which they are of).
+    pub fn marks_difficulty<'a>(&self, difficulty: Option<&'a str>) -> Option<&'a str> {
+        difficulty.filter(|d| self.difficulties.iter().any(|own| own == d) && self.markers.iter().any(|m| !m.difficulties.is_empty()))
     }
 
     pub fn title(&self) -> String {

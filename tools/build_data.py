@@ -37,6 +37,22 @@ Facts this relies on (checked against the game, 2026-10-24, data patch 3746914):
   Which of a layout's entrance spots get a portal in a run is not in the client's files.
   Entrance sandboxes also sit in rooms of layouts that have no exit portal (20031,
   20033, 20038, 20061, 20062): nothing to lead to there, so they are left out.
+- The Lucky Pouchwisp (build 4238634, 24 Dec 2026: puppet 11063300050, the Aniimo that blesses a
+  team for a Legendary Ancient Relic) is placed by no scene. It comes from spawners that name a
+  group of spawner_item_group_data (itemType, itemGroupId) instead of an entity: group (2, 15)
+  gives it all of the group's weight ("probability" 10 of 10; until that build the weight was
+  Umbral Budclaw's). Eight spawners of the room-template scene name that group, in the monster
+  packs (sandBoxConfigType 5) of Level_Room_40_009, 40_013, 50_013 and 30_020_UniqueBulid: 32
+  rooms of 20071-20080, 2 to 5 a scene. Their place is the spawner's own position, local to the
+  room as an entity's is.
+  A room gets one of its packs in a run (RandomMapBatchUtils.deploy: by the reward level the
+  room draws, M0 to M4 = the pack's sandBoxLevel), so a spot is only possible; the spots of a
+  room's packs lie within a metre of one another and are one mark.
+  A spawner's difficultyLevel is a mask of the difficulties it spawns on, bit (hardLv - 1) with
+  hardLv 3 Normal to 6 Chaos, the DungeonList index: 32 = Chaos only, 48 = Nightmare and Chaos,
+  none = every one. No script of the client reads it; the reading is from the data (the masks
+  are 32, 48 and 56 on 466 of 471 spawners; an egg nest sandbox of hardLv 4 carries 8; test
+  sandboxes from before Chaos carry 31). 15 of the 32 rooms have only Chaos spawners.
 """
 import argparse, glob, json, math, os, re, sys, zipfile
 from PIL import Image
@@ -59,6 +75,10 @@ KEY_PORTAL_KIND = {1: "key_portal", 2: "key_exit"}
 UNDERWATER = 1
 NESTS = {10, 12}
 BOSS_MONSTER_TYPE = 2  # puppet_data.monsterType
+# puppet_data id of the Lucky Pouchwisp, and how far apart (metres, along the room's x and z) two of a room's spawners
+# of it still are one spot on the map
+LUCKY_POUCHWISP = 11063300050
+LUCKY_NEAR = 3.0
 
 # chest id (rob_egg_chest_data) -> marker kind shown in the app
 # The chests of the Crystal Cavern's rooms (Season 2's 20071-20080) are the kind whose loot they hold: rewardGroup and
@@ -205,6 +225,9 @@ def main():
     sandboxes = r["Scene.10000.scene_sandbox_data"]
     spawners = r["Scene.10000.scene_spawner_data"]
     entities = r["Scene.10000.scene_entity_data"]
+    item_groups = r["spawner_item_group_data"] if "spawner_item_group_data" in r.keys() else None
+    lucky_name = T(py(r["puppet_data"][LUCKY_POUCHWISP]).get("name")) if LUCKY_POUCHWISP in r["puppet_data"].keys() else None
+    lucky_name = lucky_name or "Lucky Pouchwisp"
     chest_name = {}
 
     def chest_info(cid):
@@ -252,6 +275,51 @@ def main():
             if kind:
                 p = sb.get("position") or [0, 0, 0]
                 out.append((kind, p[0], p[1], p[2], sb.get("sandBoxTag") == UNDERWATER))
+        return out
+
+    def spawns_lucky(sp):
+        """Does this spawner's item group give the Lucky Pouchwisp any of its weight?"""
+        kind, group = sp.get("itemType"), sp.get("itemGroupId")
+        if item_groups is None or kind is None or group is None or kind not in item_groups.keys():
+            return False
+        of_kind = item_groups[kind]
+        if group not in of_kind.keys():
+            return False
+        return ((py(of_kind[group]) or {}).get(LUCKY_POUCHWISP) or {}).get("probability", 0) > 0
+
+    def lucky_spots(sandbox_ids):
+        """[(local x, y, z, underwater, the difficulties it can be there on)] where one room's sandboxes can spawn a
+        Lucky Pouchwisp: its spawners near one another are one spot, at their middle."""
+        spots = []  # [the spawners' positions, underwater, their difficulty masks]
+        for sid in sandbox_ids:
+            if sid not in sandboxes.keys():
+                continue
+            sb = py(sandboxes[sid])
+            wet = sb.get("sandBoxTag") == UNDERWATER
+            for spid in sb.get("spawners") or []:
+                if spid not in spawners.keys():
+                    continue
+                sp = py(spawners[spid])
+                if not spawns_lucky(sp):
+                    continue
+                p = sp.get("position") or [0, 0, 0]
+                for s in spots:
+                    if s[1] == wet and abs(s[0][0][0] - p[0]) < LUCKY_NEAR and abs(s[0][0][2] - p[2]) < LUCKY_NEAR:
+                        s[0].append(p)
+                        s[2].append(sp.get("difficultyLevel"))
+                        break
+                else:
+                    spots.append([[p], wet, [sp.get("difficultyLevel")]])
+        out = []
+        for at, wet, masks in spots:
+            mean = []
+            for i in range(3):
+                total = 0.0  # (added one by one, as the helper's own builder does: sum() rounds differently)
+                for p in at:
+                    total += p[i]
+                mean.append(total / len(at))
+            on = [name for i, name in DIFFICULTIES.items() if any(m is None or m & (1 << i) for m in masks)]
+            out.append((mean[0], mean[1], mean[2], wet, on))
         return out
 
     # key doors by level_item_config id -> the door's colour, from its prefab (P_Item_Build_GrabEggs_LockedDoor_Golden)
@@ -319,7 +387,7 @@ def main():
         def to_img(x, z):
             return round(ox + x * sx, 1), round(oy - z * sz, 1)
 
-        rooms, markers, portals = [], [], []
+        rooms, markers, portals, lucky = [], [], [], []
         for rm in rows(r[name]):
             x, _, z = rm["position"]
             kind = {3: "orange", 4: "blue", 2: "corridor", 6: "challenge"}.get(rm["roomType"], "room")
@@ -359,6 +427,19 @@ def main():
                 portals.append({"kind": pk, "name": "Key Room Entrance" if pk == "key_portal" else "Key Room Exit", "room": rm["id"],
                                 "world": [round(x + dx, 2), round(z + dz, 2)], "img": list(to_img(x + dx, z + dz)),
                                 "group": "", "height": round(ly, 2), "underwater": wet})
+            for lx, ly, lz, wet, on in lucky_spots(rm.get("sandboxIds") or []):
+                # (the difficulties are this scene's own: a spot of none of them is never one here, a spot of all of
+                # them has nothing to say)
+                own = diff_of.get(sc, [])
+                here = [d for d in on if not own or d in own]
+                if not here:
+                    continue
+                dx, dz = rotate((lx, lz), rm.get("yaw", 0))
+                lucky.append({"kind": "lucky", "name": lucky_name, "room": rm["id"],
+                              "world": [round(x + dx, 2), round(z + dz, 2)], "img": list(to_img(x + dx, z + dz)),
+                              "group": "", "height": round(ly, 2), "underwater": wet})
+                if len(here) != (len(own) if own else len(DIFFICULTIES)):
+                    lucky[-1]["difficulties"] = here
             if kind == "corridor":
                 continue
             seen = []
@@ -383,6 +464,7 @@ def main():
                     reach = kr["size"] / 2 + 12
                     if any(abs(e["world"][0] - kr["world"][0]) <= reach and abs(e["world"][1] - kr["world"][1]) <= reach for e in exits):
                         kr["portal"] = True
+        markers += lucky
         orange = next((x for x in rooms if x["kind"] == "orange"), None)
         blue = next((x for x in rooms if x["kind"] == "blue"), None)
         if orange is None or blue is None or sum(x["kind"] == "blue" for x in rooms) > 1:

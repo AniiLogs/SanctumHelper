@@ -25,6 +25,8 @@ ICONS = {
     "chest_blue": "ui_item_GrabEgg_TreasureChest_Blue",
     "chest_purple": "ui_item_GrabEgg_TreasureChest_Purple",
     "chest_gold": "ui_item_GrabEgg_TreasureChest_Gold",
+    # the Lucky Pouchwisp's head (Assets/Res/XGUI/Texture/Image/Pet_head; puppet_data 11063300050, iconName 1063303)
+    "lucky": "UI_PetHead_1063303",
 }
 
 

@@ -122453,6 +122453,73 @@
      "group": "",
      "height": 0,
      "underwater": false
+    },
+    {
+     "kind": "lucky",
+     "name": "Lucky Pouchwisp",
+     "room": 9,
+     "world": [
+      438.1,
+      -40.34
+     ],
+     "img": [
+      1537.1,
+      337.9
+     ],
+     "group": "",
+     "height": -10.96,
+     "underwater": true
+    },
+    {
+     "kind": "lucky",
+     "name": "Lucky Pouchwisp",
+     "room": 50,
+     "world": [
+      300.21,
+      -197.23
+     ],
+     "img": [
+      607.7,
+      1397.1
+     ],
+     "group": "",
+     "height": 2.43,
+     "underwater": false
+    },
+    {
+     "kind": "lucky",
+     "name": "Lucky Pouchwisp",
+     "room": 55,
+     "world": [
+      462.77,
+      -206.21
+     ],
+     "img": [
+      1703.4,
+      1457.7
+     ],
+     "group": "",
+     "height": 2.43,
+     "underwater": false
+    },
+    {
+     "kind": "lucky",
+     "name": "Lucky Pouchwisp",
+     "room": 66,
+     "world": [
+      408.62,
+      -143.99
+     ],
+     "img": [
+      1338.4,
+      1037.7
+     ],
+     "group": "",
+     "height": 0.52,
+     "underwater": false,
+     "difficulties": [
+      "Chaos"
+     ]
     }
    ]
   },
@@ -127009,6 +127076,60 @@
      "group": "",
      "height": 7.68,
      "underwater": false
+    },
+    {
+     "kind": "lucky",
+     "name": "Lucky Pouchwisp",
+     "room": 9,
+     "world": [
+      476.82,
+      -216.46
+     ],
+     "img": [
+      1810.1,
+      1114.7
+     ],
+     "group": "",
+     "height": 0.5,
+     "underwater": false,
+     "difficulties": [
+      "Chaos"
+     ]
+    },
+    {
+     "kind": "lucky",
+     "name": "Lucky Pouchwisp",
+     "room": 30,
+     "world": [
+      412.62,
+      -267.99
+     ],
+     "img": [
+      1417.6,
+      1431.8
+     ],
+     "group": "",
+     "height": 0.52,
+     "underwater": false,
+     "difficulties": [
+      "Chaos"
+     ]
+    },
+    {
+     "kind": "lucky",
+     "name": "Lucky Pouchwisp",
+     "room": 50,
+     "world": [
+      315.23,
+      -293.79
+     ],
+     "img": [
+      822.3,
+      1590.5
+     ],
+     "group": "",
+     "height": 2.43,
+     "underwater": false
     }
    ]
   },
@@ -131075,6 +131196,60 @@
      "group": "",
      "height": -5.42,
      "underwater": false
+    },
+    {
+     "kind": "lucky",
+     "name": "Lucky Pouchwisp",
+     "room": 57,
+     "world": [
+      403.38,
+      -64.01
+     ],
+     "img": [
+      1076.9,
+      490.7
+     ],
+     "group": "",
+     "height": 0.52,
+     "underwater": false,
+     "difficulties": [
+      "Chaos"
+     ]
+    },
+    {
+     "kind": "lucky",
+     "name": "Lucky Pouchwisp",
+     "room": 108,
+     "world": [
+      321.79,
+      -140.77
+     ],
+     "img": [
+      572.2,
+      966.1
+     ],
+     "group": "",
+     "height": 2.43,
+     "underwater": false
+    },
+    {
+     "kind": "lucky",
+     "name": "Lucky Pouchwisp",
+     "room": 109,
+     "world": [
+      443.38,
+      -144.01
+     ],
+     "img": [
+      1324.4,
+      986.1
+     ],
+     "group": "",
+     "height": 0.52,
+     "underwater": false,
+     "difficulties": [
+      "Chaos"
+     ]
     }
    ]
   },
@@ -135132,6 +135307,57 @@
      ],
      "group": "",
      "height": -5.42,
+     "underwater": false
+    },
+    {
+     "kind": "lucky",
+     "name": "Lucky Pouchwisp",
+     "room": 38,
+     "world": [
+      427.66,
+      -216.1
+     ],
+     "img": [
+      1254.3,
+      1505.6
+     ],
+     "group": "",
+     "height": -10.96,
+     "underwater": true
+    },
+    {
+     "kind": "lucky",
+     "name": "Lucky Pouchwisp",
+     "room": 57,
+     "world": [
+      413.38,
+      -54.01
+     ],
+     "img": [
+      1169.2,
+      554.4
+     ],
+     "group": "",
+     "height": 0.52,
+     "underwater": false,
+     "difficulties": [
+      "Chaos"
+     ]
+    },
+    {
+     "kind": "lucky",
+     "name": "Lucky Pouchwisp",
+     "room": 108,
+     "world": [
+      298.21,
+      -89.23
+     ],
+     "img": [
+      482.4,
+      761.1
+     ],
+     "group": "",
+     "height": 2.43,
      "underwater": false
     }
    ]
@@ -139932,6 +140158,95 @@
      "group": "",
      "height": 0.89,
      "underwater": false
+    },
+    {
+     "kind": "lucky",
+     "name": "Lucky Pouchwisp",
+     "room": 11,
+     "world": [
+      28.21,
+      -259.23
+     ],
+     "img": [
+      250.9,
+      593.3
+     ],
+     "group": "",
+     "height": 2.43,
+     "underwater": false
+    },
+    {
+     "kind": "lucky",
+     "name": "Lucky Pouchwisp",
+     "room": 33,
+     "world": [
+      159.18,
+      -245.54
+     ],
+     "img": [
+      839.7,
+      531.5
+     ],
+     "group": "",
+     "height": 0.5,
+     "underwater": false,
+     "difficulties": [
+      "Chaos"
+     ]
+    },
+    {
+     "kind": "lucky",
+     "name": "Lucky Pouchwisp",
+     "room": 40,
+     "world": [
+      193.38,
+      -294.01
+     ],
+     "img": [
+      993.5,
+      750.4
+     ],
+     "group": "",
+     "height": 0.52,
+     "underwater": false,
+     "difficulties": [
+      "Chaos"
+     ]
+    },
+    {
+     "kind": "lucky",
+     "name": "Lucky Pouchwisp",
+     "room": 50,
+     "world": [
+      226.1,
+      -462.34
+     ],
+     "img": [
+      1140.6,
+      1510.6
+     ],
+     "group": "",
+     "height": -10.96,
+     "underwater": true
+    },
+    {
+     "kind": "lucky",
+     "name": "Lucky Pouchwisp",
+     "room": 52,
+     "world": [
+      144.46,
+      -319.18
+     ],
+     "img": [
+      773.6,
+      864.1
+     ],
+     "group": "",
+     "height": 0.5,
+     "underwater": false,
+     "difficulties": [
+      "Chaos"
+     ]
     }
    ]
   },
@@ -145328,6 +145643,60 @@
      "group": "",
      "height": 2,
      "underwater": false
+    },
+    {
+     "kind": "lucky",
+     "name": "Lucky Pouchwisp",
+     "room": 8,
+     "world": [
+      339.79,
+      -430.77
+     ],
+     "img": [
+      1278.2,
+      1343.1
+     ],
+     "group": "",
+     "height": 2.43,
+     "underwater": false
+    },
+    {
+     "kind": "lucky",
+     "name": "Lucky Pouchwisp",
+     "room": 9,
+     "world": [
+      114.62,
+      -405.99
+     ],
+     "img": [
+      246.9,
+      1227.1
+     ],
+     "group": "",
+     "height": 0.52,
+     "underwater": false,
+     "difficulties": [
+      "Chaos"
+     ]
+    },
+    {
+     "kind": "lucky",
+     "name": "Lucky Pouchwisp",
+     "room": 11,
+     "world": [
+      172.46,
+      -419.18
+     ],
+     "img": [
+      511.8,
+      1288.9
+     ],
+     "group": "",
+     "height": 0.5,
+     "underwater": false,
+     "difficulties": [
+      "Chaos"
+     ]
     }
    ]
   },
@@ -150570,6 +150939,57 @@
      "group": "",
      "height": -5.42,
      "underwater": false
+    },
+    {
+     "kind": "lucky",
+     "name": "Lucky Pouchwisp",
+     "room": 10,
+     "world": [
+      403.38,
+      -214.01
+     ],
+     "img": [
+      1448.5,
+      863.2
+     ],
+     "group": "",
+     "height": 0.52,
+     "underwater": false,
+     "difficulties": [
+      "Chaos"
+     ]
+    },
+    {
+     "kind": "lucky",
+     "name": "Lucky Pouchwisp",
+     "room": 28,
+     "world": [
+      371.79,
+      -160.77
+     ],
+     "img": [
+      1278.9,
+      577.4
+     ],
+     "group": "",
+     "height": 2.43,
+     "underwater": false
+    },
+    {
+     "kind": "lucky",
+     "name": "Lucky Pouchwisp",
+     "room": 108,
+     "world": [
+      219.23,
+      -231.79
+     ],
+     "img": [
+      459.8,
+      958.7
+     ],
+     "group": "",
+     "height": 2.43,
+     "underwater": false
     }
    ]
   },
@@ -155778,6 +156198,57 @@
      "group": "",
      "height": -5.42,
      "underwater": false
+    },
+    {
+     "kind": "lucky",
+     "name": "Lucky Pouchwisp",
+     "room": 10,
+     "world": [
+      216.62,
+      -235.99
+     ],
+     "img": [
+      485.2,
+      1001.1
+     ],
+     "group": "",
+     "height": 0.52,
+     "underwater": false,
+     "difficulties": [
+      "Chaos"
+     ]
+    },
+    {
+     "kind": "lucky",
+     "name": "Lucky Pouchwisp",
+     "room": 28,
+     "world": [
+      371.79,
+      -160.77
+     ],
+     "img": [
+      1362.9,
+      576.6
+     ],
+     "group": "",
+     "height": 2.43,
+     "underwater": false
+    },
+    {
+     "kind": "lucky",
+     "name": "Lucky Pouchwisp",
+     "room": 108,
+     "world": [
+      409.23,
+      -331.79
+     ],
+     "img": [
+      1574.6,
+      1541.6
+     ],
+     "group": "",
+     "height": 2.43,
+     "underwater": false
     }
    ]
   },
@@ -160549,6 +161020,41 @@
      ],
      "group": "",
      "height": -5.42,
+     "underwater": false
+    },
+    {
+     "kind": "lucky",
+     "name": "Lucky Pouchwisp",
+     "room": 10,
+     "world": [
+      353.38,
+      -174.01
+     ],
+     "img": [
+      1292.7,
+      776.6
+     ],
+     "group": "",
+     "height": 0.52,
+     "underwater": false,
+     "difficulties": [
+      "Chaos"
+     ]
+    },
+    {
+     "kind": "lucky",
+     "name": "Lucky Pouchwisp",
+     "room": 108,
+     "world": [
+      219.23,
+      -231.79
+     ],
+     "img": [
+      543.6,
+      1098.7
+     ],
+     "group": "",
+     "height": 2.43,
      "underwater": false
     }
    ]
@@ -165724,6 +166230,57 @@
      ],
      "group": "",
      "height": -5.42,
+     "underwater": false
+    },
+    {
+     "kind": "lucky",
+     "name": "Lucky Pouchwisp",
+     "room": 38,
+     "world": [
+      174.01,
+      -206.62
+     ],
+     "img": [
+      258.6,
+      896.6
+     ],
+     "group": "",
+     "height": 0.52,
+     "underwater": false,
+     "difficulties": [
+      "Chaos"
+     ]
+    },
+    {
+     "kind": "lucky",
+     "name": "Lucky Pouchwisp",
+     "room": 39,
+     "world": [
+      281.79,
+      -190.77
+     ],
+     "img": [
+      845.7,
+      810.0
+     ],
+     "group": "",
+     "height": 2.43,
+     "underwater": false
+    },
+    {
+     "kind": "lucky",
+     "name": "Lucky Pouchwisp",
+     "room": 108,
+     "world": [
+      219.23,
+      -231.79
+     ],
+     "img": [
+      504.9,
+      1034.1
+     ],
+     "group": "",
+     "height": 2.43,
      "underwater": false
     }
    ]

@@ -26,6 +26,10 @@ const BOSS_MONSTER_TYPE: i64 = 2;
 const EXIT_PUPPET: i64 = 881085;
 const KEY_PORTAL: i64 = 9;
 const UNDERWATER: i64 = 1;
+/// The Lucky Pouchwisp (`puppet_data`; the game's update of 24 Dec 2026), and how far apart (metres, along the room's
+/// x and z) two of a room's spawners of it still are one spot on the map.
+const LUCKY_POUCHWISP: i64 = 11063300050;
+const LUCKY_NEAR: f64 = 3.0;
 /// The island around the Lost Sanctums in team mode: its scene, the puppets that are an Egg Boat, and what the game's
 /// own marks on its map are here (map_mark_resource_data).
 pub const ISLAND: i64 = 3005;
@@ -150,6 +154,10 @@ pub struct Tables {
     spawners: Value,
     entities: Value,
     chests: Value,
+    /// `spawner_item_group_data`: what a spawner that names a group instead of an entity spawns, each with its weight.
+    item_groups: Value,
+    /// The Lucky Pouchwisp's `puppet_data` row's name (a text id).
+    lucky_name: Value,
     key_doors: HashMap<i64, String>,
     bosses: HashSet<i64>,
     text: Option<GameText>,
@@ -177,15 +185,20 @@ impl Tables {
                 })
                 .collect()
         });
-        let bosses = table("puppet_data")?
+        let puppets = table("puppet_data")?;
+        let bosses = puppets
             .as_dict()
             .map_or(HashSet::new(), |d| d.iter().filter(|(_, r)| r.get("monsterType").as_i64() == Some(BOSS_MONSTER_TYPE)).map(|(k, _)| int(k)).collect());
+        let lucky_name = row(&puppets, LUCKY_POUCHWISP).map_or(Value::None, |r| r.get("name").clone());
         Ok(Tables {
             scene_data: table("scene_data")?,
             sandboxes: table("Scene.10000.scene_sandbox_data")?,
             spawners: table("Scene.10000.scene_spawner_data")?,
             entities: table("Scene.10000.scene_entity_data")?,
             chests: table("rob_egg_chest_data")?,
+            // (a game without the table has no such spawners: no spots)
+            item_groups: table("spawner_item_group_data").unwrap_or(Value::None),
+            lucky_name,
             key_doors,
             bosses,
             text,
@@ -278,6 +291,56 @@ impl Tables {
             .collect()
     }
 
+    /// Does this spawner's item group give the Lucky Pouchwisp any of its weight? Such a spawner names a group of
+    /// `spawner_item_group_data` (`itemType`, `itemGroupId`) instead of an entity; group (2, 15) gives the Lucky
+    /// Pouchwisp all of its weight since the game's build 4238634 (until then it was the Umbral Budclaw's).
+    fn spawns_lucky(&self, spawner: &Value) -> bool {
+        let (kind, group) = (spawner.get("itemType"), spawner.get("itemGroupId"));
+        if kind.is_none() || group.is_none() {
+            return false;
+        }
+        row(&self.item_groups, int(kind))
+            .and_then(|of_kind| row(of_kind, int(group)))
+            .and_then(|members| row(members, LUCKY_POUCHWISP))
+            .is_some_and(|m| num(m.get("probability")) > 0.0)
+    }
+
+    /// (local x, y, z; underwater; the difficulties it can be there on) of where one room's sandboxes can spawn a
+    /// Lucky Pouchwisp. A room gets one of its monster packs in a run (the game's RandomMapBatchUtils.deploy, by the
+    /// reward level the room draws), and each pack has its own spawner of it, within a metre of the others': the
+    /// spawners near one another are one spot, at their middle. A spawner's `difficultyLevel` is a mask of the
+    /// difficulties it spawns on, bit (hardLv - 1) = the `DungeonList` index of `DIFFICULTIES` (32: Chaos only;
+    /// none: every one). No script of the client reads the mask: that reading is from the data (tools/build_data.py).
+    fn lucky_spots(&self, sandbox_ids: &[i64]) -> Vec<([f64; 3], bool, Vec<&'static str>)> {
+        // (the spawners' places, underwater, their masks)
+        let mut spots: Vec<(Vec<[f64; 3]>, bool, Vec<Option<i64>>)> = vec![];
+        for sid in sandbox_ids {
+            let Some(sb) = row(&self.sandboxes, *sid) else { continue };
+            let wet = sb.get("sandBoxTag").as_i64() == Some(UNDERWATER);
+            for sp in rows(sb.get("spawners")) {
+                let Some(spawner) = row(&self.spawners, int(sp)).filter(|s| self.spawns_lucky(s)) else { continue };
+                let p = xyz(spawner.get("position"));
+                let mask = spawner.get("difficultyLevel");
+                let mask = (!mask.is_none()).then(|| int(mask));
+                match spots.iter_mut().find(|s| s.1 == wet && (s.0[0][0] - p[0]).abs() < LUCKY_NEAR && (s.0[0][2] - p[2]).abs() < LUCKY_NEAR) {
+                    Some(s) => {
+                        s.0.push(p);
+                        s.2.push(mask);
+                    }
+                    None => spots.push((vec![p], wet, vec![mask])),
+                }
+            }
+        }
+        spots
+            .into_iter()
+            .map(|(at, wet, masks)| {
+                let middle = [0, 1, 2].map(|i| at.iter().map(|p| p[i]).sum::<f64>() / at.len() as f64);
+                let on = DIFFICULTIES.iter().filter(|d| masks.iter().any(|m| m.is_none_or(|m| m & (1 << d.0) != 0))).map(|d| d.1).collect();
+                (middle, wet, on)
+            })
+            .collect()
+    }
+
     /// (the door's place in the room, its colour) of the key door one of a room's sandboxes holds.
     fn key_door(&self, sandbox_ids: &[i64]) -> Option<([f64; 3], String)> {
         let mut found = None;
@@ -318,7 +381,9 @@ impl Tables {
         let sd = row(&self.scene_data, scene).ok_or("no scene_data row")?.clone();
         let (ox, oy, sx, sz) = world_to_image(&sd)?;
         let to_img = |x: f64, z: f64| json!([round(ox + x * sx, 1), round(oy - z * sz, 1)]);
-        let (mut rooms, mut markers, mut portals): (Vec<J>, Vec<J>, Vec<J>) = (vec![], vec![], vec![]);
+        let difficulties: Vec<&str> = DIFFICULTIES.iter().map(|d| d.1).filter(|d| self.pools.get(d).is_some_and(|p| p.contains(&scene))).collect();
+        let lucky_name = self.english(&self.lucky_name).unwrap_or_else(|| "Lucky Pouchwisp".to_string());
+        let (mut rooms, mut markers, mut portals, mut lucky): (Vec<J>, Vec<J>, Vec<J>, Vec<J>) = (vec![], vec![], vec![], vec![]);
         for rm in rows(&table) {
             let p = xyz(rm.get("position"));
             let (x, z) = (p[0], p[2]);
@@ -374,6 +439,23 @@ impl Tables {
                     "world": [round(x + dx, 2), round(z + dz, 2)], "img": to_img(x + dx, z + dz), "group": "", "height": round(ly, 2), "underwater": wet,
                 }));
             }
+            for (at, wet, on) in self.lucky_spots(&ids) {
+                // (the difficulties are this scene's own: a spot of none of them is never one here, a spot of all of
+                // them has nothing to say)
+                let here: Vec<&str> = on.into_iter().filter(|d| difficulties.is_empty() || difficulties.contains(d)).collect();
+                if here.is_empty() {
+                    continue;
+                }
+                let (dx, dz) = rotate(at[0], at[2], yaw);
+                let mut mark = json!({
+                    "kind": "lucky", "name": lucky_name, "room": number(rm.get("id")),
+                    "world": [round(x + dx, 2), round(z + dz, 2)], "img": to_img(x + dx, z + dz), "group": "", "height": round(at[1], 2), "underwater": wet,
+                });
+                if here.len() != if difficulties.is_empty() { DIFFICULTIES.len() } else { difficulties.len() } {
+                    mark["difficulties"] = json!(here);
+                }
+                lucky.push(mark);
+            }
             if kind == "corridor" {
                 continue;
             }
@@ -405,6 +487,7 @@ impl Tables {
                 }
             }
         }
+        markers.append(&mut lucky);
         // the map is placed by its orange-to-blue door line: a scene needs an orange room and a single blue one
         let of = |k: &str| rooms.iter().filter(|r| r["kind"] == k).collect::<Vec<_>>();
         let (orange, blue) = (of("orange"), of("blue"));
@@ -412,7 +495,6 @@ impl Tables {
             return Err(format!("{} orange and {} blue rooms: no single pair", orange.len(), blue.len()));
         }
         let (dx, dz) = (place(blue[0]).0 - place(orange[0]).0, place(blue[0]).1 - place(orange[0]).1);
-        let difficulties: Vec<&str> = DIFFICULTIES.iter().map(|d| d.1).filter(|d| self.pools.get(d).is_some_and(|p| p.contains(&scene))).collect();
         let size = sd.get("mapUISize");
         Ok(json!({
             "scene": scene, "layout": scene - 20000, "difficulties": difficulties,
@@ -782,7 +864,7 @@ pub fn missing(have: &[i64], player_log: Option<&Path>, store: &Path) -> Found {
         Some((m.len(), m.modified().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map_or(0, |d| d.as_secs())))
     };
     let named = manifest.as_deref().and_then(|m| Some((m.file_name()?.to_string_lossy().into_owned(), meta(m)?)));
-    let stamp = json!({ "tables": meta(&game.tables), "manifest": named, "have": have, "reader": 3 });
+    let stamp = json!({ "tables": meta(&game.tables), "manifest": named, "have": have, "reader": 4 });
     let kept = store.join("built.json");
     if let Some(k) = std::fs::read_to_string(&kept).ok().and_then(|t| serde_json::from_str::<J>(&t).ok())
         && k["stamp"] == stamp
@@ -868,6 +950,68 @@ impl Game {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The tables a room's Lucky Pouchwisp spots are read from, as small ones made by hand.
+    fn tables(sandboxes: J, spawners: J, item_groups: J) -> Tables {
+        Tables {
+            scene_data: Value::None,
+            sandboxes: Value::from_json(&sandboxes),
+            spawners: Value::from_json(&spawners),
+            entities: Value::None,
+            chests: Value::None,
+            item_groups: Value::from_json(&item_groups),
+            lucky_name: Value::None,
+            key_doors: HashMap::new(),
+            bosses: HashSet::new(),
+            text: None,
+            chest_names: HashMap::new(),
+            pools: BTreeMap::new(),
+        }
+    }
+
+    /// Where a room can spawn a Lucky Pouchwisp: at the spawners that name a group giving it some of the group's
+    /// weight. The spawners of a room's packs, a metre apart, are one spot at their middle; under water is a spot of
+    /// its own; a spot is of the difficulties any of its spawners is of (the mask's bit 5 is Chaos, 4 Nightmare; no
+    /// mask is every difficulty).
+    #[test]
+    fn a_lucky_pouchwisps_spots_are_its_groups_spawners() {
+        let groups = json!({ "2": {
+            "6": { "11016101050": { "probability": 10 } },
+            "15": { "11016101050": { "probability": 0 }, "11063300050": { "probability": 10 } },
+        } });
+        let sandboxes = json!({
+            "1": { "spawners": [11, 12], "sandBoxTag": 0 },
+            "2": { "spawners": [21], "sandBoxTag": 0 },
+            "3": { "spawners": [31], "sandBoxTag": 1 },
+            "4": { "spawners": [41, 42] },
+            "5": { "spawners": [51, 52] },
+        });
+        let spawners = json!({
+            "11": { "itemType": 2, "itemGroupId": 15, "position": [-9.54, 2.5, 11.52] },
+            "12": { "itemType": 2, "itemGroupId": 6, "position": [-9.0, 2.5, 11.0] },
+            "21": { "itemType": 2, "itemGroupId": 15, "difficultyLevel": 32, "position": [-9.4, 2.4, 12.01] },
+            "31": { "itemType": 2, "itemGroupId": 15, "position": [-9.5, -10.96, 11.5] },
+            "41": { "itemType": 2, "itemGroupId": 15, "difficultyLevel": 32, "position": [15.0, 0.5, -15.0] },
+            "42": { "itemType": 2, "itemGroupId": 15, "difficultyLevel": 48, "position": [16.0, 0.5, -14.0] },
+            "51": { "position": [1.0, 0.0, 1.0], "spawnGroups": [] },
+            "52": { "itemType": 2, "itemGroupId": 99, "position": [2.0, 0.0, 2.0] },
+        });
+        let every = vec!["Normal", "Hard", "Nightmare", "Chaos"];
+        let t = tables(sandboxes.clone(), spawners.clone(), groups);
+        // (6: a sandbox the game's data doesn't have)
+        let spots = t.lucky_spots(&[1, 2, 3, 4, 5, 6]);
+        assert_eq!(spots.len(), 3, "{spots:?}");
+        assert_eq!(spots[0], ([(-9.54 + -9.4) / 2.0, (2.5 + 2.4) / 2.0, (11.52 + 12.01) / 2.0], false, every.clone()), "two packs' spawners, one of them of every difficulty");
+        assert_eq!(spots[1], ([-9.5, -10.96, 11.5], true, every.clone()), "under water: a spot of its own");
+        assert_eq!(spots[2], ([15.5, 0.5, -14.5], false, vec!["Nightmare", "Chaos"]), "Chaos only and Nightmare with Chaos");
+        assert_eq!(t.lucky_spots(&[2]), [([-9.4, 2.4, 12.01], false, vec!["Chaos"])], "a pack whose spawner is Chaos only");
+        assert!(t.lucky_spots(&[5]).is_empty(), "an ordinary spawner, and one of a group there is none of");
+        // the group as it was until the game's build 4238634 (all of its weight the Umbral Budclaw's): no spot
+        let before = json!({ "2": { "15": { "11016101050": { "probability": 10 }, "11063300050": { "probability": 0 } } } });
+        assert!(tables(sandboxes.clone(), spawners.clone(), before).lucky_spots(&[1, 2, 3, 4, 5]).is_empty());
+        // a game without the table
+        assert!(tables(sandboxes, spawners, J::Null).lucky_spots(&[1, 2, 3, 4, 5]).is_empty());
+    }
 
     #[test]
     fn a_tile_is_read_from_its_path() {
