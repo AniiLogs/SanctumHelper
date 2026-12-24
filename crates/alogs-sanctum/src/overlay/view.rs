@@ -12,6 +12,7 @@ use crate::lang;
 use crate::layout_db::{Layout, LayoutDb, Marker, Room};
 use crate::settings::Settings;
 use crate::vision::{self, P2};
+use std::cell::Cell;
 use std::collections::HashMap;
 use std::sync::Arc;
 use tiny_skia::Pixmap;
@@ -156,9 +157,11 @@ pub struct OverlayView {
     images: HashMap<(i64, usize), Arc<Pixmap>>,
     outlines: HashMap<(i64, usize), Arc<Sparse>>,
     icons: HashMap<String, Option<Arc<Pixmap>>>,
-    /// Labels as small pictures of their own (`label_kept`), by their text, size, colour and side: the picture, and
-    /// where its corner lies from the label's place.
-    kept_labels: HashMap<(String, u64, (u8, u8, u8, u8), bool), Option<KeptLabel>>,
+    /// Labels as small pictures of their own (`label_kept`).
+    labels: KeptLabels,
+    /// How many labels were put on a canvas, and how many pictures of labels were made for it (for the tests).
+    pub labels_put: usize,
+    pub labels_made: usize,
     /// Drawn inside the settings window: no "not lined up" hint.
     pub preview: bool,
     pub preview_ui: f64,
@@ -198,8 +201,109 @@ pub struct OverlayView {
     pub unchanged: bool,
 }
 
-/// A label drawn once: its picture, and where the picture's corner lies from the label's place.
-type KeptLabel = (Arc<Pixmap>, (f64, f64));
+/// A label's text, size, colour and side (above its place or below it).
+type LabelKey = (String, u64, (u8, u8, u8, u8), bool);
+
+/// The labels kept as small pictures of their own (`label_kept`): never more than `LABELS_MOST` of them nor more than
+/// `LABELS_MOST_BYTES` of pictures; the one longest unused goes first.
+#[derive(Default)]
+struct KeptLabels {
+    by: HashMap<LabelKey, KeptLabel>,
+    /// Counts the labels put down: what a label was last used at tells the one longest unused.
+    clock: u64,
+    /// The pictures' bytes, all together.
+    bytes: usize,
+}
+
+struct KeptLabel {
+    what: Kept,
+    used: u64,
+}
+
+/// What is kept of a label.
+enum Kept {
+    /// Its picture, and where the picture's corner lies from the label's place.
+    Picture(Pixmap, (f64, f64)),
+    /// Nothing to draw (no letter in it, or none of Windows' fonts).
+    Nothing,
+    /// Too large a picture to keep: drawn as text each time.
+    Text,
+}
+
+impl Kept {
+    fn bytes(&self) -> usize {
+        match self {
+            Kept::Picture(pix, _) => pix.data().len(),
+            _ => 0,
+        }
+    }
+}
+
+/// No more labels are kept than this, nor more than this much of their pictures. A Sanctum's full map has some 15
+/// different labels (0.3 MB of pictures at 4K, 0.1 MB at 1080p) and the island's 9; the rest is room for the
+/// distances of the radar and the compass, another label at every metre walked: 128 of those are 0.7 MB at 4K. A label
+/// whose picture would be more than a quarter of it all is not kept.
+const LABELS_MOST: usize = 128;
+const LABELS_MOST_BYTES: usize = 4 << 20;
+
+impl KeptLabels {
+    /// Keeps a label, letting go of the ones longest unused while there would be too many or too much.
+    fn keep(&mut self, key: LabelKey, what: Kept) {
+        let bytes = what.bytes();
+        while self.by.len() >= LABELS_MOST || (self.bytes + bytes > LABELS_MOST_BYTES && !self.by.is_empty()) {
+            let Some(oldest) = self.by.iter().min_by_key(|(_, k)| k.used).map(|(key, _)| key.clone()) else { break };
+            if let Some(gone) = self.by.remove(&oldest) {
+                self.bytes -= gone.what.bytes();
+            }
+        }
+        self.bytes += bytes;
+        self.by.insert(key, KeptLabel { what, used: self.clock });
+    }
+
+    fn clear(&mut self) {
+        self.by.clear();
+        self.bytes = 0;
+    }
+}
+
+/// How labels are drawn, for the tests (`OverlayView::labels_as`).
+#[doc(hidden)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Labels {
+    /// From the pictures kept of them, as the helper draws them.
+    Kept,
+    /// As until 1.0.27: as outlined text in every drawing, wherever they fall between pixels (all but the Lucky
+    /// Pouchwisp's, kept since 1.0.27).
+    AsBefore,
+    /// As outlined text in every drawing, each on the whole pixels its picture is put down on.
+    AsTextOnWholePixels,
+}
+
+thread_local! {
+    static LABELS: Cell<Labels> = const { Cell::new(Labels::Kept) };
+}
+
+/// A label's dark outline: how wide.
+fn outline(size: f64) -> f64 {
+    (size / 4.0).max(2.5)
+}
+
+/// A label as a picture of its own: the outlined text and nothing else, and where the picture's corner lies from the
+/// label's place (whole pixels: the text is in it as it is on a canvas with the label's place on a whole pixel).
+fn label_picture(s: &str, size: f64, c: Rgba, above: bool) -> Kept {
+    let Some((path, _, _)) = text::label_path(s, size, above) else { return Kept::Nothing };
+    // (the outline reaches half its width beyond the glyphs; a pixel more on every side)
+    let (b, grow) = (path.bounds(), outline(size) / 2.0 + 1.0);
+    let corner = ((f64::from(b.left()) - grow).floor(), (f64::from(b.top()) - grow).floor());
+    let (w, h) = (((f64::from(b.right()) + grow).ceil() - corner.0).max(1.0), ((f64::from(b.bottom()) + grow).ceil() - corner.1).max(1.0));
+    if w * h * 4.0 > (LABELS_MOST_BYTES / 4) as f64 {
+        return Kept::Text;
+    }
+    let Some(mut one) = Canvas::new(w as u32, h as u32) else { return Kept::Text };
+    one.push_translate(-corner.0, -corner.1);
+    one.text_path(&path, c, Some((Rgba(0, 0, 0, 220), outline(size))));
+    Kept::Picture(one.finish(), corner)
+}
 
 /// The art and the marks around a place, at the size the panel shows them.
 struct Around {
@@ -260,7 +364,9 @@ impl OverlayView {
             images: HashMap::new(),
             outlines: HashMap::new(),
             icons: HashMap::new(),
-            kept_labels: HashMap::new(),
+            labels: KeptLabels::default(),
+            labels_put: 0,
+            labels_made: 0,
             preview: false,
             preview_ui: 0.9,
             offset: (0.0, 0.0),
@@ -299,6 +405,19 @@ impl OverlayView {
         self.images.clear();
         self.outlines.clear();
         (self.around, self.panel_shape, self.panel_edge, self.shown, self.disc_rim) = (None, None, None, None, None);
+        self.labels.clear();
+    }
+
+    /// For the tests: labels are drawn this way from here on (on this thread).
+    #[doc(hidden)]
+    pub fn labels_as(how: Labels) {
+        LABELS.set(how);
+    }
+
+    /// How many labels are kept as pictures, and the pictures' bytes (for the tests).
+    #[doc(hidden)]
+    pub fn labels_kept(&self) -> (usize, usize) {
+        (self.labels.by.len(), self.labels.bytes)
     }
 
     /// The picture last drawn is not (or no longer) the one on screen: the next drawing is made whatever it shows.
@@ -1332,55 +1451,86 @@ impl OverlayView {
         self.label(cv, label, (p.0, p.1 + size * 0.78), c, 13.0 * ms, false);
     }
 
-    /// A label centred on x, its top at y (its bottom when `above`), with a dark outline.
-    fn label(&self, cv: &mut Canvas, s: &str, at: P2, c: Rgba, size: f64, above: bool) {
+    /// A label centred on x, its top at y (its bottom when `above`), with a dark outline: put down from the picture
+    /// kept of it (`label_kept`).
+    fn label(&mut self, cv: &mut Canvas, s: &str, at: P2, c: Rgba, size: f64, above: bool) {
+        if LABELS.get() == Labels::AsBefore {
+            return self.label_text(cv, s, at, c, size, above);
+        }
+        self.label_kept(cv, s, at, c, size, above)
+    }
+
+    /// A label drawn as outlined text, wherever it falls between pixels: how every label was drawn in every drawing
+    /// until 1.0.27, and how one still is on a canvas that scales (none does today).
+    fn label_text(&mut self, cv: &mut Canvas, s: &str, at: P2, c: Rgba, size: f64, above: bool) {
         let size = size.max(9.0);
         if !cv.near_view(at.0, at.1, size * (s.chars().count() as f64 + 2.0)) {
             return;
         }
+        self.labels_put += 1;
+        Self::text_at(cv, self.spin, s, at, c, size, above);
+    }
+
+    fn text_at(cv: &mut Canvas, spin: f64, s: &str, at: P2, c: Rgba, size: f64, above: bool) {
         let Some((path, _, _)) = text::label_path(s, size, above) else { return };
-        let spun = self.spin != 0.0;
+        let spun = spin != 0.0;
         if spun {
-            cv.push_rotate(self.spin, at.0, at.1);
+            cv.push_rotate(spin, at.0, at.1);
         }
         cv.push_translate(at.0, at.1);
-        cv.text_path(&path, c, Some((Rgba(0, 0, 0, 220), (size / 4.0).max(2.5))));
+        cv.text_path(&path, c, Some((Rgba(0, 0, 0, 220), outline(size))));
         cv.pop_transform();
         if spun {
             cv.pop_transform();
         }
     }
 
-    /// `label` for a label that one drawing after another shows the same: drawn once as a small picture of its own
-    /// and put down from then on, on whole pixels (at most half a pixel from where `label` draws it). The outlined
-    /// text is most of what a labelled mark costs in a drawing: 0.8 ms of 0.9 at 4K, each time. Where the canvas turns
-    /// or scales (the round map, the settings' preview) it is drawn as `label` draws it.
+    /// A label drawn once as a small picture of its own and put down from then on, on whole pixels (at most half a
+    /// pixel from where `label_text` draws it). The outlined text was most of what a labelled mark cost in a drawing,
+    /// each time: 0.28 ms a label at 4K and 0.2 ms at 1080p, a fifth of a drawing of the full map at 4K and more than
+    /// a third at 1080p. Putting its picture down is 0.015 ms and 0.005 ms; the first time, when the picture is made,
+    /// it is 0.006 ms more than the text was (tests/draw_profile.rs `what_the_labels_cost`).
+    ///
+    /// Wherever the label stands upright and at its own size on the canvas: one that only moves, and the round map's
+    /// turned part, whose marks are turned back by as much (the doors' labels). On a canvas that scales it is drawn as
+    /// `label_text` draws it.
+    ///
+    /// Kept by the text, its size, its colour and its side, so a label that changes (a distance on the radar, the
+    /// caption on another difficulty) is another picture; `KeptLabels` says how many are kept.
     fn label_kept(&mut self, cv: &mut Canvas, s: &str, at: P2, c: Rgba, size: f64, above: bool) {
         let size = size.max(9.0);
-        let Some(moved) = cv.moved_by().filter(|_| self.spin == 0.0) else { return self.label(cv, s, at, c, size, above) };
+        let spin = self.spin;
+        let Some(on) = cv.upright_at(at.0, at.1, spin) else { return self.label_text(cv, s, at, c, size, above) };
         if !cv.near_view(at.0, at.1, size * (s.chars().count() as f64 + 2.0)) {
             return;
         }
+        self.labels_put += 1;
         let key = (s.to_string(), size.to_bits(), (c.0, c.1, c.2, c.3), above);
-        if !self.kept_labels.contains_key(&key) {
-            if self.kept_labels.len() >= 64 {
-                self.kept_labels.clear();
-            }
-            let outline = (size / 4.0).max(2.5);
-            let made = text::label_path(s, size, above).and_then(|(path, _, _)| {
-                // (the outline reaches half its width beyond the glyphs; a pixel more on every side)
-                let (b, grow) = (path.bounds(), outline / 2.0 + 1.0);
-                let corner = ((f64::from(b.left()) - grow).floor(), (f64::from(b.top()) - grow).floor());
-                let (w, h) = ((f64::from(b.right()) + grow).ceil() - corner.0, (f64::from(b.bottom()) + grow).ceil() - corner.1);
-                let mut one = Canvas::new(w.max(1.0) as u32, h.max(1.0) as u32)?;
-                one.push_translate(-corner.0, -corner.1);
-                one.text_path(&path, c, Some((Rgba(0, 0, 0, 220), outline)));
-                Some((Arc::new(one.finish()), corner))
-            });
-            self.kept_labels.insert(key.clone(), made);
+        self.labels.clock += 1;
+        if !self.labels.by.contains_key(&key) {
+            self.labels.keep(key.clone(), label_picture(s, size, c, above));
+            self.labels_made += 1;
         }
-        if let Some(Some((pix, corner))) = self.kept_labels.get(&key) {
-            cv.stamp(pix, (at.0 + f64::from(moved.0) + corner.0).round() as i32, (at.1 + f64::from(moved.1) + corner.1).round() as i32, None, None);
+        let now = self.labels.clock;
+        let Some(kept) = self.labels.by.get_mut(&key) else { return };
+        kept.used = now;
+        match &kept.what {
+            Kept::Picture(pix, corner) => {
+                // the picture's corner on the canvas, to a whole pixel
+                let (x, y) = ((on.0 + corner.0).round(), (on.1 + corner.1).round());
+                if LABELS.get() == Labels::AsTextOnWholePixels {
+                    // (the text itself, its place on the canvas where the picture has it)
+                    if let Some((path, _, _)) = text::label_path(s, size, above) {
+                        cv.push_moved(x - corner.0, y - corner.1);
+                        cv.text_path(&path, c, Some((Rgba(0, 0, 0, 220), outline(size))));
+                        cv.pop_transform();
+                    }
+                } else {
+                    cv.stamp(pix, x as i32, y as i32, None, None);
+                }
+            }
+            Kept::Nothing => {}
+            Kept::Text => Self::text_at(cv, spin, s, at, c, size, above),
         }
     }
 
