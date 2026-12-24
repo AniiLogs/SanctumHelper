@@ -32,6 +32,32 @@ fn known(code: &str) -> bool {
     LANGUAGES.iter().any(|l| l.0 == code)
 }
 
+/// The marks in a text that no one sees: the zero-width space, non-joiner and joiner, the word joiner, the byte-order
+/// mark and the soft hyphen. The game puts them into its texts (since its build 4238634 into about 2,600 English ones:
+/// "CP:" is "CP", a word joiner, ":"), and what is read off the screen has none of them.
+pub const UNSEEN: [char; 6] = ['\u{200B}', '\u{200C}', '\u{200D}', '\u{2060}', '\u{FEFF}', '\u{00AD}'];
+
+/// A text without the marks no one sees (`UNSEEN`). Every text of the game is taken in so (its terms, the names of
+/// its chests and places, its wordings of what is read by OCR), and so is every text read off the screen: what is
+/// compared, kept or drawn never holds one.
+pub fn unmarked(text: &str) -> String {
+    text.replace(UNSEEN, "")
+}
+
+/// The game's terms as they are used: each wording without the marks no one sees, and none twice.
+fn unmarked_terms(terms: HashMap<String, HashMap<String, Vec<String>>>) -> HashMap<String, HashMap<String, Vec<String>>> {
+    let wordings = |all: Vec<String>| {
+        let mut out: Vec<String> = vec![];
+        for w in all.iter().map(|w| unmarked(w)) {
+            if !out.contains(&w) {
+                out.push(w);
+            }
+        }
+        out
+    };
+    terms.into_iter().map(|(code, by)| (code, by.into_iter().map(|(term, all)| (term, wordings(all))).collect())).collect()
+}
+
 /// Picks the languages. Game: the setting, or with "Auto" the game's own setting, then English (never Windows'
 /// language). App: the setting, or with "Auto" the game's language (hosted in aLogs: aLogs sets it, sanctum.rs share_language).
 pub fn init(assets: &Path, app_setting: &str, game_setting: &str) {
@@ -42,7 +68,7 @@ pub fn init(assets: &Path, app_setting: &str, game_setting: &str) {
             let v: serde_json::Value = serde_json::from_str(&t).map_err(|e| e.to_string())?;
             serde_json::from_value::<HashMap<String, HashMap<String, Vec<String>>>>(v["terms"].clone()).map_err(|e| e.to_string())
         }) {
-            Ok(t) => s.terms = t,
+            Ok(t) => s.terms = unmarked_terms(t),
             Err(e) => crate::log::write(&format!("game terms: {e}")),
         }
     }
@@ -152,9 +178,9 @@ pub fn variants(lang: &str, key: &str) -> Vec<String> {
     state().read().unwrap().terms.get(lang).and_then(|t| t.get(key)).cloned().unwrap_or_default()
 }
 
-/// Sets the game terms directly (tests).
+/// Sets the game terms directly (tests): taken in as the ones of game_terms.json are.
 pub fn set_terms(terms: HashMap<String, HashMap<String, Vec<String>>>) {
-    state().write().unwrap().terms = terms;
+    state().write().unwrap().terms = unmarked_terms(terms);
 }
 
 /// The game's language setting as it is right now (a game code: "ja_JP"), from its saved preferences in the registry:
@@ -218,5 +244,28 @@ mod tests {
             }
         }
         assert!(added("en").is_empty());
+    }
+
+    /// The marks no one sees go, each of the six, and nothing else does; the game's terms are taken in without them,
+    /// two wordings that differ only by one of them being one.
+    #[test]
+    fn the_marks_no_one_sees_are_taken_out() {
+        assert_eq!(unmarked("CP\u{2060}:"), "CP:");
+        for mark in UNSEEN {
+            assert_eq!(unmarked(&format!("Vic{mark}tory {mark}Conditions{mark}")), "Victory Conditions", "U+{:04X}", mark as u32);
+        }
+        assert_eq!(UNSEEN.map(|c| c as u32), [0x200B, 0x200C, 0x200D, 0x2060, 0xFEFF, 0x00AD]);
+        // spaces that show, hyphens and accents stay
+        for kept in ["Opération\u{00A0}: Chasse aux œufs", "Thử Thách Có Thời Hạn", "Limited-Time Challenge", "การท้าทายจํากัดเวลา", "「カオス」"] {
+            assert_eq!(unmarked(kept), kept);
+        }
+        let terms: HashMap<String, HashMap<String, Vec<String>>> = [(
+            "th_TH".to_string(),
+            [("EggHeist".to_string(), vec!["ขโมย\u{200B}ไข่".to_string(), "ขโมยไข่".to_string(), "คว้า\u{2060}ไข่".to_string()])].into_iter().collect(),
+        )]
+        .into_iter()
+        .collect();
+        let taken = unmarked_terms(terms);
+        assert_eq!(taken["th_TH"]["EggHeist"], ["ขโมยไข่", "คว้าไข่"]);
     }
 }

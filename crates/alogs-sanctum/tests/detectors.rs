@@ -12,6 +12,12 @@ fn english_goal_line() {
     assert_eq!(detectors::parse("Egg Heist Solo Hard"), None);
     assert_eq!(detectors::parse("Team Mode Hard"), None);
     assert_eq!(detectors::parse("Egg Heist Team Mode Hardcore"), None);
+    // the marks no one sees (the game puts them into its texts): none of the six stands in the way
+    for mark in lang::UNSEEN {
+        let line = format!("Operation: Egg{mark} He{mark}ist Team{mark} Mode Night{mark}mare");
+        assert_eq!(detectors::parse(&line).as_deref(), Some("Nightmare"), "U+{:04X}", mark as u32);
+        assert_eq!(detectors::parse_lang(&line, "en").as_deref(), Some("Nightmare"), "U+{:04X}", mark as u32);
+    }
 }
 
 #[test]
@@ -27,6 +33,28 @@ fn other_languages_use_the_game_terms() {
     assert_eq!(detectors::parse_lang("Operation: Egg Heist Team Mode Chaos", "de_DE").as_deref(), Some("Chaos"));
     assert_eq!(detectors::parse_lang("Irgendwas", "de_DE"), None);
     assert_eq!(detectors::norm("Tiếng Việt, ok!"), "tiengvietok");
+    // The marks no one sees, on both sides: in the game's wordings as game_terms.json could hold them (the word
+    // joiner the game puts into its texts since its build 4238634, the zero-width space its Thai has) and in the
+    // line as read
+    let mut ru = HashMap::new();
+    ru.insert("EggHeistTeamMode".to_string(), vec!["Операция\u{2060}: Кража яиц\u{200B} - Командный режим".to_string()]);
+    ru.insert("Nightmare".to_string(), vec!["Кош\u{00AD}мар".to_string(), "Кошмар".to_string()]);
+    let mut th = HashMap::new();
+    th.insert("EggHeist".to_string(), vec!["ขโมย\u{200B}ไข่".to_string()]);
+    th.insert("Chaos".to_string(), vec!["โก\u{200D}ลา\u{200C}หล\u{FEFF}".to_string()]);
+    let mut terms = HashMap::new();
+    terms.insert("ru_RU".to_string(), ru);
+    terms.insert("th_TH".to_string(), th);
+    lang::set_terms(terms);
+    assert_eq!(lang::variants("ru_RU", "Nightmare"), ["Кошмар"], "taken in without the marks, the same wording once");
+    assert_eq!(lang::variants("th_TH", "EggHeist"), ["ขโมยไข่"]);
+    assert_eq!(detectors::parse_lang("Операция: Кража яиц - Командный режим Кошмар", "ru_RU").as_deref(), Some("Nightmare"));
+    assert_eq!(detectors::parse_lang("Опера\u{2060}ция: Кража\u{200B} яиц - Командный режим Кош\u{2060}мар", "ru_RU").as_deref(), Some("Nightmare"));
+    assert_eq!(detectors::parse_lang("ขโมยไข่ โกลาหล", "th_TH").as_deref(), Some("Chaos"));
+    assert_eq!(detectors::parse_lang("ขโมย\u{200B}ไข่ โก\u{2060}ลาหล", "th_TH").as_deref(), Some("Chaos"));
+    for mark in lang::UNSEEN {
+        assert_eq!(detectors::norm(&format!("Кош{mark}мар")), "кошмар", "U+{:04X}", mark as u32);
+    }
 }
 
 #[test]

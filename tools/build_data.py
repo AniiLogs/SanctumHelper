@@ -86,6 +86,10 @@ def find_xdf(game):
     sys.exit("LuaScripts.xdf not found under " + game)
 
 
+# zero-width space, non-joiner and joiner, word joiner, byte-order mark, soft hyphen (lang.rs UNSEEN)
+UNSEEN = dict.fromkeys(map(ord, "\u200b\u200c\u200d\u2060\ufeff\u00ad"))
+
+
 class Text:
     def __init__(self, zf):
         base = "xfs/luascripts/Data/I18N/"
@@ -96,7 +100,8 @@ class Text:
         if not isinstance(h, int):
             return None
         v = self.map.get(str(h)) or self.map.get(str(h & 0xFFFFFFFF))
-        return self.blob[v[0]:v[0] + v[1]].decode("utf8", "replace") if v else None
+        # (without the marks no one sees, which the game puts into its texts: the names are compared, looked up and drawn)
+        return self.blob[v[0]:v[0] + v[1]].decode("utf8", "replace").translate(UNSEEN) if v else None
 
 
 def py(v):

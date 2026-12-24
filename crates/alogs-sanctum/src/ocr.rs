@@ -81,5 +81,6 @@ fn read_bgra(engine: &windows::Media::Ocr::OcrEngine, bytes: &[u8], w: usize, h:
     let sb = SoftwareBitmap::CreateCopyWithAlphaFromBuffer(&buf, BitmapPixelFormat::Bgra8, w as i32, h as i32, BitmapAlphaMode::Premultiplied)?;
     let result = engine.RecognizeAsync(&sb)?.join()?;
     let lines: Vec<String> = result.Lines()?.into_iter().filter_map(|l| l.Text().ok()).map(|s| s.to_string()).collect();
-    Ok(lines.join(" "))
+    // (without the marks no one sees, should the engine ever give one: the game's texts are taken in without them too)
+    Ok(crate::lang::unmarked(&lines.join(" ")))
 }

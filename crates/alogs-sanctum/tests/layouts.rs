@@ -415,6 +415,47 @@ fn the_crystal_caverns_chests_are_on_the_map_by_their_loot() {
     assert_eq!(all, 775);
 }
 
+/// The marks no one sees (the game puts them into its texts: `lang::UNSEEN`) are in no text of the game that comes
+/// with the helper: not in a name of layouts.json, not in a wording of game_terms.json. tools/build_data.py and
+/// tools/extract_text.py take them out as they read the game's text.
+#[test]
+fn the_shipped_texts_of_the_game_hold_no_marks_no_one_sees() {
+    let Some(assets) = shipped_assets() else { eprintln!("skipped: app/SanctumHelper/Assets missing"); return };
+    fn texts(v: &serde_json::Value, out: &mut Vec<String>) {
+        match v {
+            serde_json::Value::String(s) => out.push(s.clone()),
+            serde_json::Value::Array(a) => a.iter().for_each(|x| texts(x, out)),
+            serde_json::Value::Object(o) => o.iter().for_each(|(k, x)| {
+                out.push(k.clone());
+                texts(x, out);
+            }),
+            _ => {}
+        }
+    }
+    for file in ["layouts.json", "lang/game_terms.json"] {
+        let all: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(assets.join(file)).unwrap()).unwrap();
+        let mut found = vec![];
+        texts(&all, &mut found);
+        assert!(found.len() > 100, "{file}: {} texts", found.len());
+        let marked: Vec<&String> = found.iter().filter(|t| t.contains(alogs_sanctum::lang::UNSEEN)).collect();
+        assert!(marked.is_empty(), "{file}: {} texts with a mark no one sees, the first {:?}", marked.len(), marked.first());
+    }
+}
+
+/// A layouts file that holds such marks in a name (a build of the maps kept from an earlier version could) is taken
+/// in without them: the name is what a place on the island is translated by and drawn as.
+#[test]
+fn a_name_is_taken_in_without_the_marks_no_one_sees() {
+    let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("marked-layouts");
+    std::fs::create_dir_all(&dir).unwrap();
+    let json = "{\"layouts\": [{\"scene\": 3005, \"layout\": 3005, \"kind\": \"island\", \"markers\": [\n        {\"kind\": \"area\", \"name\": \"Ancient\u{2060} Altar\", \"world\": [1, 2], \"img\": [3, 4]},\n        {\"kind\": \"luxurious\", \"name\": \"Crystal\u{00AD}-Crusted\u{200B} Coffin\u{FEFF}\", \"room\": 7, \"group\": \"奖励G6\"},\n        {\"kind\": \"boat\"}]}]}";
+    std::fs::write(dir.join("layouts.json"), json).unwrap();
+    let db = LayoutDb::load(&dir).unwrap();
+    let names: Vec<&str> = db.island().unwrap().markers.iter().map(|m| m.name.as_str()).collect();
+    assert_eq!(names, ["Ancient Altar", "Crystal-Crusted Coffin", ""]);
+    assert_eq!(grade(&db.layouts[0].markers[1].group), 6);
+}
+
 #[test]
 fn twin_key_rooms_are_found() {
     let assets = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../app/SanctumHelper/Assets");

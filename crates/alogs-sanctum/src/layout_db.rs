@@ -32,10 +32,18 @@ pub struct Room {
     pub yaw: f64,
 }
 
+/// A text of the game as it is taken in from a layouts file: without the marks no one sees (`lang::unmarked`). The
+/// builders write none, but a build kept from an earlier version may hold them.
+fn unmarked_text<'de, D: serde::Deserializer<'de>>(d: D) -> Result<String, D::Error> {
+    Ok(crate::lang::unmarked(&String::deserialize(d)?))
+}
+
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(default)]
 pub struct Marker {
     pub kind: String,
+    /// The game's English name of what it marks (a chest, a place on the island).
+    #[serde(deserialize_with = "unmarked_text")]
     pub name: String,
     pub room: i64,
     pub group: String,

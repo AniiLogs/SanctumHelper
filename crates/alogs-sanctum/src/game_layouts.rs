@@ -202,14 +202,20 @@ impl Tables {
         all
     }
 
+    /// A text of the game in English by its id, without the marks no one sees (`lang::unmarked`: the names kept in
+    /// the layouts are compared, looked up for a translation and drawn). None: no such text, or an empty one.
+    fn english(&self, id: &Value) -> Option<String> {
+        self.text.as_ref()?.en(id).ok().map(|t| crate::lang::unmarked(&t)).filter(|t| !t.is_empty())
+    }
+
     fn chest_name(&mut self, id: i64) -> String {
         if let Some(n) = self.chest_names.get(&id) {
             return n.clone();
         }
         let c = row(&self.chests, id);
-        let named = c.and_then(|c| self.text.as_ref()?.en(c.get("name")).ok()).filter(|n| !n.is_empty());
+        let named = c.and_then(|c| self.english(c.get("name")));
         let name = named
-            .or_else(|| c.and_then(|c| c.get("editorName").as_str().map(str::to_string)).filter(|n| !n.is_empty()))
+            .or_else(|| c.and_then(|c| c.get("editorName").as_str().map(crate::lang::unmarked)).filter(|n| !n.is_empty()))
             .unwrap_or_else(|| id.to_string());
         self.chest_names.insert(id, name.clone());
         name
@@ -461,7 +467,7 @@ impl Tables {
             }
             let title = m.get("infoTitle");
             let id = title.as_i64().or_else(|| title.as_str().and_then(|t| t.parse().ok()));
-            let name = id.and_then(|id| self.text.as_ref()?.en(&Value::Int(id)).ok()).filter(|n| !n.is_empty());
+            let name = id.and_then(|id| self.english(&Value::Int(id)));
             if kind.is_none() && m.get("markType").as_f64() == Some(NAMED_PLACE) && name.is_some() {
                 kind = Some("area");
             }
