@@ -26,3 +26,24 @@ jobs:
       - name: Antivirus
         shell: pwsh
         run: ./.github/scripts/antivirus.ps1 -Folder bins -ReportOnly
+  candidate:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Rust
+        run: rustup show active-toolchain || rustup default stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: antivirus
+      - name: Build
+        run: cargo build --release --locked -p alogs-sanctum
+      - name: Its details
+        shell: pwsh
+        run: |
+          (Get-Item target/release/SanctumHelper.exe).VersionInfo | Format-List CompanyName, ProductName, FileDescription, FileVersion, ProductVersion, OriginalFilename, LegalCopyright, Comments
+          New-Item -ItemType Directory -Force bins | Out-Null
+          Copy-Item target/release/SanctumHelper.exe "bins/candidate@SanctumHelper.exe.bin"
+      - name: Antivirus
+        shell: pwsh
+        run: ./.github/scripts/antivirus.ps1 -Folder bins
