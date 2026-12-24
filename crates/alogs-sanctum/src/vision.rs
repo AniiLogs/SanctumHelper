@@ -1388,6 +1388,14 @@ pub struct IslandTracker {
 /// (exact::Look::alone).
 const ISLAND_KEEPS: f64 = 0.5;
 
+/// On the island a place a search is about to tell is first held against every place this many pixels around it
+/// (exact::Look::alone_closely), not every third each way as a Sanctum's is. With the maps that came with the helper
+/// the right place's dip is shallow and a pixel or two wide, and a search was sure of a look-alike 3 m off now and
+/// then, or took a second search's word for a place its own check had found a look-alike of (measure.rs
+/// `island_looks`, the ways of sets 7 and 8; with the game's minimap drawn a little brighter or darker than taken,
+/// built maps too). Held against sets 3 and 4: no wrong place; with built maps hardly a place less told.
+const ISLAND_CLOSE: f64 = 30.0;
+
 const I_SEARCH_WORK: f64 = 0.35;
 const I_TRACK_WORK: f64 = 0.7;
 
@@ -1480,10 +1488,17 @@ impl IslandTracker {
             return Colours::Blind;
         };
         self.cone_was = Some(cone);
-        let found = |me: &mut IslandTracker, found: exact::Found, whole: bool| {
+        let found = |me: &mut IslandTracker, found: exact::Found, whole: bool, look: &Look| {
             me.last_score = 1.0 - found.over / 20.0;
             me.last_second = 1.0 - found.next.min(found.rival) / 12.0;
             let told = format!("off {:.1} (next {:.1}), holds by {:.2}, at ({:.0},{:.0})", found.off, found.next.min(found.rival), found.held, found.at.0, found.at.1);
+            // A place a search could tell, by itself or with a second search's word: every place around it is looked
+            // at first for one that fits as well. Then it is not told, and is no first word for a second search either.
+            let far = exact::limit("TUNE_ISLAND_CLOSE", ISLAND_CLOSE) as i32;
+            if far > 0 && found.likely() && !look.alone_closely(&sheet, found.at, found.off, far) {
+                me.last_info = format!("island: fits, but another place close by fits as well ({told})");
+                return Colours::Unpinned;
+            }
             if me.pins.found(&found, found.sure(), 0, t, FASTEST_RIDE) {
                 me.last_info = format!("island {:.2} by its colours, found: {told}", me.last_score);
                 (me.last, me.vel, me.last_ok, me.filter_time, me.scale) = (Some(found.at), (0.0, 0.0), t, t, Some(exact::ISLAND));
@@ -1501,11 +1516,12 @@ impl IslandTracker {
         };
         if !tracking {
             let all = self.all.get_or_insert_with(|| Arc::new(Small::new(&art))).clone();
-            let Some(f) = exact::search(&Look::whole(minimap, ui, exact::ISLAND, Some(cone)), &sheet, &all) else {
+            let look = Look::whole(minimap, ui, exact::ISLAND, Some(cone));
+            let Some(f) = exact::search(&look, &sheet, &all) else {
                 self.last_info = "island: too little of the map shows".into();
                 return Colours::Blind;
             };
-            return found(self, f, true);
+            return found(self, f, true, &look);
         }
         let Some(last) = self.last else { return Colours::Blind };
         let look = Look::new(minimap, ui, exact::ISLAND, Some(cone));
@@ -1564,7 +1580,7 @@ impl IslandTracker {
             self.sought = Colours::Blind;
             return Colours::Blind;
         };
-        self.sought = found(self, f, false);
+        self.sought = found(self, f, false, &look);
         self.sought
     }
 

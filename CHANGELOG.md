@@ -10,6 +10,9 @@ first; group under **New**, **Improved** and **Fixed**. The build fails when plu
 - **Your place on the island holds over shallow water:** in the straits and shallows between the islands, where the map shows little more than water and a shore line, your arrow kept going unsure for a moment and sure again. It now stays sure for as long as the map still tells where you are. Far out on open water, where one spot looks like the next, it still fades until land is in view again: there is nothing to tell your place by there.
 - **Steadier when you stop or turn on the island:** standing still or turning near paths, stairs and shore lines, the map could take a spot a step away for yours for a moment, doubt it, and fade your arrow. It now finds your exact spot there too.
 
+### Fixed
+- **A spot a few steps off is no longer taken for yours on the island:** while the maps that came with Sanctum Helper are in use (until yours are built), finding you again could now and then settle on a spot about 3 m from where you stood, where the map looks the same. Every spot around is now checked for one that fits as well before yours is shown.
+
 ## 1.0.24
 
 ### New

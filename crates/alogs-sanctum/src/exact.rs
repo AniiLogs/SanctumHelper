@@ -1023,6 +1023,63 @@ impl Look {
         let least = fit.off * FOUND.1;
         self.rival_under(art, fit.at, Some(least as f32)) >= least
     }
+
+    /// As `rival`, with every place 7 to `far` pixels away gone over, not every third each way. Where thin lines make
+    /// a dip a pixel or two wide, `rival` steps over the one place that fits as well: the right one, when this one is
+    /// its look-alike a few steps off (measure.rs `island_looks`, the ways of sets 7 and 8 with the maps that came
+    /// with the helper: a search sure of a place 3 m off). Some three times `rival`'s work: for a place a search is
+    /// about to tell, not for every look.
+    pub fn rival_closely(&self, art: &Sheet, at: P2, far: i32) -> f64 {
+        let (cx, cy) = ((at.0 - 0.5).round() as i32, (at.1 - 0.5).round() as i32);
+        let patch = &self.patch(art, (cx, cy), far);
+        let places: Vec<(i32, i32)> = (-far..=far).flat_map(|y| (-far..=far).map(move |x| (x, y))).filter(|(x, y)| (49..=far * far).contains(&(x * x + y * y))).collect();
+        let rough = self.roughlies(patch, &places, 3);
+        let mut order: Vec<usize> = (0..places.len()).collect();
+        order.sort_unstable_by(|a, b| rough[*a].total_cmp(&rough[*b]).then(a.cmp(b)));
+        // the best of them, three pixels apart, each looked at with every point and followed downhill as far as it
+        // stays away
+        let mut first: Vec<(i32, i32)> = vec![];
+        for p in order.iter().map(|&i| places[i]) {
+            if first.iter().all(|f| (f.0 - p.0).abs().max((f.1 - p.1).abs()) >= 3) {
+                first.push(p);
+                if first.len() >= 16 {
+                    break;
+                }
+            }
+        }
+        let mut best: Vec<(f32, i32, i32, bool)> = self.offs(patch, &first).iter().zip(&first).map(|(o, &(x, y))| (o.0, x, y, true)).collect();
+        for _ in 0..6 {
+            let (mut at, mut whose) = (vec![], vec![]);
+            for (k, &(_, bx, by, going)) in best.iter().enumerate() {
+                if going {
+                    for (x, y) in NEIGHBOURS.map(|(dx, dy)| (bx + dx, by + dy)) {
+                        if x * x + y * y >= 49 && x.abs() <= far && y.abs() <= far {
+                            at.push((x, y));
+                            whose.push(k);
+                        }
+                    }
+                }
+            }
+            if at.is_empty() {
+                break;
+            }
+            let was: Vec<f32> = best.iter().map(|b| b.0).collect();
+            for ((&(x, y), s), &k) in at.iter().zip(self.offs(patch, &at)).zip(&whose) {
+                if s.0 < best[k].0 {
+                    best[k] = (s.0, x, y, true);
+                }
+            }
+            for (b, was) in best.iter_mut().zip(was) {
+                b.3 = b.3 && b.0 < was;
+            }
+        }
+        f64::from(best.iter().map(|b| b.0).fold(f32::MAX, f32::min).sqrt())
+    }
+
+    /// No other place within `far` pixels fits as well as one that is `off` at `at` (`rival_closely`, FOUND).
+    pub fn alone_closely(&self, art: &Sheet, at: P2, off: f64, far: i32) -> bool {
+        self.rival_closely(art, at, far) >= off * FOUND.1
+    }
 }
 
 /// A pixel's eight neighbours.
@@ -2343,6 +2400,53 @@ mod tests {
         let found = look.search_around(&sheet, near, 200).unwrap();
         assert!(!found.sure(), "{found:?}");
         assert!(!pins.found(&found, found.sure(), 0, 1.0, 60.0));
+    }
+
+    /// The island's minimap of an art that is BGR all over, as `minimap` draws a Sanctum's.
+    fn island_minimap(art: &Mat, at: P2, ui: f64, cone: f64) -> Mat {
+        let side = (210.0 * ui) as usize;
+        let half = side as f64 / 2.0;
+        let mut m = Mat::new(side, side, 3);
+        for (i, out) in m.data.chunks_exact_mut(3).enumerate() {
+            let (dx, dy) = ((i % side) as f64 + 0.5 - half, (i / side) as f64 + 0.5 - half);
+            let (x, y) = (at.0 + dx / (ISLAND * ui), at.1 + dy / (ISLAND * ui));
+            let p = &art.data[(y as usize * art.w + x as usize) * 3..][..3];
+            let white = cone_white(dx.hypot(dy) / half, turned(dx.atan2(-dy).to_degrees(), cone)) as f32;
+            for (c, o) in out.iter_mut().enumerate() {
+                *o = ((f32::from(p[c]) * 0.7 + Tone::default().veil[c]) * (1.0 - white) + 255.0 * white).round() as u8;
+            }
+        }
+        m
+    }
+
+    #[test]
+    fn the_closer_look_sees_a_look_alike_wherever_it_lies() {
+        // ground in patches of 16 px, each of its own shade: a place like no other. And the same ground laid again
+        // every 11 px each way: the same map 11 px on.
+        let ground = |again: usize| {
+            let mut art = Mat::new(600, 600, 3);
+            for y in 0..600 {
+                for x in 0..600 {
+                    let (px, py) = if again > 0 { (x % again / 3, y % again / 3) } else { (x / 16, y / 16) };
+                    let shade = (((px as u32 * 7919) ^ (py as u32 * 104_729)).wrapping_mul(2_654_435_761) >> 25) as u8;
+                    art.data[(y * 600 + x) * 3..][..3].copy_from_slice(&[90 + shade, 100 + shade / 2, 120 + shade]);
+                }
+            }
+            art
+        };
+        let at = (300.0, 300.0);
+        for (again, alike) in [(0, false), (11, true)] {
+            let art = ground(again);
+            let mm = island_minimap(&art, at, 1.0, 20.0);
+            let look = Look::new(&mm, 1.0, ISLAND, camera(&mm, None));
+            let sheet = Sheet::whole(Arc::new(art));
+            let fit = look.around(&sheet, at, 4);
+            assert!((fit.at.0 - at.0).hypot(fit.at.1 - at.1) < 1.5 && fit.followed(), "{again}: {fit:?}");
+            let (coarse, close) = (look.rival(&sheet, fit.at), look.rival_closely(&sheet, fit.at, RIVAL));
+            // never less seen than by the look every third pixel
+            assert!(close <= coarse + 0.01, "{again}: every third {coarse}, every one {close}");
+            assert_eq!(!look.alone_closely(&sheet, fit.at, fit.off, RIVAL), alike, "{again}: {fit:?}, the best other place {close}");
+        }
     }
 
     #[test]

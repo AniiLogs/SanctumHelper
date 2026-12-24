@@ -1803,5 +1803,29 @@ fn fit_cost() {
     let stop = path[60];
     path.splice(60..60, std::iter::repeat_n(stop, 30));
     let sheet = exact::Sheet::whole(arts.get(&isl, 0).unwrap().bgr());
-    time("on the island", &sheet, exact::ISLAND, true, &ride(&art, &path, exact::ISLAND, 1.0, &mut r));
+    let looks = ride(&art, &path, exact::ISLAND, 1.0, &mut r);
+    time("on the island", &sheet, exact::ISLAND, true, &looks);
+    // what a search adds on the island for each place it could tell: the look for a look-alike every third pixel
+    // (as a Sanctum's search has it) and the one at every pixel
+    let (mut third, mut every, mut search) = (vec![], vec![], vec![]);
+    for (mm, _, is) in looks.iter().step_by(7) {
+        let look = exact::Look::new(mm, ui, exact::ISLAND, exact::camera(mm, None));
+        let t0 = Instant::now();
+        std::hint::black_box(look.rival(&sheet, *is));
+        let t1 = Instant::now();
+        std::hint::black_box(look.rival_closely(&sheet, *is, 30));
+        let t2 = Instant::now();
+        // (the search it comes after: around where the player may have got to in half a second unseen)
+        std::hint::black_box(look.search_around(&sheet, (is.0 + 20.0, is.1 - 15.0), 150));
+        third.push((t1 - t0).as_secs_f64() * 1e6);
+        every.push((t2 - t1).as_secs_f64() * 1e6);
+        search.push(t2.elapsed().as_secs_f64() * 1e6);
+    }
+    third.sort_by(f64::total_cmp);
+    every.sort_by(f64::total_cmp);
+    search.sort_by(f64::total_cmp);
+    println!(
+        "  on the island, a searched place held against the places around it: every third pixel {:.0} us usually, every pixel {:.0} us usually; the search before it (150 px around) {:.0} us usually ({} places)",
+        third[third.len() / 2], every[every.len() / 2], search[search.len() / 2], third.len()
+    );
 }
