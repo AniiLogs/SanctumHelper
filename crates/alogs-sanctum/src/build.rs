@@ -35,8 +35,8 @@ use std::time::{Duration, Instant};
 
 type Res<T> = Result<T, String>;
 
-/// Raised when what a build holds changes: a build of another number is made again.
-pub const READER: i64 = 1;
+/// Raised when what a build holds changes: a build of another number is made again. (2: the Crystal Cavern's chests.)
+pub const READER: i64 = 2;
 /// A build that has not said how far it is for this long is gone (it says so every HEARTBEAT_MS).
 const STALE_MS: i64 = 5000;
 const HEARTBEAT_MS: u64 = 400;
@@ -89,13 +89,15 @@ impl std::fmt::Display for Failed {
     }
 }
 
+/// A file's length and when it was written (seconds since 1970): what tells one copy of it from another.
+fn mark(p: &Path) -> Option<(u64, u64)> {
+    let m = std::fs::metadata(p).ok()?;
+    Some((m.len(), m.modified().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map_or(0, |d| d.as_secs())))
+}
+
 /// Which of the game's files a build is of: its tables and its newest package manifest, by their length and when
 /// they were written (a game update changes both).
 pub fn stamp(game: &Game) -> J {
-    let mark = |p: &Path| {
-        let m = std::fs::metadata(p).ok()?;
-        Some((m.len(), m.modified().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map_or(0, |d| d.as_secs())))
-    };
     let manifest = game.manifest();
     let named = manifest.as_deref().and_then(|m| Some((m.file_name()?.to_string_lossy().into_owned(), mark(m)?)));
     json!({ "tables": mark(&game.tables), "manifest": named, "reader": READER })
@@ -509,6 +511,11 @@ pub fn tidy(store: &Path, in_use: Option<&Path>) {
 /// or the Build maps button's), hosted, it ends between runs so that aLogs starts it again with the new maps. On its
 /// own it has them the next time it starts. Neither happens while the player is in Egg Heist: a build is no use
 /// before the helper starts again, and a run is when the game needs the PC most.
+///
+/// The game brings its own data up to date as it starts (its patch step begins 13 to 27 s in, by its log), and aLogs
+/// starts the helper as soon as the game's window shows: on the day of a game update the helper sees the old tables
+/// first. So it also looks at the tables as it runs: when they are other ones than it last saw, the maps it has, and
+/// a build it began before, are of the old ones, and every map is built again.
 pub struct Watch {
     store: PathBuf,
     game: Option<Game>,
@@ -524,6 +531,8 @@ pub struct Watch {
     /// The build whose maps the helper took as it started.
     in_use: Option<PathBuf>,
     new_maps: bool,
+    /// The game's tables as the helper last saw them (`mark`).
+    tables_seen: Option<(u64, u64)>,
 }
 
 /// How long after the helper's start it brings an older build up to date.
@@ -542,14 +551,31 @@ impl Watch {
     /// `build`: no build of the game's files as they are was there to take (`in_use`: the one taken).
     pub fn new(store: PathBuf, game: Option<Game>, build: bool, in_use: Option<PathBuf>, now: Instant) -> Watch {
         let index_seen = index_written(&store);
-        Watch { build_from: game.clone().filter(|_| build), due: index_seen.is_some().then(|| now + BUILD_AFTER), been_there: false, index_seen, store, game, in_use, new_maps: false }
+        let tables_seen = game.as_ref().and_then(|g| mark(&g.tables));
+        Watch { build_from: game.clone().filter(|_| build), due: index_seen.is_some().then(|| now + BUILD_AFTER), been_there: false, index_seen, store, game, in_use, new_maps: false, tables_seen }
     }
 
     /// `in_egg_heist`: a run is on, or the player is on the island or in a Sanctum. `hosted`: aLogs runs the helper,
     /// and starts it again when it ends.
     pub fn look(&mut self, in_egg_heist: bool, hosted: bool, now: Instant) -> Wanted {
         self.been_there |= in_egg_heist;
-        if self.build_from.is_some() && !in_egg_heist && self.due.map_or(self.been_there, |t| now >= t) {
+        // The game's tables are other ones than the helper last saw (the game brought itself up to date): unless a
+        // build of its files as they are now is there already, every map is to be built again, half a minute after
+        // the tables were last written (the game is still starting, and may still be writing them). With no build
+        // made yet, as before: once the player has been in Egg Heist.
+        let tables = self.game.as_ref().and_then(|g| mark(&g.tables));
+        if tables != self.tables_seen {
+            self.tables_seen = tables;
+            if let Some(game) = self.game.as_ref().filter(|_| tables.is_some() && self.index_seen.is_some())
+                && kept(&self.store, Some(game)).is_none()
+            {
+                self.build_from = Some(game.clone());
+                self.due = Some(now + BUILD_AFTER);
+            }
+        }
+        // (not while a build is going on: this helper's own from before the tables changed, or the Build maps
+        // button's, whose maps the helper then takes instead)
+        if self.build_from.is_some() && !in_egg_heist && self.due.map_or(self.been_there, |t| now >= t) && going(&self.store).is_none() {
             return Wanted::Build(self.build_from.take().unwrap());
         }
         let written = index_written(&self.store);
@@ -834,6 +860,36 @@ mod tests {
         write_json(&store.join("current.json"), &other).unwrap();
         assert_eq!(w.look(false, true, after(3)), Wanted::Nothing);
         assert_eq!(w.look(false, true, after(31)), Wanted::Build(game.clone()));
+        // The game brings its tables up to date as it starts, after the helper has started (the day of a game
+        // update). Before the helper's build is due: the build waits until half a minute after they were written
+        let rewrite = |n: usize| std::fs::write(store.join("pmdata.bin"), vec![7u8; n]).unwrap();
+        let mut w = Watch::new(store.clone(), Some(game.clone()), true, None, now);
+        assert_eq!(w.look(false, true, after(6)), Wanted::Nothing);
+        rewrite(10);
+        assert_eq!((w.look(false, true, after(20)), w.look(false, true, after(31)), w.look(false, true, after(49))), (Wanted::Nothing, Wanted::Nothing, Wanted::Nothing));
+        assert_eq!(w.look(false, true, after(51)), Wanted::Build(game.clone()));
+        // ...and while that build goes on: it is of the old tables by then, so another is made once it has ended
+        let (building, _) = claim(&store, Pace::Behind).ok().expect("the store was free");
+        rewrite(11);
+        assert_eq!((w.look(false, true, after(60)), w.look(false, true, after(95))), (Wanted::Nothing, Wanted::Nothing), "one build at a time");
+        building.tell("done", json!({}));
+        assert_eq!(w.look(false, true, after(98)), Wanted::Build(game.clone()));
+        assert_eq!(w.look(false, true, after(200)), Wanted::Nothing);
+        // The helper took a build of the game's files as it started, and the game changes its tables after that:
+        // the maps in use are the old tables', so every map is built again, and the helper starts again with them
+        whole("b-22");
+        let mut w = Watch::new(store.clone(), Some(game.clone()), false, Some(store.join("b-22")), now);
+        assert_eq!((w.look(false, true, after(3)), w.look(false, true, after(600))), (Wanted::Nothing, Wanted::Nothing));
+        rewrite(12);
+        assert_eq!((w.look(false, true, after(603)), w.look(true, true, after(640))), (Wanted::Nothing, Wanted::Nothing), "half a minute on, and not in a run");
+        assert_eq!(w.look(false, true, after(643)), Wanted::Build(game.clone()));
+        whole("b-23");
+        assert_eq!(w.look(false, true, after(700)), Wanted::StartAgain);
+        // tables written anew that a build is there for already (the Build maps button's): nothing to build
+        let mut w = Watch::new(store.clone(), Some(game.clone()), false, Some(store.join("b-23")), now);
+        rewrite(13);
+        whole("b-24");
+        assert_eq!((w.look(false, true, after(3)), w.look(false, true, after(40))), (Wanted::StartAgain, Wanted::StartAgain));
         // no game found: nothing to build from, nothing to compare a build with
         let mut w = Watch::new(store.clone(), None, true, None, now);
         assert_eq!((w.look(true, true, after(31)), w.look(false, true, after(60))), (Wanted::Nothing, Wanted::Nothing));
@@ -875,6 +931,58 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
+    /// By hand, with the game installed and two copies of its tables (`ALOGS_SANCTUM_TABLES`: an older build's,
+    /// `ALOGS_SANCTUM_TABLES_NEW`: a newer one's, each a pmdata.bin with LuaScripts.xdf four folders up): the day of a
+    /// game update as the helper lives it. It has a build of the old tables and takes it as it starts; the game then
+    /// brings its tables up to date while the helper runs; half a minute on the helper builds every map again, starts
+    /// again for that build, and it is the one of the new tables. Told: which Sanctums' layouts the two builds differ in.
+    #[test]
+    #[ignore]
+    fn the_maps_follow_the_games_tables_as_the_helper_runs() {
+        let (Ok(old), Ok(new)) = (std::env::var("ALOGS_SANCTUM_TABLES"), std::env::var("ALOGS_SANCTUM_TABLES_NEW")) else { return };
+        let dir = store_for("follow");
+        // the game's tables where the helper finds them: a copy that is written over, as the game does it
+        let lua = dir.join("lua");
+        let tables = lua.join("LuaScripts").join("Common").join("Data").join("pmdata.bin");
+        std::fs::create_dir_all(tables.parent().unwrap()).unwrap();
+        let put = |from: &str| {
+            let from = Path::new(from);
+            std::fs::copy(from, &tables).unwrap();
+            std::fs::copy(from.ancestors().nth(4).unwrap().join("LuaScripts.xdf"), lua.join("LuaScripts.xdf")).unwrap();
+        };
+        put(&old);
+        let game = Game { tables: tables.clone(), ..Game::for_tests() };
+        let store = dir.join("game-maps");
+        let (first, _) = build(&game, &store, Pace::Full).unwrap();
+        assert_eq!(kept(&store, Some(&game)).as_ref(), Some(&first));
+        let now = Instant::now();
+        let after = |s: u64| now + Duration::from_secs(s);
+        let mut w = Watch::new(store.clone(), Some(game.clone()), false, Some(first.root.clone()), now);
+        assert_eq!((w.look(false, true, after(5)), w.look(false, true, after(3600))), (Wanted::Nothing, Wanted::Nothing));
+        // the game brings its tables up to date
+        put(&new);
+        assert_eq!(kept(&store, Some(&game)), None, "the build is of the old tables");
+        assert_eq!(w.look(false, true, after(3603)), Wanted::Nothing, "not at once: the game may still be writing them");
+        assert_eq!(w.look(true, true, after(3640)), Wanted::Nothing, "not in a run");
+        assert_eq!(w.look(false, true, after(3643)), Wanted::Build(game.clone()));
+        let begun = Instant::now();
+        let (second, _) = build(&game, &store, Pace::Full).unwrap();
+        println!("{}", said(&second, begun.elapsed().as_secs_f64(), Pace::Full));
+        assert_eq!(w.look(true, true, after(3700)), Wanted::Nothing, "not in a run");
+        assert_eq!(w.look(false, true, after(3703)), Wanted::StartAgain);
+        assert_eq!(kept(&store, Some(&game)).as_ref(), Some(&second), "the helper that starts again takes the new build");
+        assert!(first.root.exists(), "the build the running helper reads from stays until it has started again");
+        // what the two builds differ in
+        let layouts = |k: &Kept| -> BTreeMap<i64, J> {
+            let all: J = serde_json::from_str(&std::fs::read_to_string(k.root.join("layouts.json")).unwrap()).unwrap();
+            all["layouts"].as_array().unwrap().iter().map(|l| (l["scene"].as_i64().unwrap(), l.clone())).collect()
+        };
+        let (was, is) = (layouts(&first), layouts(&second));
+        let changed: Vec<i64> = is.iter().filter(|(scene, l)| was.get(*scene) != Some(*l)).map(|(scene, _)| *scene).collect();
+        println!("{} maps before, {} after; the layouts of {} scenes differ: {changed:?}", was.len(), is.len(), changed.len());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     /// With the game installed (`ALOGS_SANCTUM_ASSETS` set, as for measure.rs): every map built from the game into a
     /// folder (`ALOGS_SANCTUM_BUILD_TO` keeps it there; else it goes again), at full pace unless `ALOGS_SANCTUM_BEHIND`
     /// is set. Every layout that comes with the helper, the island too, is built as layouts.json has it.
@@ -884,7 +992,7 @@ mod tests {
         let Ok(assets) = std::env::var("ALOGS_SANCTUM_ASSETS") else { return };
         let keep = std::env::var("ALOGS_SANCTUM_BUILD_TO").ok().map(PathBuf::from);
         let store = keep.clone().unwrap_or_else(|| store_for("whole"));
-        let game = Game::find(None).expect("no installed game");
+        let game = Game::for_tests();
         let pace = if std::env::var("ALOGS_SANCTUM_BEHIND").is_ok() { Pace::Behind } else { Pace::Full };
         let begun = Instant::now();
         let (built, told) = build(&game, &store, pace).unwrap();

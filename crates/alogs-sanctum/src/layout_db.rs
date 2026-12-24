@@ -32,10 +32,18 @@ pub struct Room {
     pub yaw: f64,
 }
 
+/// A text of the game as it is taken in from a layouts file: without the marks no one sees (`lang::unmarked`). The
+/// builders write none, but a build kept from an earlier version may hold them.
+fn unmarked_text<'de, D: serde::Deserializer<'de>>(d: D) -> Result<String, D::Error> {
+    Ok(crate::lang::unmarked(&String::deserialize(d)?))
+}
+
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(default)]
 pub struct Marker {
     pub kind: String,
+    /// The game's English name of what it marks (a chest, a place on the island).
+    #[serde(deserialize_with = "unmarked_text")]
     pub name: String,
     pub room: i64,
     pub group: String,
@@ -119,7 +127,10 @@ impl Layout {
         self.rooms.iter().filter(|r| r.kind == "key")
     }
 
-    /// The boss rooms (Level_Room_30_BOSS: the builder tags them "boss"; they reuse the start door's roomType 3).
+    /// The boss rooms: the builder tags the room whose sandbox spawns a boss "boss". Level_Room_30_BOSS (Alpha Bouldus:
+    /// in 71, 73 to 75 and 77 to 80) and, since the game's update of 24 Dec 2026, Level_Room_30_BOSS_002 (Alpha
+    /// Snowfield Bouldus: in 31, 33, 38, 61 and 62, where the room was a Level_Room_30_BOSS of the start door's
+    /// roomType 3 until then).
     pub fn boss_rooms(&self) -> impl Iterator<Item = &Room> {
         self.rooms.iter().filter(|r| r.kind == "boss")
     }

@@ -1094,7 +1094,8 @@ impl OverlayView {
                 }
             }
         }
-        // a boss room (Level_Room_30_BOSS: 30 m square), framed as key rooms are, under the Challenge layer
+        // a boss room (Level_Room_30_BOSS and Level_Room_30_BOSS_002: 30 m square), framed as key rooms are, under the
+        // Challenge layer
         if s.layer("challenge") {
             for r in l.boss_rooms() {
                 let Some(q) = l.room_rect(r) else { continue };

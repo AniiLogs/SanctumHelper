@@ -36,11 +36,17 @@ TERM_IDS = {
 }
 
 
+# The marks no one sees: zero-width space, non-joiner and joiner, word joiner, byte-order mark, soft hyphen. The game
+# puts them into its texts (about 2,600 English ones since build 4238634: "CP:" is "CP", a word joiner, ":"). They
+# are taken out of every text: of the English by which a term's text ids are found, and of the wordings.
+UNSEEN = dict.fromkeys(map(ord, "\u200b\u200c\u200d\u2060\ufeff\u00ad"))
+
+
 def load(zf, lang):
     base = "xfs/luascripts/Data/I18N/"
     m = json.loads(zf.read(base + f"NewTextMap_{lang}.json"))
     blob = zf.read(base + f"Compress_{lang}.bin")
-    return {k: blob[v[0]:v[0] + v[1]].decode("utf8", "replace") for k, v in m.items() if isinstance(v, list)}
+    return {k: blob[v[0]:v[0] + v[1]].decode("utf8", "replace").translate(UNSEEN) for k, v in m.items() if isinstance(v, list)}
 
 
 def main():

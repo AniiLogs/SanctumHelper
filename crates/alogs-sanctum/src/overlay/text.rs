@@ -57,13 +57,19 @@ fn scale(f: &FontArc, size: f64) -> ab_glyph::PxScale {
     f.pt_to_px_scale(size as f32 * 0.75).unwrap_or(ab_glyph::PxScale::from(size as f32))
 }
 
+/// The letters of a text that are drawn: all but the marks no one sees (`lang::UNSEEN`). A font that lacks one would
+/// draw its empty box for it; the game's texts are taken in without them, and neither does any other text draw one.
+fn drawn(text: &str) -> impl Iterator<Item = char> + '_ {
+    text.chars().filter(|c| !crate::lang::UNSEEN.contains(c))
+}
+
 /// Width and height (line height) of a text at an em size in px.
 pub fn measure(text: &str, size: f64) -> (f64, f64) {
     let Some(f) = font() else { return (text.chars().count() as f64 * size * 0.55, size * 1.33) };
     let s = f.as_scaled(scale(f, size));
     let mut w = 0.0f32;
     let mut prev: Option<(*const FontArc, ab_glyph::GlyphId)> = None;
-    for c in text.chars() {
+    for c in drawn(text) {
         let (font, id) = pick(f, c);
         let fs = font.as_scaled(scale(font, size));
         if let Some((pf, p)) = prev
@@ -106,7 +112,7 @@ pub fn path_at(text: &str, size: f64, x: f64, y: f64) -> Option<Path> {
     let mut pen = x as f32;
     let mut pb = PathBuilder::new();
     let mut prev: Option<(*const FontArc, ab_glyph::GlyphId)> = None;
-    for c in text.chars() {
+    for c in drawn(text) {
         let (font, id) = pick(f, c);
         let s = font.as_scaled(scale(font, size));
         let k = s.h_scale_factor();
@@ -156,4 +162,27 @@ pub fn path_at(text: &str, size: f64, x: f64, y: f64) -> Option<Path> {
         prev = Some((font, id));
     }
     pb.finish()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A mark no one sees draws nothing and takes no room, whichever of the six and wherever it stands (with one of
+    /// Windows' fonts there: without, nothing is drawn at all).
+    #[test]
+    fn a_mark_no_one_sees_draws_nothing() {
+        if font().is_none() {
+            eprintln!("skipped: none of Windows' fonts");
+            return;
+        }
+        let bounds = |text: &str| path_at(text, 14.0, 0.0, 0.0).map(|p| p.bounds());
+        let (plain, width) = (bounds("CP: Lv 60").expect("letters draw"), measure("CP: Lv 60", 14.0).0);
+        for mark in crate::lang::UNSEEN {
+            let text = format!("{mark}CP{mark}: Lv{mark} 60{mark}");
+            assert_eq!(measure(&text, 14.0).0, width, "U+{:04X}", mark as u32);
+            assert_eq!(bounds(&text), Some(plain), "U+{:04X}", mark as u32);
+        }
+        assert_eq!(drawn("a\u{2060}b\u{00AD}c").collect::<String>(), "abc");
+    }
 }

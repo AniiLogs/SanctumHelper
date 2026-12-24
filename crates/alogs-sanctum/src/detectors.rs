@@ -90,17 +90,20 @@ fn is_punct(c: char) -> bool {
             | '\u{FF1A}' | '\u{FF1B}' | '\u{FF1F}' | '\u{00A1}' | '\u{00BF}' | '\u{00AB}' | '\u{00BB}' | '\u{30FB}')
 }
 
-/// Accent-, case-, space- and punctuation-free form for comparing OCR text with the game's wording.
+/// Accent-, case-, space- and punctuation-free form for comparing OCR text with the game's wording, without the
+/// marks no one sees (`lang::UNSEEN`).
 pub fn norm(s: &str) -> String {
     s.nfd()
-        .filter(|&c| !unicode_normalization::char::is_combining_mark(c) && !c.is_whitespace() && !is_punct(c) && c != '\u{200b}')
+        .filter(|&c| !unicode_normalization::char::is_combining_mark(c) && !c.is_whitespace() && !is_punct(c) && !lang::UNSEEN.contains(&c))
         .flat_map(char::to_lowercase)
         .collect()
 }
 
 /// The party line in the game's language: its Egg Heist team-mode title and a difficulty. English (and the game
-/// still showing English) keeps the OCR-tolerant patterns.
+/// still showing English) keeps the OCR-tolerant patterns. The marks no one sees are out of both sides: of the text
+/// read here, of the game's wordings as they were taken in (lang.rs).
 pub fn parse_lang(text: &str, game_lang: &str) -> Option<String> {
+    let text = &lang::unmarked(text);
     if game_lang == "en" {
         return parse(text);
     }
@@ -134,7 +137,7 @@ pub fn parse(text: &str) -> Option<String> {
             ],
         )
     });
-    let t = text.replace('\n', " ");
+    let t = lang::unmarked(text).replace('\n', " ");
     if !egg.is_match(&t) || !team.is_match(&t) {
         return None;
     }

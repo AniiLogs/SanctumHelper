@@ -34,13 +34,18 @@ const ISLAND_MARKS: [(i64, &str); 4] = [(1009, "entrance_main"), (1008, "entranc
 /// markType of a named place on a map ("Ancient Altar", "Forbidden Peak").
 const NAMED_PLACE: f64 = 13.0;
 
+/// What a chest of `rob_egg_chest_data` is on the map. The chests of the Crystal Cavern's rooms (Season 2's Layouts 71
+/// to 80: Helmut Cache 40001, Crystal-Crusted Coffin 50001, Treasure Globe 51001, Gleamstone 51002) are the kind whose
+/// loot they hold: their `rewardGroup` and `rewardGroup2` are those of the Exquisite Relic Chest 2009, the Deluxe Ruins
+/// Chest 2010 and the Legendary Sarcophagus 2011 (game build 4238634; the last three also carry the game's own Rare
+/// Chest mark, as 2010 and 2011 do).
 fn kind_by_chest(id: i64) -> Option<&'static str> {
     Some(match id {
         10 | 12 => "nest",
         11 => "mound",
-        2011 => "legendary",
-        2010 | 2007 | 2004 => "luxurious",
-        2009 | 2006 | 2003 | 2002 | 2005 => "exquisite",
+        2011 | 51001 | 51002 => "legendary",
+        2010 | 2007 | 2004 | 50001 => "luxurious",
+        2009 | 2006 | 2003 | 2002 | 2005 | 40001 => "exquisite",
         2008 | 2001 => "simple",
         1000..=1002 => "pot",
         3001 | 3003 | 3004 | 3005 => "pile",
@@ -197,14 +202,20 @@ impl Tables {
         all
     }
 
+    /// A text of the game in English by its id, without the marks no one sees (`lang::unmarked`: the names kept in
+    /// the layouts are compared, looked up for a translation and drawn). None: no such text, or an empty one.
+    fn english(&self, id: &Value) -> Option<String> {
+        self.text.as_ref()?.en(id).ok().map(|t| crate::lang::unmarked(&t)).filter(|t| !t.is_empty())
+    }
+
     fn chest_name(&mut self, id: i64) -> String {
         if let Some(n) = self.chest_names.get(&id) {
             return n.clone();
         }
         let c = row(&self.chests, id);
-        let named = c.and_then(|c| self.text.as_ref()?.en(c.get("name")).ok()).filter(|n| !n.is_empty());
+        let named = c.and_then(|c| self.english(c.get("name")));
         let name = named
-            .or_else(|| c.and_then(|c| c.get("editorName").as_str().map(str::to_string)).filter(|n| !n.is_empty()))
+            .or_else(|| c.and_then(|c| c.get("editorName").as_str().map(crate::lang::unmarked)).filter(|n| !n.is_empty()))
             .unwrap_or_else(|| id.to_string());
         self.chest_names.insert(id, name.clone());
         name
@@ -456,7 +467,7 @@ impl Tables {
             }
             let title = m.get("infoTitle");
             let id = title.as_i64().or_else(|| title.as_str().and_then(|t| t.parse().ok()));
-            let name = id.and_then(|id| self.text.as_ref()?.en(&Value::Int(id)).ok()).filter(|n| !n.is_empty());
+            let name = id.and_then(|id| self.english(&Value::Int(id)));
             if kind.is_none() && m.get("markType").as_f64() == Some(NAMED_PLACE) && name.is_some() {
                 kind = Some("area");
             }
@@ -771,7 +782,7 @@ pub fn missing(have: &[i64], player_log: Option<&Path>, store: &Path) -> Found {
         Some((m.len(), m.modified().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map_or(0, |d| d.as_secs())))
     };
     let named = manifest.as_deref().and_then(|m| Some((m.file_name()?.to_string_lossy().into_owned(), meta(m)?)));
-    let stamp = json!({ "tables": meta(&game.tables), "manifest": named, "have": have, "reader": 2 });
+    let stamp = json!({ "tables": meta(&game.tables), "manifest": named, "have": have, "reader": 3 });
     let kept = store.join("built.json");
     if let Some(k) = std::fs::read_to_string(&kept).ok().and_then(|t| serde_json::from_str::<J>(&t).ok())
         && k["stamp"] == stamp
@@ -837,6 +848,21 @@ fn build(game: &Game, manifest: Option<&Path>, have: &[i64], store: &Path, out: 
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+impl Game {
+    /// The installed game for the tests run by hand. `ALOGS_SANCTUM_TABLES` names another copy of its tables to read
+    /// in their place (a pmdata.bin with LuaScripts.xdf four folders up, as the install has them): right after a game
+    /// update the install's own are still the old build's until the game has been started once, while its pictures
+    /// are the new build's already.
+    pub fn for_tests() -> Game {
+        let mut game = Game::find(None).expect("no installed game");
+        if let Ok(tables) = std::env::var("ALOGS_SANCTUM_TABLES") {
+            game.tables = PathBuf::from(tables);
+        }
+        game
+    }
 }
 
 #[cfg(test)]
@@ -927,7 +953,7 @@ mod tests {
     fn the_shipped_layouts_are_built_the_same_from_the_game() {
         let Ok(assets) = std::env::var("ALOGS_SANCTUM_ASSETS") else { return };
         let shipped: J = serde_json::from_str(&std::fs::read_to_string(Path::new(&assets).join("layouts.json")).unwrap()).unwrap();
-        let game = Game::find(None).expect("no installed game");
+        let game = Game::for_tests();
         let begun = std::time::Instant::now();
         let mut pm = PmData::open(&game.tables).unwrap();
         let mut tables = Tables::read(&mut pm, GameText::open(&game.tables).ok()).unwrap();

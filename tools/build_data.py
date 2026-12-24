@@ -9,6 +9,8 @@ Writes app/SanctumHelper/Assets/layouts.json and copies the stitched map images
 Facts this relies on (checked against the game, 2026-10-24, data patch 3746914):
 - Team-mode Egg Heist is rob_egg_born_data[3005]. DungeonList[2..5] are the
   layout pools for Normal, Hard, Nightmare, Chaos ("Layout NN" = scene 200NN).
+  A pool can name a scene more than once (since build 4238634 the Nightmare and
+  Chaos pools name 20031/33/38/61/62 twice): written to "pools" as the game has it.
 - Scene.<id>.scene_room_data lists the rooms: roomType 3 = orange door (start),
   4 = blue door, 2 = corridor, 6 = Limited-Time Challenge (octagonal room),
   (Season 2's 20073-20080 have no roomType 3: their orange door is the type-4 room
@@ -19,8 +21,10 @@ Facts this relies on (checked against the game, 2026-10-24, data patch 3746914):
   each have one in a Level_Room_30_017 room (build 4175311).
 - Boss rooms: a room one of whose sandboxes spawns a boss (puppet_data monsterType 2)
   and no egg nest (the nest guardian is monsterType 2 too, beside its nest): the
-  Level_Room_30_BOSS rooms. In 20031/33/38/61/62 that room is a second roomType 3;
-  it is "boss", the start room stays the one "orange".
+  Level_Room_30_BOSS rooms. In 20031/33/38/61/62 that room was a second roomType 3;
+  it is "boss", the start room stays the one "orange". Since build 4238634 (24 Dec 2026)
+  those five are Level_Room_30_BOSS_002 rooms of roomType 1 (Alpha Snowfield Bouldus,
+  sandbox "…_雪天BOSS"), found by the same rule; 20071/73/74/75/77-80 keep Level_Room_30_BOSS.
 - Room contents live in the room-template scene 10000: sandbox -> spawner ->
   entity, with positions local to the room prefab (rotated by the room's yaw).
 - scene_data[<id>] maps world (x, z) to the 2048x2048 map image with two
@@ -57,11 +61,15 @@ NESTS = {10, 12}
 BOSS_MONSTER_TYPE = 2  # puppet_data.monsterType
 
 # chest id (rob_egg_chest_data) -> marker kind shown in the app
+# The chests of the Crystal Cavern's rooms (Season 2's 20071-20080) are the kind whose loot they hold: rewardGroup and
+# rewardGroup2 of the Helmut Cache 40001 are the Exquisite Relic Chest 2009's, the Crystal-Crusted Coffin 50001's the
+# Deluxe Ruins Chest 2010's, the Treasure Globe 51001's and the Gleamstone 51002's the Legendary Sarcophagus 2011's
+# (build 4238634; the last three also carry the game's Rare Chest mark, markConfigId 1013, as 2010 and 2011 do).
 KIND_BY_CHEST = {
     10: "nest", 11: "mound", 12: "nest",
-    2011: "legendary",
-    2010: "luxurious", 2007: "luxurious", 2004: "luxurious",
-    2009: "exquisite", 2006: "exquisite", 2003: "exquisite", 2002: "exquisite", 2005: "exquisite",
+    2011: "legendary", 51001: "legendary", 51002: "legendary",
+    2010: "luxurious", 2007: "luxurious", 2004: "luxurious", 50001: "luxurious",
+    2009: "exquisite", 2006: "exquisite", 2003: "exquisite", 2002: "exquisite", 2005: "exquisite", 40001: "exquisite",
     2008: "simple", 2001: "simple",
     1000: "pot", 1001: "pot", 1002: "pot",
     3001: "pile", 3003: "pile", 3004: "pile", 3005: "pile",
@@ -78,6 +86,10 @@ def find_xdf(game):
     sys.exit("LuaScripts.xdf not found under " + game)
 
 
+# zero-width space, non-joiner and joiner, word joiner, byte-order mark, soft hyphen (lang.rs UNSEEN)
+UNSEEN = dict.fromkeys(map(ord, "\u200b\u200c\u200d\u2060\ufeff\u00ad"))
+
+
 class Text:
     def __init__(self, zf):
         base = "xfs/luascripts/Data/I18N/"
@@ -88,7 +100,8 @@ class Text:
         if not isinstance(h, int):
             return None
         v = self.map.get(str(h)) or self.map.get(str(h & 0xFFFFFFFF))
-        return self.blob[v[0]:v[0] + v[1]].decode("utf8", "replace") if v else None
+        # (without the marks no one sees, which the game puts into its texts: the names are compared, looked up and drawn)
+        return self.blob[v[0]:v[0] + v[1]].decode("utf8", "replace").translate(UNSEEN) if v else None
 
 
 def py(v):
@@ -318,7 +331,8 @@ def main():
             if "_Key" in rm["resId"] or door:
                 kind = "key"
             elif boss_of(rm.get("sandboxIds") or []):
-                # the Level_Room_30_BOSS rooms; in 20031/33/38/61/62 a second roomType 3, not the start
+                # the Level_Room_30_BOSS rooms (in 20031/33/38/61/62 a second roomType 3 until build 4238634, not the
+                # start) and the Level_Room_30_BOSS_002 ones
                 kind = "boss"
             ix, iy = to_img(x, z)
             rooms.append({"id": rm["id"], "type": rm["roomType"], "kind": kind, "depth": rm.get("depth"),
