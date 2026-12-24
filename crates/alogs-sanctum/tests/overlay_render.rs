@@ -157,13 +157,24 @@ fn a_possible_lucky_pouchwisp_is_drawn_by_the_difficulty() {
         }
         // (the ring's radius at this size: 36 px of icon times 0.62)
         let r = 36.0 * 0.62;
+        // a pixel of the rose's hue, or of the water's blue (FF9AC8 and 4FC3F7 at the ring's strength: only the hue is
+        // compared; as wider numbers, since a level and its margin are more than a byte holds)
+        let levels = |p: tiny_skia::PremultipliedColorU8| (i32::from(p.red()), i32::from(p.green()), i32::from(p.blue()));
+        let is_rose = |p: tiny_skia::PremultipliedColorU8| {
+            let (red, green, blue) = levels(p);
+            red > 180 && green > 110 && blue > green + 25 && red > blue + 25
+        };
+        let is_blue = |p: tiny_skia::PremultipliedColorU8| {
+            let (red, green, blue) = levels(p);
+            blue > 180 && blue > red + 100 && green > red + 60
+        };
         let labels = l.markers.iter().filter(|m| m.kind == "lucky").map(|m| {
             let c = (m.img[0] * pose.scale + pose.tx, m.img[1] * pose.scale + pose.ty);
             // (the label's bottom is 5 px above the ring, its text some 15 px high; as wide as its words)
             let mut rose = vec![];
             for y in (c.1 - r - 24.0) as i64..=(c.1 - r - 4.0) as i64 {
                 for x in (c.0 - 160.0) as i64..=(c.0 + 160.0) as i64 {
-                    if pix.pixel(x.max(0) as u32, y.max(0) as u32).is_some_and(|p| p.red() > 180 && p.green() > 110 && p.blue() > p.green() + 25 && p.red() > p.blue() + 25) {
+                    if pix.pixel(x.max(0) as u32, y.max(0) as u32).is_some_and(is_rose) {
                         rose.push((x - c.0.round() as i64, y - c.1.round() as i64));
                     }
                 }
@@ -177,9 +188,8 @@ fn a_possible_lucky_pouchwisp_is_drawn_by_the_difficulty() {
                 for x in (c.0 - r - 4.0) as i64..=(c.0 + r + 4.0) as i64 {
                     let d = (x as f64 - c.0).hypot(y as f64 - c.1);
                     let Some(p) = pix.pixel(x.max(0) as u32, y.max(0) as u32).filter(|_| (d - r).abs() <= 2.5) else { continue };
-                    // (FF9AC8 and 4FC3F7 at the ring's strength: only the hue is compared)
-                    rose += usize::from(p.red() > 180 && p.green() > 110 && p.blue() > p.green() + 25 && p.red() > p.blue() + 25);
-                    blue += usize::from(p.blue() > 180 && p.blue() > p.red() + 100 && p.green() > p.red() + 60);
+                    rose += usize::from(is_rose(p));
+                    blue += usize::from(is_blue(p));
                 }
             }
             (m.room, rose, blue)
