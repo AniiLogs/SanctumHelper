@@ -83,6 +83,11 @@ jobs:
           retention-days: 90
           if-no-files-found: error
 
+      # after the pack: a version Windows' own antivirus takes for something harmful isn't published
+      - name: Windows' antivirus
+        shell: pwsh
+        run: ./.github/scripts/antivirus.ps1 -Zip "target/sanctum-${{ steps.pack.outputs.version }}.zip"
+
       - name: Publish the release (main, a version with no release yet)
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         shell: pwsh

@@ -4,6 +4,11 @@ Each `## x.y.z` section is that version's patch notes: aLogs shows them (General
 the build puts them on the GitHub release. Write for players: what is different for them, not how it was done. Newest
 first; group under **New**, **Improved** and **Fixed**. The build fails when plugin.json's version has no section.
 
+## 1.0.29
+
+### Fixed
+- **Taken for a virus by an antivirus:** on at least one PC, the antivirus removed 1.0.28 a few minutes after it was installed and blocked installing it again. It was a false alarm: the file was the one made from our public code. Sanctum Helper's program file said nothing about what it is, which makes such a mistake more likely; it now carries its name, its maker and its version, and every new version is checked with Windows' own antivirus before it goes out. If your antivirus still stops it, use Send logs in aLogs and tell us which antivirus it is and what it says it found.
+
 ## 1.0.28
 
 ### Improved
