@@ -1487,8 +1487,8 @@ impl OverlayView {
 
     /// A label drawn once as a small picture of its own and put down from then on, on whole pixels (at most half a
     /// pixel from where `label_text` draws it). The outlined text was most of what a labelled mark cost in a drawing,
-    /// each time: 0.28 ms a label at 4K and 0.2 ms at 1080p, a fifth of a drawing of the full map at 4K and more than
-    /// a third at 1080p. Putting its picture down is 0.015 ms and 0.005 ms; the first time, when the picture is made,
+    /// each time: 0.29 ms a label at 4K and 0.2 ms at 1080p, a fifth of a drawing of the full map at 4K and more than
+    /// a third at 1080p. Putting its picture down is 0.016 ms and 0.005 ms; the first time, when the picture is made,
     /// it is 0.006 ms more than the text was (tests/draw_profile.rs `what_the_labels_cost`).
     ///
     /// Wherever the label stands upright and at its own size on the canvas: one that only moves, and the round map's

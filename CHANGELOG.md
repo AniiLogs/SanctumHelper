@@ -7,7 +7,7 @@ first; group under **New**, **Improved** and **Fixed**. The build fails when plu
 ## 1.0.28
 
 ### Improved
-- **Lighter with names on the map:** each name on a map (key doors, possible portals, nests, the challenge and boss rooms, the doors, the island's places, the distances on the radar and the compass strip, and the rest) used to be written out letter by letter every time the map was drawn. It is now written once and kept as a small picture. With the full map lined up over the game's, a drawing takes about a fifth less processor time at 4K and more than a third less at 1080p; on the island, two thirds less and more. The radar takes a quarter to two fifths less, the compass strip two fifths to more than half, the round map up to an eighth. Nothing looks different: a name sits at most half a pixel from where it was.
+- **Lighter with names on the map:** each name on a map (key doors, possible portals, nests, the challenge and boss rooms, the doors, the island's places, the distances on the radar and the compass strip, and the rest) used to be written out letter by letter every time the map was drawn. It is now written once and kept as a small picture. With the full map lined up over the game's, a drawing takes about a fifth less processor time at 4K and more than a third less at 1080p; on the island, two thirds less and more. The radar takes a quarter to two fifths less, the compass strip two fifths to more than half, the round map up to a seventh. Nothing looks different: a name sits at most half a pixel from where it was.
 
 ## 1.0.27
 
