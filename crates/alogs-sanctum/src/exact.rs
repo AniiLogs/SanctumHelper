@@ -761,15 +761,24 @@ impl Look {
 
     /// The best place within `reach` art pixels of `near`, to a fraction of a pixel.
     pub fn around(&self, art: &Sheet, near: P2, reach: i32) -> Fit {
-        self.near(art, near, reach, 0.0)
+        self.near(art, near, reach, 0.0, false)
     }
 
     /// As `around`, for a player expected at `near` (HOLD).
     pub fn expected(&self, art: &Sheet, near: P2, reach: i32) -> Fit {
-        self.near(art, near, reach, HOLD)
+        self.near(art, near, reach, HOLD, false)
     }
 
-    fn near(&self, art: &Sheet, near: P2, reach: i32, hold: f32) -> Fit {
+    /// As `expected`, for a player who was pinned at the look before by being followed (Pins::following): the place
+    /// expected is then a step from the place, and the way down from it is gone as well as the one from the coarse
+    /// look (see there). Not after a search or a moment carried on unseen: the place expected can then be a look-alike
+    /// a few steps off, and going down from it holds on to that (measure.rs `island_looks`, the ways of set 7 with the
+    /// maps that came with the helper: 3.5 m off for two looks more).
+    pub fn expected_on(&self, art: &Sheet, near: P2, reach: i32) -> Fit {
+        self.near(art, near, reach, HOLD, true)
+    }
+
+    fn near(&self, art: &Sheet, near: P2, reach: i32, hold: f32, on: bool) -> Fit {
         // a place is in the art's pixels from its corner: the middle of the first one is 0.5
         let (cx, cy) = ((near.0 - 0.5).round() as i32, (near.1 - 0.5).round() as i32);
         // the coarse look goes `reach` far, the closer ones at most a few pixels further
@@ -778,7 +787,7 @@ impl Look {
         // (several places at a time, each as ever: `offs`)
         let away = |x: i32, y: i32| hold * (x as f32 - ox).hypot(y as f32 - oy);
         let like = |at: &[(i32, i32)]| -> Vec<f32> { self.offs(patch, at).iter().zip(at).map(|(o, &(x, y))| o.0 + away(x, y)).collect() };
-        let mut step = if reach >= 12 { 4 } else { 2 };
+        let step = if reach >= 12 { 4 } else { 2 };
         let mut coarse = vec![(0, 0)];
         let mut y = -reach;
         while y <= reach {
@@ -804,29 +813,45 @@ impl Look {
         if expected <= best.2 {
             best = (0, 0, expected);
         }
-        while step > 1 {
-            step /= 2;
-            let (bx, by, _) = best;
-            let at = [(-1, -1), (0, -1), (1, -1), (-1, 0), (1, 0), (-1, 1), (0, 1), (1, 1)].map(|(dx, dy)| (bx + dx * step, by + dy * step));
-            for (&(x, y), s) in at.iter().zip(like(&at)) {
-                if s < best.2 {
-                    best = (x, y, s);
+        // closer by half the step each time, then downhill to the very bottom
+        let down = |mut best: (i32, i32, f32), mut step: i32| {
+            while step > 1 {
+                step /= 2;
+                let (bx, by, _) = best;
+                let at = NEIGHBOURS.map(|(dx, dy)| (bx + dx * step, by + dy * step));
+                for (&(x, y), s) in at.iter().zip(like(&at)) {
+                    if s < best.2 {
+                        best = (x, y, s);
+                    }
                 }
             }
-        }
-        // downhill to the very bottom, then between the pixels (a parabola through the neighbours)
-        for _ in 0..6 {
-            let (bx, by, b) = best;
-            let at = [(0, -1), (-1, 0), (1, 0), (0, 1)].map(|(dx, dy)| (bx + dx, by + dy));
-            for (&(x, y), s) in at.iter().zip(like(&at)) {
-                if s < best.2 {
-                    best = (x, y, s);
+            for _ in 0..6 {
+                let (bx, by, b) = best;
+                let at = [(0, -1), (-1, 0), (1, 0), (0, 1)].map(|(dx, dy)| (bx + dx, by + dy));
+                for (&(x, y), s) in at.iter().zip(like(&at)) {
+                    if s < best.2 {
+                        best = (x, y, s);
+                    }
+                }
+                if best.2 >= b {
+                    break;
                 }
             }
-            if best.2 >= b {
-                break;
+            best
+        };
+        let mut best = down(best, step);
+        // The coarse look can come down in a dip beside the player's. Where thin lines make the right dip a pixel or
+        // two wide, the place expected, a pixel off its bottom, looks worse than a coarse place 4 px on, and the way
+        // down from there ends in the wrong dip: a place a step off that fits worse, and that slides off as the player
+        // goes on (measure.rs `island_looks`, the ways of set 7: 3.6 m off). So when it ended away from where the
+        // player is expected, the way down from there is gone as well, and the lower of the two taken (`expected_on`).
+        if on && best.0 * best.0 + best.1 * best.1 > 4 {
+            let other = down((0, 0, expected), 4);
+            if other.2 < best.2 {
+                best = other;
             }
         }
+        // (then between the pixels: a parabola through the neighbours)
         let (x, y, s) = best;
         let part = |a: f32, b: f32| {
             let d = a - 2.0 * s + b;
@@ -847,14 +872,14 @@ impl Look {
 
     /// `near` as it was done one place at a time. Kept to hold `near` against.
     #[cfg(test)]
-    fn near_slowly(&self, art: &Sheet, near: P2, reach: i32, hold: f32) -> Fit {
+    fn near_slowly(&self, art: &Sheet, near: P2, reach: i32, hold: f32, on: bool) -> Fit {
         let (cx, cy) = ((near.0 - 0.5).round() as i32, (near.1 - 0.5).round() as i32);
         let patch = &self.patch(art, (cx, cy), reach + 14);
         let (ox, oy) = ((near.0 - 0.5 - f64::from(cx)) as f32, (near.1 - 0.5 - f64::from(cy)) as f32);
         let like = |x: i32, y: i32| self.off(patch, x, y) + hold * (x as f32 - ox).hypot(y as f32 - oy);
         let roughly = |x: i32, y: i32| self.roughly_off(patch, x, y) + hold * (x as f32 - ox).hypot(y as f32 - oy);
         let mut best = (0, 0, roughly(0, 0));
-        let mut step = if reach >= 12 { 4 } else { 2 };
+        let step = if reach >= 12 { 4 } else { 2 };
         let mut y = -reach;
         while y <= reach {
             let mut x = -reach;
@@ -872,27 +897,37 @@ impl Look {
         if expected <= best.2 {
             best = (0, 0, expected);
         }
-        while step > 1 {
-            step /= 2;
-            let (bx, by, _) = best;
-            for (dx, dy) in [(-1, -1), (0, -1), (1, -1), (-1, 0), (1, 0), (-1, 1), (0, 1), (1, 1)] {
-                let (x, y) = (bx + dx * step, by + dy * step);
-                let s = like(x, y);
-                if s < best.2 {
-                    best = (x, y, s);
+        let down = |mut best: (i32, i32, f32), mut step: i32| {
+            while step > 1 {
+                step /= 2;
+                let (bx, by, _) = best;
+                for (dx, dy) in NEIGHBOURS {
+                    let (x, y) = (bx + dx * step, by + dy * step);
+                    let s = like(x, y);
+                    if s < best.2 {
+                        best = (x, y, s);
+                    }
                 }
             }
-        }
-        for _ in 0..6 {
-            let (bx, by, b) = best;
-            for (dx, dy) in [(0, -1), (-1, 0), (1, 0), (0, 1)] {
-                let s = like(bx + dx, by + dy);
-                if s < best.2 {
-                    best = (bx + dx, by + dy, s);
+            for _ in 0..6 {
+                let (bx, by, b) = best;
+                for (dx, dy) in [(0, -1), (-1, 0), (1, 0), (0, 1)] {
+                    let s = like(bx + dx, by + dy);
+                    if s < best.2 {
+                        best = (bx + dx, by + dy, s);
+                    }
+                }
+                if best.2 >= b {
+                    break;
                 }
             }
-            if best.2 >= b {
-                break;
+            best
+        };
+        let mut best = down(best, step);
+        if on && best.0 * best.0 + best.1 * best.1 > 4 {
+            let other = down((0, 0, expected), 4);
+            if other.2 < best.2 {
+                best = other;
             }
         }
         let (x, y, s) = best;
@@ -988,7 +1023,67 @@ impl Look {
         let least = fit.off * FOUND.1;
         self.rival_under(art, fit.at, Some(least as f32)) >= least
     }
+
+    /// As `rival`, with every place 7 to `far` pixels away gone over, not every third each way. Where thin lines make
+    /// a dip a pixel or two wide, `rival` steps over the one place that fits as well: the right one, when this one is
+    /// its look-alike a few steps off (measure.rs `island_looks`, the ways of sets 7 and 8 with the maps that came
+    /// with the helper: a search sure of a place 3 m off). Some three times `rival`'s work: for a place a search is
+    /// about to tell, not for every look.
+    pub fn rival_closely(&self, art: &Sheet, at: P2, far: i32) -> f64 {
+        let (cx, cy) = ((at.0 - 0.5).round() as i32, (at.1 - 0.5).round() as i32);
+        let patch = &self.patch(art, (cx, cy), far);
+        let places: Vec<(i32, i32)> = (-far..=far).flat_map(|y| (-far..=far).map(move |x| (x, y))).filter(|(x, y)| (49..=far * far).contains(&(x * x + y * y))).collect();
+        let rough = self.roughlies(patch, &places, 3);
+        let mut order: Vec<usize> = (0..places.len()).collect();
+        order.sort_unstable_by(|a, b| rough[*a].total_cmp(&rough[*b]).then(a.cmp(b)));
+        // the best of them, three pixels apart, each looked at with every point and followed downhill as far as it
+        // stays away
+        let mut first: Vec<(i32, i32)> = vec![];
+        for p in order.iter().map(|&i| places[i]) {
+            if first.iter().all(|f| (f.0 - p.0).abs().max((f.1 - p.1).abs()) >= 3) {
+                first.push(p);
+                if first.len() >= 16 {
+                    break;
+                }
+            }
+        }
+        let mut best: Vec<(f32, i32, i32, bool)> = self.offs(patch, &first).iter().zip(&first).map(|(o, &(x, y))| (o.0, x, y, true)).collect();
+        for _ in 0..6 {
+            let (mut at, mut whose) = (vec![], vec![]);
+            for (k, &(_, bx, by, going)) in best.iter().enumerate() {
+                if going {
+                    for (x, y) in NEIGHBOURS.map(|(dx, dy)| (bx + dx, by + dy)) {
+                        if x * x + y * y >= 49 && x.abs() <= far && y.abs() <= far {
+                            at.push((x, y));
+                            whose.push(k);
+                        }
+                    }
+                }
+            }
+            if at.is_empty() {
+                break;
+            }
+            let was: Vec<f32> = best.iter().map(|b| b.0).collect();
+            for ((&(x, y), s), &k) in at.iter().zip(self.offs(patch, &at)).zip(&whose) {
+                if s.0 < best[k].0 {
+                    best[k] = (s.0, x, y, true);
+                }
+            }
+            for (b, was) in best.iter_mut().zip(was) {
+                b.3 = b.3 && b.0 < was;
+            }
+        }
+        f64::from(best.iter().map(|b| b.0).fold(f32::MAX, f32::min).sqrt())
+    }
+
+    /// No other place within `far` pixels fits as well as one that is `off` at `at` (`rival_closely`, FOUND).
+    pub fn alone_closely(&self, art: &Sheet, at: P2, off: f64, far: i32) -> bool {
+        self.rival_closely(art, at, far) >= off * FOUND.1
+    }
 }
+
+/// A pixel's eight neighbours.
+const NEIGHBOURS: [(i32, i32); 8] = [(-1, -1), (0, -1), (1, -1), (-1, 0), (1, 0), (-1, 1), (0, 1), (1, 1)];
 
 /// How far a rival close by is looked for (`rival`), in the sheet's pixels: as far as a search takes for one place.
 const RIVAL: i32 = 30;
@@ -1059,7 +1154,12 @@ impl Fit {
 
     /// The ground pins the place down (HOLDS): it is held by what shows, not only by where it was.
     pub fn holds(&self) -> bool {
-        self.held >= HOLDS.0 + HOLDS.1 * (self.off - 2.0).max(0.0)
+        self.holds_by(1.0)
+    }
+
+    /// ...by `times` what it must.
+    pub fn holds_by(&self, times: f64) -> bool {
+        self.held >= times * (HOLDS.0 + HOLDS.1 * (self.off - 2.0).max(0.0))
     }
 
     /// As the scores of vision.rs' trackers go: 1 the same, about 0.8 the usual right place, 0.4 nothing alike.
@@ -1557,12 +1657,15 @@ const CAPPED: f32 = 8.0;
 /// What following by the colours keeps between looks. A place is said only while it is pinned: the ground holds it
 /// (Fit::holds) and no other place close by fits as well (Look::alone). Otherwise it is carried on unseen as the player
 /// was going, for BLIND at most; after UNTOLD without a pin it is looked for anew and nothing counts until a search is
-/// sure of a place (Found::sure), or two of them a little way apart agree (Found::again).
+/// sure of a place (Found::sure), or two of them a little way apart agree (Found::again). (On the island a place pinned
+/// look after look stays pinned on less than pins one anew: `follows_keeping`.)
 #[derive(Default)]
 pub struct Pins {
     /// Looks since the place was last checked against others close by, and what that said.
     looks: u8,
     alone: bool,
+    /// Looks running at which the place followed was pinned.
+    run: u8,
     /// Since when the place has not been pinned.
     loose: Option<f64>,
     /// Looked for anew.
@@ -1575,8 +1678,22 @@ pub struct Pins {
 /// A place not pinned is carried on unseen for this long, and looked for anew after this long (seconds).
 pub const BLIND: f64 = 1.0;
 const UNTOLD: f64 = 0.4;
+
+/// A limit as it was chosen. (While one is being chosen, measure.rs tries others through the environment variable
+/// `_name`: in tests only.)
+#[inline]
+pub fn limit(_name: &str, chosen: f64) -> f64 {
+    #[cfg(test)]
+    if let Some(tried) = std::env::var(_name).ok().and_then(|v| v.parse().ok()) {
+        return tried;
+    }
+    chosen
+}
+
 /// A place this many pixels from where the player was expected is checked against others close by at once.
 const HOP: f64 = 3.0;
+/// A place counts as pinned look after look from this many looks running (Pins::follows_keeping).
+const SOLID: f64 = 5.0;
 /// Searches are this far apart (seconds): each costs as much as many looks.
 const SEARCH_EVERY: f64 = 0.25;
 
@@ -1588,9 +1705,20 @@ impl Pins {
 
     /// Followed on from where it was expected: `fit` from Look::expected. True when it is pinned.
     pub fn follows(&mut self, look: &Look, art: &Sheet, fit: &Fit, expected: P2, t: f64) -> bool {
+        self.follows_keeping(look, art, fit, expected, t, 1.0)
+    }
+
+    /// ...where a place that has been pinned for SOLID looks running stays pinned while the ground holds it by `keeps`
+    /// times what it must (Fit::holds_by): the player is a step on from a place told apart look after look, and less
+    /// tells this one. Any other place is pinned only when held in full, as ever: one just pinned again after a moment
+    /// unseen can be a look-alike a few steps off that holds for a look, and kept on less it slid away with the player
+    /// (measure.rs `island`, set 9, a ride over shallow water: 4 m off).
+    pub fn follows_keeping(&mut self, look: &Look, art: &Sheet, fit: &Fit, expected: P2, t: f64, keeps: f64) -> bool {
         let hop = (fit.at.0 - expected.0).hypot(fit.at.1 - expected.1) > HOP;
         self.looks = self.looks.saturating_add(1);
-        let pinned = fit.followed() && fit.holds() && {
+        let solid = self.loose.is_none() && self.alone && f64::from(self.run) >= limit("TUNE_SOLID", SOLID);
+        let holds = if solid { keeps.min(1.0) } else { 1.0 };
+        let pinned = fit.followed() && fit.holds_by(holds) && {
             if hop || self.looks >= 4 || !self.alone {
                 (self.alone, self.looks) = (look.alone(art, fit), 0);
             }
@@ -1598,14 +1726,21 @@ impl Pins {
         };
         if pinned {
             self.loose = None;
+            self.run = self.run.saturating_add(1);
         } else {
-            self.alone = false;
+            (self.alone, self.run) = (false, 0);
             // nothing here looks like the map at all: another level, or the minimap is under something
             if t - *self.loose.get_or_insert(t) > UNTOLD || !fit.followed() {
                 self.sought = true;
             }
         }
         pinned
+    }
+
+    /// The place was pinned at the look before by being followed: where the player is expected is a step from it
+    /// (Look::expected_on). Not so just after a search found it, or after a look that did not pin it.
+    pub fn following(&self) -> bool {
+        self.loose.is_none() && self.alone && self.run >= 1
     }
 
     /// Time for a search: one reaching `far` sheet pixels each way. A small one costs little more than a look and is
@@ -1972,8 +2107,8 @@ mod tests {
                 }
                 // (a place that would reach past the patch goes alone, and is not read past its end)
                 assert!(patch.shifts(&[(0, 0), (0, 4000)]).is_none());
-                for (reach, hold) in [(5, 0.0), (9, HOLD), (17, HOLD), (24, HOLD)] {
-                    assert_eq!(bits(&look.near(&sheet, near, reach, hold)), bits(&look.near_slowly(&sheet, near, reach, hold)), "followed, Sanctum {seed}, place {k}, reach {reach}");
+                for (reach, hold, on) in [(5, 0.0, false), (9, HOLD, false), (17, HOLD, false), (24, HOLD, false), (9, HOLD, true), (24, HOLD, true)] {
+                    assert_eq!(bits(&look.near(&sheet, near, reach, hold, on)), bits(&look.near_slowly(&sheet, near, reach, hold, on)), "followed, Sanctum {seed}, place {k}, reach {reach}, on {on}");
                 }
             }
         }
@@ -2265,6 +2400,95 @@ mod tests {
         let found = look.search_around(&sheet, near, 200).unwrap();
         assert!(!found.sure(), "{found:?}");
         assert!(!pins.found(&found, found.sure(), 0, 1.0, 60.0));
+    }
+
+    /// The island's minimap of an art that is BGR all over, as `minimap` draws a Sanctum's.
+    fn island_minimap(art: &Mat, at: P2, ui: f64, cone: f64) -> Mat {
+        let side = (210.0 * ui) as usize;
+        let half = side as f64 / 2.0;
+        let mut m = Mat::new(side, side, 3);
+        for (i, out) in m.data.chunks_exact_mut(3).enumerate() {
+            let (dx, dy) = ((i % side) as f64 + 0.5 - half, (i / side) as f64 + 0.5 - half);
+            let (x, y) = (at.0 + dx / (ISLAND * ui), at.1 + dy / (ISLAND * ui));
+            let p = &art.data[(y as usize * art.w + x as usize) * 3..][..3];
+            let white = cone_white(dx.hypot(dy) / half, turned(dx.atan2(-dy).to_degrees(), cone)) as f32;
+            for (c, o) in out.iter_mut().enumerate() {
+                *o = ((f32::from(p[c]) * 0.7 + Tone::default().veil[c]) * (1.0 - white) + 255.0 * white).round() as u8;
+            }
+        }
+        m
+    }
+
+    #[test]
+    fn the_closer_look_sees_a_look_alike_wherever_it_lies() {
+        // ground in patches of 16 px, each of its own shade: a place like no other. And the same ground laid again
+        // every 11 px each way: the same map 11 px on.
+        let ground = |again: usize| {
+            let mut art = Mat::new(600, 600, 3);
+            for y in 0..600 {
+                for x in 0..600 {
+                    let (px, py) = if again > 0 { (x % again / 3, y % again / 3) } else { (x / 16, y / 16) };
+                    let shade = (((px as u32 * 7919) ^ (py as u32 * 104_729)).wrapping_mul(2_654_435_761) >> 25) as u8;
+                    art.data[(y * 600 + x) * 3..][..3].copy_from_slice(&[90 + shade, 100 + shade / 2, 120 + shade]);
+                }
+            }
+            art
+        };
+        let at = (300.0, 300.0);
+        for (again, alike) in [(0, false), (11, true)] {
+            let art = ground(again);
+            let mm = island_minimap(&art, at, 1.0, 20.0);
+            let look = Look::new(&mm, 1.0, ISLAND, camera(&mm, None));
+            let sheet = Sheet::whole(Arc::new(art));
+            let fit = look.around(&sheet, at, 4);
+            assert!((fit.at.0 - at.0).hypot(fit.at.1 - at.1) < 1.5 && fit.followed(), "{again}: {fit:?}");
+            let (coarse, close) = (look.rival(&sheet, fit.at), look.rival_closely(&sheet, fit.at, RIVAL));
+            // never less seen than by the look every third pixel
+            assert!(close <= coarse + 0.01, "{again}: every third {coarse}, every one {close}");
+            assert_eq!(!look.alone_closely(&sheet, fit.at, fit.off, RIVAL), alike, "{again}: {fit:?}, the best other place {close}");
+        }
+    }
+
+    #[test]
+    fn a_pinned_place_stays_pinned_on_less_than_pins_one_anew() {
+        let art = rooms(1);
+        let sheet = Sheet::sanctum(&art);
+        let at = (452.0, 389.0);
+        let mm = minimap(&art, at, 1.0, 20.0);
+        let look = Look::new(&mm, 1.0, 1.0, camera(&mm, None));
+        let near = (at.0 * SANCTUM + 2.0, at.1 * SANCTUM - 1.0);
+        let fit = look.expected(&sheet, near, 12);
+        // the same place with the ground holding it by this many times what it must (as over shallow water)
+        let held = |times: f64| Fit { held: times * (HOLDS.0 + HOLDS.1 * (fit.off - 2.0).max(0.0)), ..fit };
+        let island = 0.5;
+        // never pinned: three quarters does not pin it
+        let mut pins = Pins::default();
+        assert!(!pins.follows_keeping(&look, &sheet, &held(0.75), near, 0.0, island));
+        // pinned in full for a moment (SOLID looks running), it stays pinned on three quarters, look after look...
+        let mut pins = Pins::default();
+        let mut t = 0.0;
+        let mut at = |pins: &mut Pins, fit: &Fit| { t += 1.0 / 15.0; pins.follows_keeping(&look, &sheet, fit, near, t, island) };
+        assert!((0..SOLID as usize).all(|_| at(&mut pins, &fit)));
+        assert!(at(&mut pins, &held(0.75)) && at(&mut pins, &held(0.55)) && at(&mut pins, &held(0.75)));
+        // ...not on less than it keeps by; and once let go, held in full for a moment again first
+        assert!(!at(&mut pins, &held(0.45)));
+        assert!(!at(&mut pins, &held(0.75)) && !pins.sought);
+        assert!(at(&mut pins, &held(1.0)));
+        assert!(!at(&mut pins, &held(0.75)));
+        assert!((0..SOLID as usize).all(|_| at(&mut pins, &fit)) && at(&mut pins, &held(0.75)));
+        // pinned in full for a look or two only, it is let go as ever: a place just found again may be a look-alike
+        let mut pins = Pins::default();
+        assert!(at(&mut pins, &fit) && at(&mut pins, &fit) && !at(&mut pins, &held(0.75)));
+        // the same found by a search, however sure
+        let (middle, reach) = sheet.middle();
+        let found = look.search_around(&sheet, middle, reach).unwrap();
+        let mut pins = Pins::default();
+        assert!(pins.found(&found, found.sure(), 0, 0.0, 60.0));
+        assert!(at(&mut pins, &fit) && !at(&mut pins, &held(0.75)));
+        // in a Sanctum (keeps by 1) a place is let go as ever
+        let mut pins = Pins::default();
+        assert!(pins.follows(&look, &sheet, &fit, near, 0.0));
+        assert!(!pins.follows(&look, &sheet, &held(0.75), near, 0.07));
     }
 
     #[test]
