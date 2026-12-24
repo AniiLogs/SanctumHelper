@@ -1,0 +1,28 @@
+name: Antivirus try
+# Only on this branch: how Windows' antivirus takes the published versions (issue: 1.0.28 removed on a player's PC).
+on:
+  push:
+    branches: [donneeee/antivirus]
+permissions:
+  contents: read
+jobs:
+  published:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch the published programs
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          New-Item -ItemType Directory -Force dl, bins | Out-Null
+          foreach ($v in "1.0.25", "1.0.26", "1.0.27", "1.0.28") {
+            gh release download "v$v" --repo AniiLogs/SanctumHelper --pattern "*.zip" --dir dl
+            Expand-Archive "dl/sanctum-$v.zip" "dl/$v"
+            Copy-Item "dl/$v/SanctumHelper.exe" "bins/sanctum-$v@SanctumHelper.exe.bin"
+          }
+          Get-ChildItem bins | ForEach-Object { "$($_.Name) $((Get-FileHash $_.FullName).Hash.ToLower())" }
+      - name: Antivirus
+        shell: pwsh
+        run: ./.github/scripts/antivirus.ps1 -Folder bins -ReportOnly
