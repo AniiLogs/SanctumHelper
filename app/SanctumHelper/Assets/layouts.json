@@ -38,6 +38,11 @@
    20038,
    20061,
    20062,
+   20031,
+   20033,
+   20038,
+   20061,
+   20062,
    20071,
    20072,
    20073,
@@ -57,6 +62,11 @@
    20037,
    20039,
    20040,
+   20031,
+   20033,
+   20038,
+   20061,
+   20062,
    20031,
    20033,
    20038,
@@ -269,10 +279,10 @@
     },
     {
      "id": 10,
-     "type": 3,
+     "type": 1,
      "kind": "boss",
-     "depth": 5,
-     "prefab": "Level_Room_30_BOSS",
+     "depth": 6,
+     "prefab": "Level_Room_30_BOSS_002",
      "yaw": 0,
      "world": [
       215,
@@ -839,11 +849,11 @@
      "yaw": 0,
      "world": [
       215,
-      -189
+      -199
      ],
      "img": [
       399.3,
-      627.1
+      688.3
      ],
      "links": 2
     },
@@ -883,18 +893,18 @@
     },
     {
      "id": 44,
-     "type": 2,
-     "kind": "corridor",
-     "depth": 2,
-     "prefab": "Level_Room_10_006",
-     "yaw": 0,
+     "type": 1,
+     "kind": "room",
+     "depth": 4,
+     "prefab": "Level_Room_10_013_UniqueBulid",
+     "yaw": 90,
      "world": [
       215,
-      -199
+      -189
      ],
      "img": [
       399.3,
-      688.3
+      627.1
      ],
      "links": 2
     },
@@ -919,7 +929,7 @@
      "id": 46,
      "type": 1,
      "kind": "room",
-     "depth": 4,
+     "depth": 5,
      "prefab": "Level_Room_10_013_UniqueBulid",
      "yaw": 90,
      "world": [
@@ -934,11 +944,11 @@
     },
     {
      "id": 47,
-     "type": 2,
-     "kind": "corridor",
-     "depth": 5,
-     "prefab": "Level_Room_10_009",
-     "yaw": 0,
+     "type": 1,
+     "kind": "room",
+     "depth": 7,
+     "prefab": "Level_Room_10_013_UniqueBulid",
+     "yaw": 90,
      "world": [
       215,
       -139
@@ -951,11 +961,11 @@
     },
     {
      "id": 48,
-     "type": 2,
-     "kind": "corridor",
-     "depth": 5,
-     "prefab": "Level_Room_10_009",
-     "yaw": 90,
+     "type": 1,
+     "kind": "room",
+     "depth": 7,
+     "prefab": "Level_Room_10_013_UniqueBulid",
+     "yaw": 0,
      "world": [
       195,
       -159
@@ -968,11 +978,11 @@
     },
     {
      "id": 49,
-     "type": 2,
-     "kind": "corridor",
-     "depth": 5,
-     "prefab": "Level_Room_10_009",
-     "yaw": 90,
+     "type": 1,
+     "kind": "room",
+     "depth": 7,
+     "prefab": "Level_Room_10_013_UniqueBulid",
+     "yaw": 0,
      "world": [
       235,
       -159
@@ -3186,84 +3196,56 @@
      "name": "Legendary Sarcophagus",
      "room": 10,
      "world": [
-      215.03,
-      -159.28
+      215.0,
+      -159.0
      ],
      "img": [
-      399.5,
-      445.1
+      399.3,
+      443.4
      ],
-     "group": "BOSS"
-    },
-    {
-     "kind": "exquisite",
-     "name": "Ornate Wooden Chest",
-     "room": 10,
-     "world": [
-      209.54,
-      -166.04
-     ],
-     "img": [
-      365.9,
-      486.5
-     ],
-     "group": "BOSS"
+     "group": "雪天BOSS"
     },
     {
      "kind": "luxurious",
-     "name": "Ornate Stone Sarcophagus",
+     "name": "Deluxe Ruins Chest",
      "room": 10,
      "world": [
-      209.55,
-      -166.03
+      210.0,
+      -165.83
      ],
      "img": [
-      365.9,
-      486.5
+      368.7,
+      485.2
      ],
-     "group": "BOSS"
+     "group": "雪天BOSS"
+    },
+    {
+     "kind": "luxurious",
+     "name": "Deluxe Ruins Chest",
+     "room": 10,
+     "world": [
+      222.25,
+      -152.33
+     ],
+     "img": [
+      443.7,
+      402.6
+     ],
+     "group": "雪天BOSS"
     },
     {
      "kind": "exquisite",
      "name": "Exquisite Relic Chest",
      "room": 10,
      "world": [
-      222.61,
-      -165.23
+      207.63,
+      -153.41
      ],
      "img": [
-      445.9,
-      481.6
+      354.2,
+      409.2
      ],
-     "group": "BOSS"
-    },
-    {
-     "kind": "luxurious",
-     "name": "Deluxe Ruins Chest",
-     "room": 10,
-     "world": [
-      222.08,
-      -152.94
-     ],
-     "img": [
-      442.7,
-      406.3
-     ],
-     "group": "BOSS"
-    },
-    {
-     "kind": "luxurious",
-     "name": "Deluxe Ruins Chest",
-     "room": 10,
-     "world": [
-      206.6,
-      -152.31
-     ],
-     "img": [
-      347.9,
-      402.5
-     ],
-     "group": "BOSS"
+     "group": "雪天BOSS"
     },
     {
      "kind": "exquisite",
@@ -4500,6 +4482,48 @@
     {
      "kind": "simple",
      "name": "Worn Wooden Chest",
+     "room": 44,
+     "world": [
+      211.57,
+      -188.08
+     ],
+     "img": [
+      378.3,
+      621.4
+     ],
+     "group": "奖励G1"
+    },
+    {
+     "kind": "simple",
+     "name": "Worn Wooden Chest",
+     "room": 44,
+     "world": [
+      218.47,
+      -191.62
+     ],
+     "img": [
+      420.6,
+      643.1
+     ],
+     "group": "奖励G2"
+    },
+    {
+     "kind": "simple",
+     "name": "Worn Wooden Chest",
+     "room": 44,
+     "world": [
+      218.29,
+      -186.19
+     ],
+     "img": [
+      419.5,
+      609.9
+     ],
+     "group": "奖励G2"
+    },
+    {
+     "kind": "simple",
+     "name": "Worn Wooden Chest",
      "room": 46,
      "world": [
       211.57,
@@ -4536,6 +4560,132 @@
      "img": [
       419.5,
       548.6
+     ],
+     "group": "奖励G2"
+    },
+    {
+     "kind": "simple",
+     "name": "Worn Wooden Chest",
+     "room": 47,
+     "world": [
+      211.57,
+      -138.08
+     ],
+     "img": [
+      378.3,
+      315.4
+     ],
+     "group": "奖励G1"
+    },
+    {
+     "kind": "simple",
+     "name": "Worn Wooden Chest",
+     "room": 47,
+     "world": [
+      218.47,
+      -141.62
+     ],
+     "img": [
+      420.6,
+      337.0
+     ],
+     "group": "奖励G2"
+    },
+    {
+     "kind": "simple",
+     "name": "Worn Wooden Chest",
+     "room": 47,
+     "world": [
+      218.29,
+      -136.19
+     ],
+     "img": [
+      419.5,
+      303.8
+     ],
+     "group": "奖励G2"
+    },
+    {
+     "kind": "simple",
+     "name": "Worn Wooden Chest",
+     "room": 48,
+     "world": [
+      194.08,
+      -162.43
+     ],
+     "img": [
+      271.2,
+      464.4
+     ],
+     "group": "奖励G1"
+    },
+    {
+     "kind": "simple",
+     "name": "Worn Wooden Chest",
+     "room": 48,
+     "world": [
+      197.62,
+      -155.53
+     ],
+     "img": [
+      292.9,
+      422.2
+     ],
+     "group": "奖励G2"
+    },
+    {
+     "kind": "simple",
+     "name": "Worn Wooden Chest",
+     "room": 48,
+     "world": [
+      192.19,
+      -155.71
+     ],
+     "img": [
+      259.6,
+      423.3
+     ],
+     "group": "奖励G2"
+    },
+    {
+     "kind": "simple",
+     "name": "Worn Wooden Chest",
+     "room": 49,
+     "world": [
+      234.08,
+      -162.43
+     ],
+     "img": [
+      516.2,
+      464.4
+     ],
+     "group": "奖励G1"
+    },
+    {
+     "kind": "simple",
+     "name": "Worn Wooden Chest",
+     "room": 49,
+     "world": [
+      237.62,
+      -155.53
+     ],
+     "img": [
+      537.8,
+      422.2
+     ],
+     "group": "奖励G2"
+    },
+    {
+     "kind": "simple",
+     "name": "Worn Wooden Chest",
+     "room": 49,
+     "world": [
+      232.19,
+      -155.71
+     ],
+     "img": [
+      504.6,
+      423.3
      ],
      "group": "奖励G2"
     },
@@ -9798,7 +9948,7 @@
       525.4,
       1010.2
      ],
-     "links": 2
+     "links": 3
     },
     {
      "id": 3,
@@ -10367,7 +10517,7 @@
      "id": 34,
      "type": 6,
      "kind": "challenge",
-     "depth": 6,
+     "depth": 8,
      "prefab": "Level_Room_40_001",
      "yaw": 0,
      "world": [
@@ -10433,6 +10583,23 @@
     },
     {
      "id": 38,
+     "type": 1,
+     "kind": "room",
+     "depth": 3,
+     "prefab": "Level_Room_10_013_UniqueBulid",
+     "yaw": 90,
+     "world": [
+      51,
+      -199
+     ],
+     "img": [
+      272.8,
+      626.2
+     ],
+     "links": 2
+    },
+    {
+     "id": 39,
      "type": 2,
      "kind": "corridor",
      "depth": 1,
@@ -10449,11 +10616,11 @@
      "links": 2
     },
     {
-     "id": 39,
+     "id": 40,
      "type": 2,
      "kind": "corridor",
      "depth": 2,
-     "prefab": "Level_Room_10_006",
+     "prefab": "Level_Room_10_003",
      "yaw": 0,
      "world": [
       51,
@@ -10466,45 +10633,28 @@
      "links": 2
     },
     {
-     "id": 40,
-     "type": 2,
-     "kind": "corridor",
-     "depth": 2,
-     "prefab": "Level_Room_10_003",
-     "yaw": 0,
-     "world": [
-      51,
-      -199
-     ],
-     "img": [
-      272.8,
-      626.2
-     ],
-     "links": 2
-    },
-    {
      "id": 41,
-     "type": 2,
-     "kind": "corridor",
-     "depth": 2,
-     "prefab": "Level_Room_10_003",
-     "yaw": 0,
+     "type": 1,
+     "kind": "room",
+     "depth": 6,
+     "prefab": "Level_Room_10_013_UniqueBulid",
+     "yaw": 90,
      "world": [
       51,
-      -189
+      -149
      ],
      "img": [
       272.8,
-      571.3
+      351.9
      ],
-     "links": 2
+     "links": 1
     },
     {
      "id": 42,
-     "type": 3,
+     "type": 1,
      "kind": "boss",
-     "depth": 3,
-     "prefab": "Level_Room_30_BOSS",
+     "depth": 5,
+     "prefab": "Level_Room_30_BOSS_002",
      "yaw": 0,
      "world": [
       51,
@@ -10514,7 +10664,7 @@
       272.8,
       461.6
      ],
-     "links": 3
+     "links": 4
     },
     {
      "id": 43,
@@ -10537,7 +10687,7 @@
      "id": 45,
      "type": 1,
      "kind": "room",
-     "depth": 4,
+     "depth": 6,
      "prefab": "Level_Room_10_013_UniqueBulid",
      "yaw": 0,
      "world": [
@@ -10554,7 +10704,7 @@
      "id": 46,
      "type": 1,
      "kind": "room",
-     "depth": 4,
+     "depth": 6,
      "prefab": "Level_Room_10_013_UniqueBulid",
      "yaw": 0,
      "world": [
@@ -10585,10 +10735,27 @@
      "links": 1
     },
     {
+     "id": 48,
+     "type": 1,
+     "kind": "room",
+     "depth": 4,
+     "prefab": "Level_Room_10_013_UniqueBulid",
+     "yaw": 90,
+     "world": [
+      51,
+      -189
+     ],
+     "img": [
+      272.8,
+      571.3
+     ],
+     "links": 2
+    },
+    {
      "id": 49,
      "type": 1,
      "kind": "room",
-     "depth": 5,
+     "depth": 7,
      "prefab": "Level_Room_10_013_UniqueBulid",
      "yaw": 0,
      "world": [
@@ -14690,88 +14857,144 @@
      "group": "奖励G1"
     },
     {
+     "kind": "simple",
+     "name": "Worn Wooden Chest",
+     "room": 38,
+     "world": [
+      47.57,
+      -198.08
+     ],
+     "img": [
+      254.0,
+      621.2
+     ],
+     "group": "奖励G1"
+    },
+    {
+     "kind": "simple",
+     "name": "Worn Wooden Chest",
+     "room": 38,
+     "world": [
+      54.47,
+      -201.62
+     ],
+     "img": [
+      291.9,
+      640.6
+     ],
+     "group": "奖励G2"
+    },
+    {
+     "kind": "simple",
+     "name": "Worn Wooden Chest",
+     "room": 38,
+     "world": [
+      54.29,
+      -196.19
+     ],
+     "img": [
+      290.9,
+      610.8
+     ],
+     "group": "奖励G2"
+    },
+    {
+     "kind": "simple",
+     "name": "Worn Wooden Chest",
+     "room": 41,
+     "world": [
+      47.57,
+      -148.08
+     ],
+     "img": [
+      254.0,
+      346.9
+     ],
+     "group": "奖励G1"
+    },
+    {
+     "kind": "simple",
+     "name": "Worn Wooden Chest",
+     "room": 41,
+     "world": [
+      54.47,
+      -151.62
+     ],
+     "img": [
+      291.9,
+      366.3
+     ],
+     "group": "奖励G2"
+    },
+    {
+     "kind": "simple",
+     "name": "Worn Wooden Chest",
+     "room": 41,
+     "world": [
+      54.29,
+      -146.19
+     ],
+     "img": [
+      290.9,
+      336.5
+     ],
+     "group": "奖励G2"
+    },
+    {
      "kind": "legendary",
      "name": "Legendary Sarcophagus",
      "room": 42,
      "world": [
-      51.03,
-      -169.28
+      51.0,
+      -169.0
      ],
      "img": [
-      273.0,
-      463.2
+      272.8,
+      461.6
      ],
-     "group": "BOSS"
-    },
-    {
-     "kind": "exquisite",
-     "name": "Ornate Wooden Chest",
-     "room": 42,
-     "world": [
-      45.54,
-      -176.04
-     ],
-     "img": [
-      242.9,
-      500.2
-     ],
-     "group": "BOSS"
+     "group": "雪天BOSS"
     },
     {
      "kind": "luxurious",
-     "name": "Ornate Stone Sarcophagus",
+     "name": "Deluxe Ruins Chest",
      "room": 42,
      "world": [
-      45.55,
-      -176.03
+      46.0,
+      -175.83
      ],
      "img": [
-      242.9,
-      500.2
+      245.4,
+      499.1
      ],
-     "group": "BOSS"
+     "group": "雪天BOSS"
+    },
+    {
+     "kind": "luxurious",
+     "name": "Deluxe Ruins Chest",
+     "room": 42,
+     "world": [
+      58.25,
+      -162.33
+     ],
+     "img": [
+      312.6,
+      425.0
+     ],
+     "group": "雪天BOSS"
     },
     {
      "kind": "exquisite",
      "name": "Exquisite Relic Chest",
      "room": 42,
      "world": [
-      58.61,
-      -175.23
+      43.63,
+      -163.41
      ],
      "img": [
-      314.6,
-      495.8
+      232.4,
+      431.0
      ],
-     "group": "BOSS"
-    },
-    {
-     "kind": "luxurious",
-     "name": "Deluxe Ruins Chest",
-     "room": 42,
-     "world": [
-      58.08,
-      -162.94
-     ],
-     "img": [
-      311.7,
-      428.4
-     ],
-     "group": "BOSS"
-    },
-    {
-     "kind": "luxurious",
-     "name": "Deluxe Ruins Chest",
-     "room": 42,
-     "world": [
-      42.6,
-      -162.31
-     ],
-     "img": [
-      226.7,
-      424.9
-     ],
-     "group": "BOSS"
+     "group": "雪天BOSS"
     },
     {
      "kind": "simple",
@@ -14996,6 +15219,48 @@
       1369.8
      ],
      "group": "蛋巢（普通）"
+    },
+    {
+     "kind": "simple",
+     "name": "Worn Wooden Chest",
+     "room": 48,
+     "world": [
+      47.57,
+      -188.08
+     ],
+     "img": [
+      254.0,
+      566.3
+     ],
+     "group": "奖励G1"
+    },
+    {
+     "kind": "simple",
+     "name": "Worn Wooden Chest",
+     "room": 48,
+     "world": [
+      54.47,
+      -191.62
+     ],
+     "img": [
+      291.9,
+      585.7
+     ],
+     "group": "奖励G2"
+    },
+    {
+     "kind": "simple",
+     "name": "Worn Wooden Chest",
+     "room": 48,
+     "world": [
+      54.29,
+      -186.19
+     ],
+     "img": [
+      290.9,
+      555.9
+     ],
+     "group": "奖励G2"
     },
     {
      "kind": "simple",
@@ -35834,10 +36099,10 @@
     },
     {
      "id": 47,
-     "type": 3,
+     "type": 1,
      "kind": "boss",
-     "depth": 3,
-     "prefab": "Level_Room_30_BOSS",
+     "depth": 6,
+     "prefab": "Level_Room_30_BOSS_002",
      "yaw": 0,
      "world": [
       429,
@@ -36038,11 +36303,11 @@
     },
     {
      "id": 59,
-     "type": 2,
-     "kind": "corridor",
-     "depth": 2,
-     "prefab": "Level_Room_10_006",
-     "yaw": 0,
+     "type": 1,
+     "kind": "room",
+     "depth": 3,
+     "prefab": "Level_Room_10_013_UniqueBulid",
+     "yaw": 90,
      "world": [
       429,
       -347
@@ -36055,11 +36320,11 @@
     },
     {
      "id": 60,
-     "type": 2,
-     "kind": "corridor",
-     "depth": 2,
-     "prefab": "Level_Room_10_006",
-     "yaw": 0,
+     "type": 1,
+     "kind": "room",
+     "depth": 4,
+     "prefab": "Level_Room_10_013_UniqueBulid",
+     "yaw": 90,
      "world": [
       429,
       -357
@@ -36072,20 +36337,20 @@
     },
     {
      "id": 61,
-     "type": 2,
-     "kind": "corridor",
-     "depth": 2,
-     "prefab": "Level_Room_10_006",
+     "type": 1,
+     "kind": "room",
+     "depth": 7,
+     "prefab": "Level_Room_10_013_UniqueBulid",
      "yaw": 0,
      "world": [
-      429,
-      -367
+      409,
+      -387
      ],
      "img": [
-      1596.7,
-      1575.7
+      1465.2,
+      1707.0
      ],
-     "links": 2
+     "links": 1
     },
     {
      "id": 62,
@@ -36159,28 +36424,11 @@
     },
     {
      "id": 64,
-     "type": 2,
-     "kind": "corridor",
-     "depth": 3,
-     "prefab": "Level_Room_10_006",
-     "yaw": 90,
-     "world": [
-      409,
-      -387
-     ],
-     "img": [
-      1465.2,
-      1707.0
-     ],
-     "links": 1
-    },
-    {
-     "id": 65,
-     "type": 2,
-     "kind": "corridor",
-     "depth": 3,
-     "prefab": "Level_Room_10_006",
-     "yaw": 90,
+     "type": 1,
+     "kind": "room",
+     "depth": 7,
+     "prefab": "Level_Room_10_013_UniqueBulid",
+     "yaw": 0,
      "world": [
       449,
       -387
@@ -36192,12 +36440,29 @@
      "links": 1
     },
     {
+     "id": 65,
+     "type": 1,
+     "kind": "room",
+     "depth": 5,
+     "prefab": "Level_Room_10_013_UniqueBulid",
+     "yaw": 90,
+     "world": [
+      429,
+      -367
+     ],
+     "img": [
+      1596.7,
+      1575.7
+     ],
+     "links": 2
+    },
+    {
      "id": 66,
-     "type": 2,
-     "kind": "corridor",
-     "depth": 3,
-     "prefab": "Level_Room_10_006",
-     "yaw": 0,
+     "type": 1,
+     "kind": "room",
+     "depth": 7,
+     "prefab": "Level_Room_10_013_UniqueBulid",
+     "yaw": 90,
      "world": [
       429,
       -407
@@ -38805,84 +39070,56 @@
      "name": "Legendary Sarcophagus",
      "room": 47,
      "world": [
-      429.03,
-      -387.28
+      429.0,
+      -387.0
      ],
      "img": [
-      1596.9,
-      1708.8
+      1596.7,
+      1707.0
      ],
-     "group": "BOSS"
-    },
-    {
-     "kind": "exquisite",
-     "name": "Ornate Wooden Chest",
-     "room": 47,
-     "world": [
-      423.54,
-      -394.04
-     ],
-     "img": [
-      1560.8,
-      1753.2
-     ],
-     "group": "BOSS"
+     "group": "雪天BOSS"
     },
     {
      "kind": "luxurious",
-     "name": "Ornate Stone Sarcophagus",
+     "name": "Deluxe Ruins Chest",
      "room": 47,
      "world": [
-      423.55,
-      -394.03
+      424.0,
+      -393.83
      ],
      "img": [
-      1560.9,
-      1753.2
+      1563.8,
+      1751.9
      ],
-     "group": "BOSS"
+     "group": "雪天BOSS"
+    },
+    {
+     "kind": "luxurious",
+     "name": "Deluxe Ruins Chest",
+     "room": 47,
+     "world": [
+      436.25,
+      -380.33
+     ],
+     "img": [
+      1644.3,
+      1663.2
+     ],
+     "group": "雪天BOSS"
     },
     {
      "kind": "exquisite",
      "name": "Exquisite Relic Chest",
      "room": 47,
      "world": [
-      436.61,
-      -393.23
+      421.63,
+      -381.41
      ],
      "img": [
-      1646.7,
-      1747.9
+      1548.2,
+      1670.3
      ],
-     "group": "BOSS"
-    },
-    {
-     "kind": "luxurious",
-     "name": "Deluxe Ruins Chest",
-     "room": 47,
-     "world": [
-      436.08,
-      -380.94
-     ],
-     "img": [
-      1643.2,
-      1667.2
-     ],
-     "group": "BOSS"
-    },
-    {
-     "kind": "luxurious",
-     "name": "Deluxe Ruins Chest",
-     "room": 47,
-     "world": [
-      420.6,
-      -380.31
-     ],
-     "img": [
-      1541.5,
-      1663.1
-     ],
-     "group": "BOSS"
+     "group": "雪天BOSS"
     },
     {
      "kind": "simple",
@@ -40005,6 +40242,132 @@
      "group": "G6宝箱"
     },
     {
+     "kind": "simple",
+     "name": "Worn Wooden Chest",
+     "room": 59,
+     "world": [
+      425.57,
+      -346.08
+     ],
+     "img": [
+      1574.1,
+      1438.3
+     ],
+     "group": "奖励G1"
+    },
+    {
+     "kind": "simple",
+     "name": "Worn Wooden Chest",
+     "room": 59,
+     "world": [
+      432.47,
+      -349.62
+     ],
+     "img": [
+      1619.5,
+      1461.5
+     ],
+     "group": "奖励G2"
+    },
+    {
+     "kind": "simple",
+     "name": "Worn Wooden Chest",
+     "room": 59,
+     "world": [
+      432.29,
+      -344.19
+     ],
+     "img": [
+      1618.3,
+      1425.9
+     ],
+     "group": "奖励G2"
+    },
+    {
+     "kind": "simple",
+     "name": "Worn Wooden Chest",
+     "room": 60,
+     "world": [
+      425.57,
+      -356.08
+     ],
+     "img": [
+      1574.1,
+      1504.0
+     ],
+     "group": "奖励G1"
+    },
+    {
+     "kind": "simple",
+     "name": "Worn Wooden Chest",
+     "room": 60,
+     "world": [
+      432.47,
+      -359.62
+     ],
+     "img": [
+      1619.5,
+      1527.2
+     ],
+     "group": "奖励G2"
+    },
+    {
+     "kind": "simple",
+     "name": "Worn Wooden Chest",
+     "room": 60,
+     "world": [
+      432.29,
+      -354.19
+     ],
+     "img": [
+      1618.3,
+      1491.6
+     ],
+     "group": "奖励G2"
+    },
+    {
+     "kind": "simple",
+     "name": "Worn Wooden Chest",
+     "room": 61,
+     "world": [
+      408.08,
+      -390.43
+     ],
+     "img": [
+      1459.2,
+      1729.5
+     ],
+     "group": "奖励G1"
+    },
+    {
+     "kind": "simple",
+     "name": "Worn Wooden Chest",
+     "room": 61,
+     "world": [
+      411.62,
+      -383.53
+     ],
+     "img": [
+      1482.4,
+      1684.2
+     ],
+     "group": "奖励G2"
+    },
+    {
+     "kind": "simple",
+     "name": "Worn Wooden Chest",
+     "room": 61,
+     "world": [
+      406.19,
+      -383.71
+     ],
+     "img": [
+      1446.8,
+      1685.4
+     ],
+     "group": "奖励G2"
+    },
+    {
      "kind": "pot",
      "name": "Ornate Clay Vat",
      "room": 62,
@@ -40339,6 +40702,132 @@
       820.5
      ],
      "group": "噩梦钥匙门"
+    },
+    {
+     "kind": "simple",
+     "name": "Worn Wooden Chest",
+     "room": 64,
+     "world": [
+      448.08,
+      -390.43
+     ],
+     "img": [
+      1722.1,
+      1729.5
+     ],
+     "group": "奖励G1"
+    },
+    {
+     "kind": "simple",
+     "name": "Worn Wooden Chest",
+     "room": 64,
+     "world": [
+      451.62,
+      -383.53
+     ],
+     "img": [
+      1745.3,
+      1684.2
+     ],
+     "group": "奖励G2"
+    },
+    {
+     "kind": "simple",
+     "name": "Worn Wooden Chest",
+     "room": 64,
+     "world": [
+      446.19,
+      -383.71
+     ],
+     "img": [
+      1709.6,
+      1685.4
+     ],
+     "group": "奖励G2"
+    },
+    {
+     "kind": "simple",
+     "name": "Worn Wooden Chest",
+     "room": 65,
+     "world": [
+      425.57,
+      -366.08
+     ],
+     "img": [
+      1574.1,
+      1569.6
+     ],
+     "group": "奖励G1"
+    },
+    {
+     "kind": "simple",
+     "name": "Worn Wooden Chest",
+     "room": 65,
+     "world": [
+      432.47,
+      -369.62
+     ],
+     "img": [
+      1619.5,
+      1592.9
+     ],
+     "group": "奖励G2"
+    },
+    {
+     "kind": "simple",
+     "name": "Worn Wooden Chest",
+     "room": 65,
+     "world": [
+      432.29,
+      -364.19
+     ],
+     "img": [
+      1618.3,
+      1557.2
+     ],
+     "group": "奖励G2"
+    },
+    {
+     "kind": "simple",
+     "name": "Worn Wooden Chest",
+     "room": 66,
+     "world": [
+      425.57,
+      -406.08
+     ],
+     "img": [
+      1574.1,
+      1832.3
+     ],
+     "group": "奖励G1"
+    },
+    {
+     "kind": "simple",
+     "name": "Worn Wooden Chest",
+     "room": 66,
+     "world": [
+      432.47,
+      -409.62
+     ],
+     "img": [
+      1619.5,
+      1855.5
+     ],
+     "group": "奖励G2"
+    },
+    {
+     "kind": "simple",
+     "name": "Worn Wooden Chest",
+     "room": 66,
+     "world": [
+      432.29,
+      -404.19
+     ],
+     "img": [
+      1618.3,
+      1819.9
+     ],
+     "group": "奖励G2"
     }
    ]
   },
@@ -107287,10 +107776,10 @@
     },
     {
      "id": 4,
-     "type": 3,
+     "type": 1,
      "kind": "boss",
-     "depth": 7,
-     "prefab": "Level_Room_30_BOSS",
+     "depth": 9,
+     "prefab": "Level_Room_30_BOSS_002",
      "yaw": 0,
      "world": [
       203,
@@ -107355,11 +107844,11 @@
     },
     {
      "id": 8,
-     "type": 2,
-     "kind": "corridor",
-     "depth": 7,
-     "prefab": "Level_Room_10_006",
-     "yaw": 90,
+     "type": 1,
+     "kind": "room",
+     "depth": 10,
+     "prefab": "Level_Room_10_013_UniqueBulid",
+     "yaw": 0,
      "world": [
       183,
       -349
@@ -107369,6 +107858,23 @@
       1586.2
      ],
      "links": 1
+    },
+    {
+     "id": 9,
+     "type": 1,
+     "kind": "room",
+     "depth": 7,
+     "prefab": "Level_Room_10_013_UniqueBulid",
+     "yaw": 90,
+     "world": [
+      203,
+      -319
+     ],
+     "img": [
+      598.6,
+      1404.9
+     ],
+     "links": 2
     },
     {
      "id": 10,
@@ -107457,28 +107963,28 @@
     },
     {
      "id": 15,
-     "type": 2,
-     "kind": "corridor",
-     "depth": 6,
-     "prefab": "Level_Room_10_001",
-     "yaw": 0,
+     "type": 1,
+     "kind": "room",
+     "depth": 8,
+     "prefab": "Level_Room_10_013_UniqueBulid",
+     "yaw": 90,
      "world": [
       203,
-      -319
+      -329
      ],
      "img": [
       598.6,
-      1404.9
+      1465.3
      ],
      "links": 2
     },
     {
      "id": 16,
-     "type": 2,
-     "kind": "corridor",
-     "depth": 7,
-     "prefab": "Level_Room_10_006",
-     "yaw": 90,
+     "type": 1,
+     "kind": "room",
+     "depth": 10,
+     "prefab": "Level_Room_10_013_UniqueBulid",
+     "yaw": 0,
      "world": [
       223,
       -349
@@ -107491,11 +107997,11 @@
     },
     {
      "id": 17,
-     "type": 2,
-     "kind": "corridor",
-     "depth": 7,
-     "prefab": "Level_Room_10_006",
-     "yaw": 0,
+     "type": 1,
+     "kind": "room",
+     "depth": 10,
+     "prefab": "Level_Room_10_013_UniqueBulid",
+     "yaw": 90,
      "world": [
       203,
       -369
@@ -107656,23 +108162,6 @@
      "img": [
       829.5,
       1018.1
-     ],
-     "links": 2
-    },
-    {
-     "id": 31,
-     "type": 2,
-     "kind": "corridor",
-     "depth": 6,
-     "prefab": "Level_Room_10_001",
-     "yaw": 0,
-     "world": [
-      203,
-      -329
-     ],
-     "img": [
-      598.6,
-      1465.3
      ],
      "links": 2
     },
@@ -108610,84 +109099,56 @@
      "name": "Legendary Sarcophagus",
      "room": 4,
      "world": [
-      203.03,
-      -349.28
+      203.0,
+      -349.0
      ],
      "img": [
-      598.8,
-      1587.9
+      598.6,
+      1586.2
      ],
-     "group": "BOSS"
-    },
-    {
-     "kind": "exquisite",
-     "name": "Ornate Wooden Chest",
-     "room": 4,
-     "world": [
-      197.54,
-      -356.04
-     ],
-     "img": [
-      565.4,
-      1628.7
-     ],
-     "group": "BOSS"
+     "group": "雪天BOSS"
     },
     {
      "kind": "luxurious",
-     "name": "Ornate Stone Sarcophagus",
+     "name": "Deluxe Ruins Chest",
      "room": 4,
      "world": [
-      197.55,
-      -356.03
+      198.0,
+      -355.83
      ],
      "img": [
-      565.5,
-      1628.6
+      568.2,
+      1627.4
      ],
-     "group": "BOSS"
+     "group": "雪天BOSS"
+    },
+    {
+     "kind": "luxurious",
+     "name": "Deluxe Ruins Chest",
+     "room": 4,
+     "world": [
+      210.25,
+      -342.33
+     ],
+     "img": [
+      642.7,
+      1545.9
+     ],
+     "group": "雪天BOSS"
     },
     {
      "kind": "exquisite",
      "name": "Exquisite Relic Chest",
      "room": 4,
      "world": [
-      210.61,
-      -355.23
+      195.63,
+      -343.41
      ],
      "img": [
-      644.8,
-      1623.8
+      553.8,
+      1552.4
      ],
-     "group": "BOSS"
-    },
-    {
-     "kind": "luxurious",
-     "name": "Deluxe Ruins Chest",
-     "room": 4,
-     "world": [
-      210.08,
-      -342.94
-     ],
-     "img": [
-      641.6,
-      1549.5
-     ],
-     "group": "BOSS"
-    },
-    {
-     "kind": "luxurious",
-     "name": "Deluxe Ruins Chest",
-     "room": 4,
-     "world": [
-      194.6,
-      -342.31
-     ],
-     "img": [
-      547.6,
-      1545.7
-     ],
-     "group": "BOSS"
+     "group": "雪天BOSS"
     },
     {
      "kind": "simple",
@@ -109348,6 +109809,90 @@
      "group": "蛋巢（普通）"
     },
     {
+     "kind": "simple",
+     "name": "Worn Wooden Chest",
+     "room": 8,
+     "world": [
+      182.08,
+      -352.43
+     ],
+     "img": [
+      471.5,
+      1606.9
+     ],
+     "group": "奖励G1"
+    },
+    {
+     "kind": "simple",
+     "name": "Worn Wooden Chest",
+     "room": 8,
+     "world": [
+      185.62,
+      -345.53
+     ],
+     "img": [
+      493.0,
+      1565.2
+     ],
+     "group": "奖励G2"
+    },
+    {
+     "kind": "simple",
+     "name": "Worn Wooden Chest",
+     "room": 8,
+     "world": [
+      180.19,
+      -345.71
+     ],
+     "img": [
+      460.0,
+      1566.3
+     ],
+     "group": "奖励G2"
+    },
+    {
+     "kind": "simple",
+     "name": "Worn Wooden Chest",
+     "room": 9,
+     "world": [
+      199.57,
+      -318.08
+     ],
+     "img": [
+      577.8,
+      1399.3
+     ],
+     "group": "奖励G1"
+    },
+    {
+     "kind": "simple",
+     "name": "Worn Wooden Chest",
+     "room": 9,
+     "world": [
+      206.47,
+      -321.62
+     ],
+     "img": [
+      619.7,
+      1420.7
+     ],
+     "group": "奖励G2"
+    },
+    {
+     "kind": "simple",
+     "name": "Worn Wooden Chest",
+     "room": 9,
+     "world": [
+      206.29,
+      -316.19
+     ],
+     "img": [
+      618.6,
+      1387.9
+     ],
+     "group": "奖励G2"
+    },
+    {
      "kind": "exquisite",
      "name": "Simple Iron Chest",
      "room": 10,
@@ -110004,6 +110549,132 @@
       1401.7
      ],
      "group": "G6宝箱"
+    },
+    {
+     "kind": "simple",
+     "name": "Worn Wooden Chest",
+     "room": 15,
+     "world": [
+      199.57,
+      -328.08
+     ],
+     "img": [
+      577.8,
+      1459.7
+     ],
+     "group": "奖励G1"
+    },
+    {
+     "kind": "simple",
+     "name": "Worn Wooden Chest",
+     "room": 15,
+     "world": [
+      206.47,
+      -331.62
+     ],
+     "img": [
+      619.7,
+      1481.1
+     ],
+     "group": "奖励G2"
+    },
+    {
+     "kind": "simple",
+     "name": "Worn Wooden Chest",
+     "room": 15,
+     "world": [
+      206.29,
+      -326.19
+     ],
+     "img": [
+      618.6,
+      1448.3
+     ],
+     "group": "奖励G2"
+    },
+    {
+     "kind": "simple",
+     "name": "Worn Wooden Chest",
+     "room": 16,
+     "world": [
+      222.08,
+      -352.43
+     ],
+     "img": [
+      714.5,
+      1606.9
+     ],
+     "group": "奖励G1"
+    },
+    {
+     "kind": "simple",
+     "name": "Worn Wooden Chest",
+     "room": 16,
+     "world": [
+      225.62,
+      -345.53
+     ],
+     "img": [
+      736.0,
+      1565.2
+     ],
+     "group": "奖励G2"
+    },
+    {
+     "kind": "simple",
+     "name": "Worn Wooden Chest",
+     "room": 16,
+     "world": [
+      220.19,
+      -345.71
+     ],
+     "img": [
+      703.0,
+      1566.3
+     ],
+     "group": "奖励G2"
+    },
+    {
+     "kind": "simple",
+     "name": "Worn Wooden Chest",
+     "room": 17,
+     "world": [
+      199.57,
+      -368.08
+     ],
+     "img": [
+      577.8,
+      1701.5
+     ],
+     "group": "奖励G1"
+    },
+    {
+     "kind": "simple",
+     "name": "Worn Wooden Chest",
+     "room": 17,
+     "world": [
+      206.47,
+      -371.62
+     ],
+     "img": [
+      619.7,
+      1722.9
+     ],
+     "group": "奖励G2"
+    },
+    {
+     "kind": "simple",
+     "name": "Worn Wooden Chest",
+     "room": 17,
+     "world": [
+      206.29,
+      -366.19
+     ],
+     "img": [
+      618.6,
+      1690.0
+     ],
+     "group": "奖励G2"
     },
     {
      "kind": "simple",
@@ -111994,10 +112665,10 @@
     },
     {
      "id": 15,
-     "type": 3,
+     "type": 1,
      "kind": "boss",
      "depth": 4,
-     "prefab": "Level_Room_30_BOSS",
+     "prefab": "Level_Room_30_BOSS_002",
      "yaw": 0,
      "world": [
       343,
@@ -114773,84 +115444,56 @@
      "name": "Legendary Sarcophagus",
      "room": 15,
      "world": [
-      343.03,
-      -149.28
+      343.0,
+      -149.0
      ],
      "img": [
-      1529.1,
-      1119.4
+      1528.9,
+      1117.8
      ],
-     "group": "BOSS"
-    },
-    {
-     "kind": "exquisite",
-     "name": "Ornate Wooden Chest",
-     "room": 15,
-     "world": [
-      337.54,
-      -156.04
-     ],
-     "img": [
-      1497.2,
-      1158.7
-     ],
-     "group": "BOSS"
+     "group": "雪天BOSS"
     },
     {
      "kind": "luxurious",
-     "name": "Ornate Stone Sarcophagus",
+     "name": "Deluxe Ruins Chest",
      "room": 15,
      "world": [
-      337.55,
-      -156.03
+      338.0,
+      -155.83
      ],
      "img": [
-      1497.3,
-      1158.6
+      1499.9,
+      1157.5
      ],
-     "group": "BOSS"
+     "group": "雪天BOSS"
+    },
+    {
+     "kind": "luxurious",
+     "name": "Deluxe Ruins Chest",
+     "room": 15,
+     "world": [
+      350.25,
+      -142.33
+     ],
+     "img": [
+      1570.9,
+      1079.1
+     ],
+     "group": "雪天BOSS"
     },
     {
      "kind": "exquisite",
      "name": "Exquisite Relic Chest",
      "room": 15,
      "world": [
-      350.61,
-      -155.23
+      335.63,
+      -143.41
      ],
      "img": [
-      1573.0,
-      1154.0
+      1486.2,
+      1085.3
      ],
-     "group": "BOSS"
-    },
-    {
-     "kind": "luxurious",
-     "name": "Deluxe Ruins Chest",
-     "room": 15,
-     "world": [
-      350.08,
-      -142.94
-     ],
-     "img": [
-      1569.9,
-      1082.6
-     ],
-     "group": "BOSS"
-    },
-    {
-     "kind": "luxurious",
-     "name": "Deluxe Ruins Chest",
-     "room": 15,
-     "world": [
-      334.6,
-      -142.31
-     ],
-     "img": [
-      1480.2,
-      1079.0
-     ],
-     "group": "BOSS"
+     "group": "雪天BOSS"
     },
     {
      "kind": "simple",
@@ -119906,20 +120549,6 @@
      "name": "Exquisite Relic Chest",
      "room": 50,
      "world": [
-      308.23,
-      -190.83
-     ],
-     "img": [
-      661.8,
-      1353.9
-     ],
-     "group": "奖励G6"
-    },
-    {
-     "kind": "exquisite",
-     "name": "Exquisite Relic Chest",
-     "room": 50,
-     "world": [
       304.68,
       -181.27
      ],
@@ -119958,6 +120587,20 @@
      "group": "奖励G6"
     },
     {
+     "kind": "exquisite",
+     "name": "Exquisite Relic Chest",
+     "room": 50,
+     "world": [
+      308.22,
+      -190.83
+     ],
+     "img": [
+      661.7,
+      1353.9
+     ],
+     "group": "奖励G5"
+    },
+    {
      "kind": "simple",
      "name": "Simple Relic Chest",
      "room": 50,
@@ -119968,20 +120611,6 @@
      "img": [
       638.1,
       1289.2
-     ],
-     "group": "奖励G5"
-    },
-    {
-     "kind": "exquisite",
-     "name": "Exquisite Relic Chest",
-     "room": 50,
-     "world": [
-      311.37,
-      -170.66
-     ],
-     "img": [
-      682.9,
-      1217.8
      ],
      "group": "奖励G5"
     },
@@ -120046,12 +120675,12 @@
      "name": "Simple Relic Chest",
      "room": 50,
      "world": [
-      311.38,
-      -170.66
+      310.46,
+      -170.89
      ],
      "img": [
-      683.0,
-      1217.8
+      676.8,
+      1219.3
      ],
      "group": "奖励G3"
     },
@@ -120082,20 +120711,6 @@
       1363.7
      ],
      "group": "奖励G1"
-    },
-    {
-     "kind": "exquisite",
-     "name": "Exquisite Relic Chest",
-     "room": 55,
-     "world": [
-      469.17,
-      -214.23
-     ],
-     "img": [
-      1746.5,
-      1511.9
-     ],
-     "group": "奖励G6"
     },
     {
      "kind": "exquisite",
@@ -120140,6 +120755,20 @@
      "group": "奖励G6"
     },
     {
+     "kind": "exquisite",
+     "name": "Exquisite Relic Chest",
+     "room": 55,
+     "world": [
+      469.17,
+      -214.22
+     ],
+     "img": [
+      1746.5,
+      1511.8
+     ],
+     "group": "奖励G5"
+    },
+    {
      "kind": "simple",
      "name": "Simple Relic Chest",
      "room": 55,
@@ -120150,20 +120779,6 @@
      "img": [
       1811.1,
       1488.2
-     ],
-     "group": "奖励G5"
-    },
-    {
-     "kind": "exquisite",
-     "name": "Exquisite Relic Chest",
-     "room": 55,
-     "world": [
-      489.34,
-      -217.37
-     ],
-     "img": [
-      1882.4,
-      1533.1
      ],
      "group": "奖励G5"
     },
@@ -120228,12 +120843,12 @@
      "name": "Simple Relic Chest",
      "room": 55,
      "world": [
-      489.34,
-      -217.38
+      489.11,
+      -216.46
      ],
      "img": [
-      1882.4,
-      1533.2
+      1880.9,
+      1527.0
      ],
      "group": "奖励G3"
     },
@@ -123918,20 +124533,6 @@
      "name": "Exquisite Relic Chest",
      "room": 50,
      "world": [
-      308.83,
-      -285.77
-     ],
-     "img": [
-      783.2,
-      1541.2
-     ],
-     "group": "奖励G6"
-    },
-    {
-     "kind": "exquisite",
-     "name": "Exquisite Relic Chest",
-     "room": 50,
-     "world": [
       299.27,
       -289.32
      ],
@@ -123970,6 +124571,20 @@
      "group": "奖励G6"
     },
     {
+     "kind": "exquisite",
+     "name": "Exquisite Relic Chest",
+     "room": 50,
+     "world": [
+      308.83,
+      -285.78
+     ],
+     "img": [
+      783.2,
+      1541.2
+     ],
+     "group": "奖励G5"
+    },
+    {
      "kind": "simple",
      "name": "Simple Relic Chest",
      "room": 50,
@@ -123980,20 +124595,6 @@
      "img": [
       724.6,
       1562.8
-     ],
-     "group": "奖励G5"
-    },
-    {
-     "kind": "exquisite",
-     "name": "Exquisite Relic Chest",
-     "room": 50,
-     "world": [
-      288.66,
-      -282.63
-     ],
-     "img": [
-      659.9,
-      1521.8
      ],
      "group": "奖励G5"
     },
@@ -124058,12 +124659,12 @@
      "name": "Simple Relic Chest",
      "room": 50,
      "world": [
-      288.66,
-      -282.62
+      288.89,
+      -283.54
      ],
      "img": [
-      659.9,
-      1521.8
+      661.3,
+      1527.4
      ],
      "group": "奖励G3"
     },
@@ -127002,20 +127603,6 @@
      "name": "Exquisite Relic Chest",
      "room": 108,
      "world": [
-      313.77,
-      -147.17
-     ],
-     "img": [
-      522.5,
-      1005.7
-     ],
-     "group": "奖励G6"
-    },
-    {
-     "kind": "exquisite",
-     "name": "Exquisite Relic Chest",
-     "room": 108,
-     "world": [
       317.32,
       -156.73
      ],
@@ -127054,6 +127641,20 @@
      "group": "奖励G6"
     },
     {
+     "kind": "exquisite",
+     "name": "Exquisite Relic Chest",
+     "room": 108,
+     "world": [
+      313.78,
+      -147.17
+     ],
+     "img": [
+      522.6,
+      1005.7
+     ],
+     "group": "奖励G5"
+    },
+    {
      "kind": "simple",
      "name": "Simple Relic Chest",
      "room": 108,
@@ -127064,20 +127665,6 @@
      "img": [
       544.3,
       1065.0
-     ],
-     "group": "奖励G5"
-    },
-    {
-     "kind": "exquisite",
-     "name": "Exquisite Relic Chest",
-     "room": 108,
-     "world": [
-      310.63,
-      -167.34
-     ],
-     "img": [
-      503.1,
-      1130.6
      ],
      "group": "奖励G5"
     },
@@ -127142,12 +127729,12 @@
      "name": "Simple Relic Chest",
      "room": 108,
      "world": [
-      310.62,
-      -167.34
+      311.54,
+      -167.11
      ],
      "img": [
-      503.1,
-      1130.6
+      508.7,
+      1129.2
      ],
      "group": "奖励G3"
     },
@@ -130236,20 +130823,6 @@
      "name": "Exquisite Relic Chest",
      "room": 108,
      "world": [
-      306.23,
-      -82.83
-     ],
-     "img": [
-      530.3,
-      723.5
-     ],
-     "group": "奖励G6"
-    },
-    {
-     "kind": "exquisite",
-     "name": "Exquisite Relic Chest",
-     "room": 108,
-     "world": [
       302.68,
       -73.27
      ],
@@ -130288,6 +130861,20 @@
      "group": "奖励G6"
     },
     {
+     "kind": "exquisite",
+     "name": "Exquisite Relic Chest",
+     "room": 108,
+     "world": [
+      306.22,
+      -82.83
+     ],
+     "img": [
+      530.2,
+      723.5
+     ],
+     "group": "奖励G5"
+    },
+    {
      "kind": "simple",
      "name": "Simple Relic Chest",
      "room": 108,
@@ -130298,20 +130885,6 @@
      "img": [
       509.3,
       667.3
-     ],
-     "group": "奖励G5"
-    },
-    {
-     "kind": "exquisite",
-     "name": "Exquisite Relic Chest",
-     "room": 108,
-     "world": [
-      309.37,
-      -62.66
-     ],
-     "img": [
-      549.0,
-      605.2
      ],
      "group": "奖励G5"
     },
@@ -130376,12 +130949,12 @@
      "name": "Simple Relic Chest",
      "room": 108,
      "world": [
-      309.38,
-      -62.66
+      308.46,
+      -62.89
      ],
      "img": [
-      549.1,
-      605.2
+      543.6,
+      606.5
      ],
      "group": "奖励G3"
     },
@@ -132653,20 +133226,6 @@
      "name": "Exquisite Relic Chest",
      "room": 11,
      "world": [
-      36.23,
-      -252.83
-     ],
-     "img": [
-      286.9,
-      564.5
-     ],
-     "group": "奖励G6"
-    },
-    {
-     "kind": "exquisite",
-     "name": "Exquisite Relic Chest",
-     "room": 11,
-     "world": [
       32.68,
       -243.27
      ],
@@ -132705,6 +133264,20 @@
      "group": "奖励G6"
     },
     {
+     "kind": "exquisite",
+     "name": "Exquisite Relic Chest",
+     "room": 11,
+     "world": [
+      36.22,
+      -252.83
+     ],
+     "img": [
+      286.9,
+      564.5
+     ],
+     "group": "奖励G5"
+    },
+    {
      "kind": "simple",
      "name": "Simple Relic Chest",
      "room": 11,
@@ -132715,20 +133288,6 @@
      "img": [
       271.2,
       521.2
-     ],
-     "group": "奖励G5"
-    },
-    {
-     "kind": "exquisite",
-     "name": "Exquisite Relic Chest",
-     "room": 11,
-     "world": [
-      39.37,
-      -232.66
-     ],
-     "img": [
-      301.1,
-      473.4
      ],
      "group": "奖励G5"
     },
@@ -132793,12 +133352,12 @@
      "name": "Simple Relic Chest",
      "room": 11,
      "world": [
-      39.38,
-      -232.66
+      38.46,
+      -232.89
      ],
      "img": [
-      301.1,
-      473.4
+      297.0,
+      474.4
      ],
      "group": "奖励G3"
     },
@@ -136989,20 +137548,6 @@
      "name": "Exquisite Relic Chest",
      "room": 8,
      "world": [
-      331.77,
-      -437.17
-     ],
-     "img": [
-      1241.5,
-      1373.1
-     ],
-     "group": "奖励G6"
-    },
-    {
-     "kind": "exquisite",
-     "name": "Exquisite Relic Chest",
-     "room": 8,
-     "world": [
       335.32,
       -446.73
      ],
@@ -137041,6 +137586,20 @@
      "group": "奖励G6"
     },
     {
+     "kind": "exquisite",
+     "name": "Exquisite Relic Chest",
+     "room": 8,
+     "world": [
+      331.78,
+      -437.17
+     ],
+     "img": [
+      1241.5,
+      1373.1
+     ],
+     "group": "奖励G5"
+    },
+    {
      "kind": "simple",
      "name": "Simple Relic Chest",
      "room": 8,
@@ -137051,20 +137610,6 @@
      "img": [
       1257.5,
       1417.9
-     ],
-     "group": "奖励G5"
-    },
-    {
-     "kind": "exquisite",
-     "name": "Exquisite Relic Chest",
-     "room": 8,
-     "world": [
-      328.63,
-      -457.34
-     ],
-     "img": [
-      1227.1,
-      1467.5
      ],
      "group": "奖励G5"
     },
@@ -137129,12 +137674,12 @@
      "name": "Simple Relic Chest",
      "room": 8,
      "world": [
-      328.62,
-      -457.34
+      329.54,
+      -457.11
      ],
      "img": [
-      1227.0,
-      1467.5
+      1231.3,
+      1466.4
      ],
      "group": "奖励G3"
     },
@@ -141287,20 +141832,6 @@
      "name": "Exquisite Relic Chest",
      "room": 28,
      "world": [
-      363.77,
-      -167.17
-     ],
-     "img": [
-      1235.9,
-      611.7
-     ],
-     "group": "奖励G6"
-    },
-    {
-     "kind": "exquisite",
-     "name": "Exquisite Relic Chest",
-     "room": 28,
-     "world": [
       367.32,
       -176.73
      ],
@@ -141339,6 +141870,20 @@
      "group": "奖励G6"
     },
     {
+     "kind": "exquisite",
+     "name": "Exquisite Relic Chest",
+     "room": 28,
+     "world": [
+      363.78,
+      -167.17
+     ],
+     "img": [
+      1235.9,
+      611.7
+     ],
+     "group": "奖励G5"
+    },
+    {
      "kind": "simple",
      "name": "Simple Relic Chest",
      "room": 28,
@@ -141349,20 +141894,6 @@
      "img": [
       1254.7,
       663.1
-     ],
-     "group": "奖励G5"
-    },
-    {
-     "kind": "exquisite",
-     "name": "Exquisite Relic Chest",
-     "room": 28,
-     "world": [
-      360.63,
-      -187.34
-     ],
-     "img": [
-      1219.0,
-      720.0
      ],
      "group": "奖励G5"
     },
@@ -141427,12 +141958,12 @@
      "name": "Simple Relic Chest",
      "room": 28,
      "world": [
-      360.62,
-      -187.34
+      361.54,
+      -187.11
      ],
      "img": [
-      1218.9,
-      720.0
+      1223.9,
+      718.8
      ],
      "group": "奖励G3"
     },
@@ -142169,20 +142700,6 @@
      "name": "Exquisite Relic Chest",
      "room": 108,
      "world": [
-      212.83,
-      -223.77
-     ],
-     "img": [
-      425.4,
-      915.6
-     ],
-     "group": "奖励G6"
-    },
-    {
-     "kind": "exquisite",
-     "name": "Exquisite Relic Chest",
-     "room": 108,
-     "world": [
       203.27,
       -227.32
      ],
@@ -142221,6 +142738,20 @@
      "group": "奖励G6"
     },
     {
+     "kind": "exquisite",
+     "name": "Exquisite Relic Chest",
+     "room": 108,
+     "world": [
+      212.83,
+      -223.78
+     ],
+     "img": [
+      425.4,
+      915.6
+     ],
+     "group": "奖励G5"
+    },
+    {
      "kind": "simple",
      "name": "Simple Relic Chest",
      "room": 108,
@@ -142231,20 +142762,6 @@
      "img": [
       374.0,
       934.4
-     ],
-     "group": "奖励G5"
-    },
-    {
-     "kind": "exquisite",
-     "name": "Exquisite Relic Chest",
-     "room": 108,
-     "world": [
-      192.66,
-      -220.63
-     ],
-     "img": [
-      317.1,
-      898.7
      ],
      "group": "奖励G5"
     },
@@ -142309,12 +142826,12 @@
      "name": "Simple Relic Chest",
      "room": 108,
      "world": [
-      192.66,
-      -220.62
+      192.89,
+      -221.54
      ],
      "img": [
-      317.1,
-      898.7
+      318.4,
+      903.6
      ],
      "group": "奖励G3"
     },
@@ -145375,20 +145892,6 @@
      "name": "Exquisite Relic Chest",
      "room": 28,
      "world": [
-      363.77,
-      -167.17
-     ],
-     "img": [
-      1317.5,
-      612.7
-     ],
-     "group": "奖励G6"
-    },
-    {
-     "kind": "exquisite",
-     "name": "Exquisite Relic Chest",
-     "room": 28,
-     "world": [
       367.32,
       -176.73
      ],
@@ -145427,6 +145930,20 @@
      "group": "奖励G6"
     },
     {
+     "kind": "exquisite",
+     "name": "Exquisite Relic Chest",
+     "room": 28,
+     "world": [
+      363.78,
+      -167.17
+     ],
+     "img": [
+      1317.6,
+      612.7
+     ],
+     "group": "奖励G5"
+    },
+    {
      "kind": "simple",
      "name": "Simple Relic Chest",
      "room": 28,
@@ -145437,20 +145954,6 @@
      "img": [
       1337.4,
       666.8
-     ],
-     "group": "奖励G5"
-    },
-    {
-     "kind": "exquisite",
-     "name": "Exquisite Relic Chest",
-     "room": 28,
-     "world": [
-      360.63,
-      -187.34
-     ],
-     "img": [
-      1299.8,
-      726.6
      ],
      "group": "奖励G5"
     },
@@ -145515,12 +146018,12 @@
      "name": "Simple Relic Chest",
      "room": 28,
      "world": [
-      360.62,
-      -187.34
+      361.54,
+      -187.11
      ],
      "img": [
-      1299.7,
-      726.6
+      1304.9,
+      725.3
      ],
      "group": "奖励G3"
     },
@@ -146215,20 +146718,6 @@
      "name": "Exquisite Relic Chest",
      "room": 108,
      "world": [
-      402.83,
-      -323.77
-     ],
-     "img": [
-      1538.5,
-      1496.4
-     ],
-     "group": "奖励G6"
-    },
-    {
-     "kind": "exquisite",
-     "name": "Exquisite Relic Chest",
-     "room": 108,
-     "world": [
       393.27,
       -327.32
      ],
@@ -146267,6 +146756,20 @@
      "group": "奖励G6"
     },
     {
+     "kind": "exquisite",
+     "name": "Exquisite Relic Chest",
+     "room": 108,
+     "world": [
+      402.83,
+      -323.78
+     ],
+     "img": [
+      1538.5,
+      1496.4
+     ],
+     "group": "奖励G5"
+    },
+    {
      "kind": "simple",
      "name": "Simple Relic Chest",
      "room": 108,
@@ -146277,20 +146780,6 @@
      "img": [
       1484.3,
       1516.2
-     ],
-     "group": "奖励G5"
-    },
-    {
-     "kind": "exquisite",
-     "name": "Exquisite Relic Chest",
-     "room": 108,
-     "world": [
-      382.66,
-      -320.63
-     ],
-     "img": [
-      1424.4,
-      1478.6
      ],
      "group": "奖励G5"
     },
@@ -146355,12 +146844,12 @@
      "name": "Simple Relic Chest",
      "room": 108,
      "world": [
-      382.66,
-      -320.62
+      382.89,
+      -321.54
      ],
      "img": [
-      1424.4,
-      1478.6
+      1425.7,
+      1483.8
      ],
      "group": "奖励G3"
     },
@@ -149881,20 +150370,6 @@
      "name": "Exquisite Relic Chest",
      "room": 108,
      "world": [
-      212.83,
-      -223.77
-     ],
-     "img": [
-      507.9,
-      1054.0
-     ],
-     "group": "奖励G6"
-    },
-    {
-     "kind": "exquisite",
-     "name": "Exquisite Relic Chest",
-     "room": 108,
-     "world": [
       203.27,
       -227.32
      ],
@@ -149933,6 +150408,20 @@
      "group": "奖励G6"
     },
     {
+     "kind": "exquisite",
+     "name": "Exquisite Relic Chest",
+     "room": 108,
+     "world": [
+      212.83,
+      -223.78
+     ],
+     "img": [
+      507.9,
+      1054.0
+     ],
+     "group": "奖励G5"
+    },
+    {
      "kind": "simple",
      "name": "Simple Relic Chest",
      "room": 108,
@@ -149943,20 +150432,6 @@
      "img": [
       454.4,
       1073.5
-     ],
-     "group": "奖励G5"
-    },
-    {
-     "kind": "exquisite",
-     "name": "Exquisite Relic Chest",
-     "room": 108,
-     "world": [
-      192.66,
-      -220.63
-     ],
-     "img": [
-      395.3,
-      1036.5
      ],
      "group": "奖励G5"
     },
@@ -150021,12 +150496,12 @@
      "name": "Simple Relic Chest",
      "room": 108,
      "world": [
-      192.66,
-      -220.62
+      192.89,
+      -221.54
      ],
      "img": [
-      395.3,
-      1036.4
+      396.6,
+      1041.5
      ],
      "group": "奖励G3"
     },
@@ -153442,20 +153917,6 @@
      "name": "Exquisite Relic Chest",
      "room": 39,
      "world": [
-      273.77,
-      -197.17
-     ],
-     "img": [
-      802.0,
-      845.0
-     ],
-     "group": "奖励G6"
-    },
-    {
-     "kind": "exquisite",
-     "name": "Exquisite Relic Chest",
-     "room": 39,
-     "world": [
       277.32,
       -206.73
      ],
@@ -153494,6 +153955,20 @@
      "group": "奖励G6"
     },
     {
+     "kind": "exquisite",
+     "name": "Exquisite Relic Chest",
+     "room": 39,
+     "world": [
+      273.78,
+      -197.17
+     ],
+     "img": [
+      802.1,
+      845.0
+     ],
+     "group": "奖励G5"
+    },
+    {
      "kind": "simple",
      "name": "Simple Relic Chest",
      "room": 39,
@@ -153504,20 +153979,6 @@
      "img": [
       821.1,
       897.3
-     ],
-     "group": "奖励G5"
-    },
-    {
-     "kind": "exquisite",
-     "name": "Exquisite Relic Chest",
-     "room": 39,
-     "world": [
-      270.63,
-      -217.34
-     ],
-     "img": [
-      784.9,
-      955.1
      ],
      "group": "奖励G5"
     },
@@ -153582,12 +154043,12 @@
      "name": "Simple Relic Chest",
      "room": 39,
      "world": [
-      270.62,
-      -217.34
+      271.54,
+      -217.11
      ],
      "img": [
-      784.8,
-      955.1
+      789.8,
+      953.9
      ],
      "group": "奖励G3"
     },
@@ -153890,20 +154351,6 @@
      "name": "Exquisite Relic Chest",
      "room": 108,
      "world": [
-      212.83,
-      -223.77
-     ],
-     "img": [
-      470.0,
-      990.3
-     ],
-     "group": "奖励G6"
-    },
-    {
-     "kind": "exquisite",
-     "name": "Exquisite Relic Chest",
-     "room": 108,
-     "world": [
       203.27,
       -227.32
      ],
@@ -153942,6 +154389,20 @@
      "group": "奖励G6"
     },
     {
+     "kind": "exquisite",
+     "name": "Exquisite Relic Chest",
+     "room": 108,
+     "world": [
+      212.83,
+      -223.78
+     ],
+     "img": [
+      470.0,
+      990.3
+     ],
+     "group": "奖励G5"
+    },
+    {
      "kind": "simple",
      "name": "Simple Relic Chest",
      "room": 108,
@@ -153952,20 +154413,6 @@
      "img": [
       417.9,
       1009.4
-     ],
-     "group": "奖励G5"
-    },
-    {
-     "kind": "exquisite",
-     "name": "Exquisite Relic Chest",
-     "room": 108,
-     "world": [
-      192.66,
-      -220.63
-     ],
-     "img": [
-      360.2,
-      973.1
      ],
      "group": "奖励G5"
     },
@@ -154030,12 +154477,12 @@
      "name": "Simple Relic Chest",
      "room": 108,
      "world": [
-      192.66,
-      -220.62
+      192.89,
+      -221.54
      ],
      "img": [
-      360.2,
-      973.1
+      361.4,
+      978.1
      ],
      "group": "奖励G3"
     },

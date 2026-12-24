@@ -9,7 +9,7 @@ fn layouts_load_and_chest_sets_narrow() {
     let assets = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../app/SanctumHelper/Assets");
     if !assets.exists() { eprintln!("skipped: app/SanctumHelper/Assets missing"); return; }
     let db = LayoutDb::load(&assets).unwrap();
-    assert_eq!(db.layouts.len(), 45, "this repository's layouts (Season 2, game build 4192295: 44 Sanctums and the island)");
+    assert_eq!(db.layouts.len(), 45, "this repository's layouts (Season 2, game build 4238634: 44 Sanctums and the island)");
     assert!(db.island().is_some());
     assert!(!db.candidates(None).is_empty());
     assert_eq!(grade("G4宝箱"), 4);
@@ -321,8 +321,10 @@ fn the_minimap_guess_picks_the_season_2_scenes_without_an_entry_room() {
 ///   Season 2's Nightmare layouts 71-80 each have a third one in a Level_Room_30_017 room ("…噩梦钥匙房0", a golden
 ///   door), which the `_Key` prefab rule missed (a player's report on Sanctum 74, 13 Dec 2026);
 /// - a boss room spawns a boss (puppet_data monsterType 2) in a sandbox that is not an egg nest's: the 13
-///   Level_Room_30_BOSS rooms, of which none was tagged. In 31, 33, 38, 61 and 62 that room is the scene's second
-///   roomType 3, so it was tagged "orange"; the start room stays the one orange.
+///   Level_Room_30_BOSS rooms, of which none was tagged. In 31, 33, 38, 61 and 62 that room was the scene's second
+///   roomType 3, so it was tagged "orange"; the start room stays the one orange. Since the game's update of 24 Dec
+///   2026 (build 4238634) those five are Level_Room_30_BOSS_002 rooms of roomType 1, Alpha Snowfield Bouldus's; the
+///   other eight (in 71, 73 to 75 and 77 to 80) are as they were.
 #[test]
 fn shipped_key_and_boss_rooms_follow_the_games_data() {
     let Some(assets) = shipped_assets() else { eprintln!("skipped: app/SanctumHelper/Assets missing"); return };
@@ -336,23 +338,58 @@ fn shipped_key_and_boss_rooms_follow_the_games_data() {
     assert_eq!(k3.door.as_ref().map(|d| d.color.as_str()), Some("golden"));
     assert_eq!(k3.door.as_ref().map(|d| d.world.clone()), Some(vec![509.73, -135.41]), "the door's world spot, rotated by the room's yaw");
     assert!(l.room_rect(k3).is_some_and(|q| q[0] < k3.img[0] && k3.img[0] < q[2]));
-    let mut bosses = 0;
+    let (mut bosses, mut snowfield) = (0, vec![]);
     for l in &db.layouts {
         if l.is_island() {
             continue;
         }
         for r in &l.rooms {
-            if r.prefab == "Level_Room_30_BOSS" {
+            if r.prefab.starts_with("Level_Room_30_BOSS") {
                 assert_eq!(r.kind, "boss", "{} room {}", l.title(), r.id);
                 bosses += 1;
+                if r.prefab == "Level_Room_30_BOSS_002" {
+                    snowfield.push(l.number);
+                }
             }
         }
+        assert_eq!(l.boss_rooms().count(), l.rooms.iter().filter(|r| r.prefab.starts_with("Level_Room_30_BOSS")).count(), "{}: no other room is a boss room", l.title());
         assert_eq!(l.rooms.iter().filter(|r| r.kind == "orange").count(), 1, "{}: one orange room", l.title());
         if (71..=80).contains(&l.number) {
             assert!(l.key_rooms().any(|r| r.prefab == "Level_Room_30_017"), "{}: the golden key room in Level_Room_30_017", l.title());
         }
     }
     assert_eq!(bosses, 13);
+    assert_eq!(snowfield, [31, 33, 38, 61, 62]);
+}
+
+/// The game's update of 24 Dec 2026 (build 4238634) in Layouts 31, 33, 38, 61 and 62, as the game's data has it: the
+/// boss room is Alpha Snowfield Bouldus's, with four chests at fixed spots (in the old room three of the four each
+/// had two possibilities) and its Legendary Sarcophagus in the middle; and the 10 m pieces at its four doors are all
+/// rooms of their own (Level_Room_10_013_UniqueBulid, three Simple chests of the corridor grades in each), where some
+/// were plain corridor pieces before.
+#[test]
+fn the_snowfield_boss_rooms_follow_the_games_data() {
+    let Some(assets) = shipped_assets() else { eprintln!("skipped: app/SanctumHelper/Assets missing"); return };
+    let db = LayoutDb::load(&assets).unwrap();
+    for n in [31, 33, 38, 61, 62] {
+        let l = db.by_number(n).unwrap();
+        assert_eq!(l.difficulties, ["Nightmare", "Chaos"], "layout {n}");
+        let boss: Vec<_> = l.boss_rooms().collect();
+        assert_eq!(boss.iter().map(|r| (r.prefab.as_str(), r.kind_no)).collect::<Vec<_>>(), [("Level_Room_30_BOSS_002", 1)], "layout {n}");
+        let of = |kind: &str| l.markers.iter().filter(|m| m.room == boss[0].id && m.kind == kind).count();
+        assert_eq!((of("legendary"), of("luxurious"), of("exquisite"), of("simple")), (1, 2, 1, 0), "layout {n}: the boss room's chests");
+        let legendary = l.markers.iter().find(|m| m.room == boss[0].id && m.kind == "legendary").unwrap();
+        assert!((legendary.world[0] - boss[0].world[0]).abs() < 0.01 && (legendary.world[1] - boss[0].world[1]).abs() < 0.01, "layout {n}: {:?}", legendary.world);
+        assert!(l.sure_room(boss[0].id) && l.room_rect(boss[0]).is_some(), "layout {n}");
+        assert!(l.markers.iter().filter(|m| m.room == boss[0].id).all(|m| grade(&m.group) == 0), "layout {n}: the boss room's chests are in no graded set");
+        // the pieces at its doors: 20 m from its middle (15 to its wall, 5 to theirs)
+        for (dx, dz) in [(20.0, 0.0), (-20.0, 0.0), (0.0, 20.0), (0.0, -20.0)] {
+            let at = (boss[0].world[0] + dx, boss[0].world[1] + dz);
+            let r = l.rooms.iter().find(|r| (r.world[0] - at.0).abs() < 0.01 && (r.world[1] - at.1).abs() < 0.01).unwrap_or_else(|| panic!("layout {n}: no room at {at:?}"));
+            assert_eq!((r.prefab.as_str(), r.kind.as_str()), ("Level_Room_10_013_UniqueBulid", "room"), "layout {n} room {}", r.id);
+            assert_eq!(l.markers.iter().filter(|m| m.room == r.id && m.kind == "simple").count(), 3, "layout {n} room {}", r.id);
+        }
+    }
 }
 
 #[test]

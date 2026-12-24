@@ -9,6 +9,8 @@ Writes app/SanctumHelper/Assets/layouts.json and copies the stitched map images
 Facts this relies on (checked against the game, 2026-10-24, data patch 3746914):
 - Team-mode Egg Heist is rob_egg_born_data[3005]. DungeonList[2..5] are the
   layout pools for Normal, Hard, Nightmare, Chaos ("Layout NN" = scene 200NN).
+  A pool can name a scene more than once (since build 4238634 the Nightmare and
+  Chaos pools name 20031/33/38/61/62 twice): written to "pools" as the game has it.
 - Scene.<id>.scene_room_data lists the rooms: roomType 3 = orange door (start),
   4 = blue door, 2 = corridor, 6 = Limited-Time Challenge (octagonal room),
   (Season 2's 20073-20080 have no roomType 3: their orange door is the type-4 room
@@ -19,8 +21,10 @@ Facts this relies on (checked against the game, 2026-10-24, data patch 3746914):
   each have one in a Level_Room_30_017 room (build 4175311).
 - Boss rooms: a room one of whose sandboxes spawns a boss (puppet_data monsterType 2)
   and no egg nest (the nest guardian is monsterType 2 too, beside its nest): the
-  Level_Room_30_BOSS rooms. In 20031/33/38/61/62 that room is a second roomType 3;
-  it is "boss", the start room stays the one "orange".
+  Level_Room_30_BOSS rooms. In 20031/33/38/61/62 that room was a second roomType 3;
+  it is "boss", the start room stays the one "orange". Since build 4238634 (24 Dec 2026)
+  those five are Level_Room_30_BOSS_002 rooms of roomType 1 (Alpha Snowfield Bouldus,
+  sandbox "…_雪天BOSS"), found by the same rule; 20071/73/74/75/77-80 keep Level_Room_30_BOSS.
 - Room contents live in the room-template scene 10000: sandbox -> spawner ->
   entity, with positions local to the room prefab (rotated by the room's yaw).
 - scene_data[<id>] maps world (x, z) to the 2048x2048 map image with two
@@ -318,7 +322,8 @@ def main():
             if "_Key" in rm["resId"] or door:
                 kind = "key"
             elif boss_of(rm.get("sandboxIds") or []):
-                # the Level_Room_30_BOSS rooms; in 20031/33/38/61/62 a second roomType 3, not the start
+                # the Level_Room_30_BOSS rooms (in 20031/33/38/61/62 a second roomType 3 until build 4238634, not the
+                # start) and the Level_Room_30_BOSS_002 ones
                 kind = "boss"
             ix, iy = to_img(x, z)
             rooms.append({"id": rm["id"], "type": rm["roomType"], "kind": kind, "depth": rm.get("depth"),

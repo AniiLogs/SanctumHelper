@@ -5,6 +5,7 @@
 //! `ALOGS_SANCTUM_ASSETS=<...>/app/SanctumHelper/Assets cargo test --release -p alogs-sanctum --lib measure -- --ignored --nocapture`
 //!
 //! `MEASURE=sanctum|found|portals|island|guess` for one of them, `MEASURE_WALKS`, `MEASURE_PLACES`, `MEASURE_SECONDS`, `MEASURE_THREADS`;
+//! `MEASURE_LAYOUTS=31,33` for some Sanctums only (`sanctum`, `found`),
 //! `MEASURE_SET` for other walks and places (limits are chosen on sets 0 to 2 and checked on 9), `MEASURE_HARD=1`,
 //! `MEASURE_SHAPES=1` for the shapes alone beside the colours, `MEASURE_TELL` for one layout look by look.
 
@@ -39,6 +40,11 @@ fn as_1019() -> bool {
 /// `MEASURE_HARD=1`: three times the marks, and a quarter of the minimap under something drawn over it.
 fn hard() -> bool {
     number("MEASURE_HARD", 0) > 0
+}
+
+/// `MEASURE_LAYOUTS=31,33,72`: only these Sanctums are walked (`sanctum`, `found`): the ones a game update changed.
+fn chosen(l: &Layout) -> bool {
+    std::env::var("MEASURE_LAYOUTS").map_or(true, |v| v.split(',').any(|n| n.trim().parse() == Ok(l.number)))
 }
 
 /// The same every time for the same number.
@@ -813,7 +819,7 @@ fn start(l: &Layout, art: &MapArt, floor: usize, r: &mut Rnd) -> P2 {
 /// Through every layout and each of its levels, 15 looks a second, at a run and at a fast ride.
 fn sanctums(db: &Arc<LayoutDb>, arts: &Arc<MapArtCache>) {
     let only = number("MEASURE_TELL", 0) as i64;
-    let layouts: Vec<(Layout, usize)> = db.candidates(None).into_iter().filter(|l| only == 0 || l.number == only).flat_map(|l| (0..LayoutDb::floor_count(l)).map(move |f| (l.clone(), f))).collect();
+    let layouts: Vec<(Layout, usize)> = db.candidates(None).into_iter().filter(|l| (only == 0 || l.number == only) && chosen(l)).flat_map(|l| (0..LayoutDb::floor_count(l)).map(move |f| (l.clone(), f))).collect();
     let (walks, seconds) = (number("MEASURE_WALKS", 1), number("MEASURE_SECONDS", 30));
     let shapes = number("MEASURE_SHAPES", 0) > 0;
     println!("in the Sanctums{}: {} levels of {} layouts, {walks} walks each at a run and at a ride, {seconds} s, set {}", if hard() { ", hard" } else { "" }, layouts.len(), db.candidates(None).len(), number("MEASURE_SET", 0));
@@ -959,7 +965,7 @@ fn sanctums(db: &Arc<LayoutDb>, arts: &Arc<MapArtCache>) {
 /// A player somewhere in a Sanctum the tracker last knew at the door, 20 s ago (the layout named late, or back from a
 /// long menu): two looks half a second and 3 m apart. Right: within 3 m and on the right level.
 fn found(db: &Arc<LayoutDb>, arts: &Arc<MapArtCache>) {
-    let layouts: Vec<(Layout, usize)> = db.candidates(None).into_iter().flat_map(|l| (0..LayoutDb::floor_count(l)).map(move |f| (l.clone(), f))).collect();
+    let layouts: Vec<(Layout, usize)> = db.candidates(None).into_iter().filter(|l| chosen(l)).flat_map(|l| (0..LayoutDb::floor_count(l)).map(move |f| (l.clone(), f))).collect();
     let places = number("MEASURE_PLACES", 12);
     println!("found anew in the Sanctums{}: {} levels, {places} places each, set {}", if hard() { ", hard" } else { "" }, layouts.len(), number("MEASURE_SET", 0));
     let all = each(layouts.len(), |n| {

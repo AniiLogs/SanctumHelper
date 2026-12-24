@@ -884,7 +884,7 @@ mod tests {
         let Ok(assets) = std::env::var("ALOGS_SANCTUM_ASSETS") else { return };
         let keep = std::env::var("ALOGS_SANCTUM_BUILD_TO").ok().map(PathBuf::from);
         let store = keep.clone().unwrap_or_else(|| store_for("whole"));
-        let game = Game::find(None).expect("no installed game");
+        let game = Game::for_tests();
         let pace = if std::env::var("ALOGS_SANCTUM_BEHIND").is_ok() { Pace::Behind } else { Pace::Full };
         let begun = Instant::now();
         let (built, told) = build(&game, &store, pace).unwrap();

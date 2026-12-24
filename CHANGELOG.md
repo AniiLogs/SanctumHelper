@@ -4,6 +4,11 @@ Each `## x.y.z` section is that version's patch notes: aLogs shows them (General
 the build puts them on the GitHub release. Write for players: what is different for them, not how it was done. Newest
 first; group under **New**, **Improved** and **Fixed**. The build fails when plugin.json's version has no section.
 
+## 1.0.26
+
+### Improved
+- **Up to date with the game's update of 24 December:** the maps that come with Sanctum Helper (used until yours are built from your game) are the game's new ones. In Sanctums 31, 33, 38, 61 and 62 the boss room is now Alpha Snowfield Bouldus's: its Legendary Sarcophagus and the three chests around it are at their new spots, and the short rooms at its doors have their chests. The five map pictures the update redrew (Sanctums 71, 72, 75, 77 and 78) are the new ones too, and so are the game's own words for the difficulties and the mode in Russian, Japanese, Thai and Vietnamese, by which the Party screen is read.
+
 ## 1.0.25
 
 ### Improved

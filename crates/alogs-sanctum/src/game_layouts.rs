@@ -840,6 +840,21 @@ fn build(game: &Game, manifest: Option<&Path>, have: &[i64], store: &Path, out: 
 }
 
 #[cfg(test)]
+impl Game {
+    /// The installed game for the tests run by hand. `ALOGS_SANCTUM_TABLES` names another copy of its tables to read
+    /// in their place (a pmdata.bin with LuaScripts.xdf four folders up, as the install has them): right after a game
+    /// update the install's own are still the old build's until the game has been started once, while its pictures
+    /// are the new build's already.
+    pub fn for_tests() -> Game {
+        let mut game = Game::find(None).expect("no installed game");
+        if let Ok(tables) = std::env::var("ALOGS_SANCTUM_TABLES") {
+            game.tables = PathBuf::from(tables);
+        }
+        game
+    }
+}
+
+#[cfg(test)]
 mod tests {
     use super::*;
 
@@ -927,7 +942,7 @@ mod tests {
     fn the_shipped_layouts_are_built_the_same_from_the_game() {
         let Ok(assets) = std::env::var("ALOGS_SANCTUM_ASSETS") else { return };
         let shipped: J = serde_json::from_str(&std::fs::read_to_string(Path::new(&assets).join("layouts.json")).unwrap()).unwrap();
-        let game = Game::find(None).expect("no installed game");
+        let game = Game::for_tests();
         let begun = std::time::Instant::now();
         let mut pm = PmData::open(&game.tables).unwrap();
         let mut tables = Tables::read(&mut pm, GameText::open(&game.tables).ok()).unwrap();
