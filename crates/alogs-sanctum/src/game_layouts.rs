@@ -34,13 +34,18 @@ const ISLAND_MARKS: [(i64, &str); 4] = [(1009, "entrance_main"), (1008, "entranc
 /// markType of a named place on a map ("Ancient Altar", "Forbidden Peak").
 const NAMED_PLACE: f64 = 13.0;
 
+/// What a chest of `rob_egg_chest_data` is on the map. The chests of the Crystal Cavern's rooms (Season 2's Layouts 71
+/// to 80: Helmut Cache 40001, Crystal-Crusted Coffin 50001, Treasure Globe 51001, Gleamstone 51002) are the kind whose
+/// loot they hold: their `rewardGroup` and `rewardGroup2` are those of the Exquisite Relic Chest 2009, the Deluxe Ruins
+/// Chest 2010 and the Legendary Sarcophagus 2011 (game build 4238634; the last three also carry the game's own Rare
+/// Chest mark, as 2010 and 2011 do).
 fn kind_by_chest(id: i64) -> Option<&'static str> {
     Some(match id {
         10 | 12 => "nest",
         11 => "mound",
-        2011 => "legendary",
-        2010 | 2007 | 2004 => "luxurious",
-        2009 | 2006 | 2003 | 2002 | 2005 => "exquisite",
+        2011 | 51001 | 51002 => "legendary",
+        2010 | 2007 | 2004 | 50001 => "luxurious",
+        2009 | 2006 | 2003 | 2002 | 2005 | 40001 => "exquisite",
         2008 | 2001 => "simple",
         1000..=1002 => "pot",
         3001 | 3003 | 3004 | 3005 => "pile",
@@ -771,7 +776,7 @@ pub fn missing(have: &[i64], player_log: Option<&Path>, store: &Path) -> Found {
         Some((m.len(), m.modified().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map_or(0, |d| d.as_secs())))
     };
     let named = manifest.as_deref().and_then(|m| Some((m.file_name()?.to_string_lossy().into_owned(), meta(m)?)));
-    let stamp = json!({ "tables": meta(&game.tables), "manifest": named, "have": have, "reader": 2 });
+    let stamp = json!({ "tables": meta(&game.tables), "manifest": named, "have": have, "reader": 3 });
     let kept = store.join("built.json");
     if let Some(k) = std::fs::read_to_string(&kept).ok().and_then(|t| serde_json::from_str::<J>(&t).ok())
         && k["stamp"] == stamp

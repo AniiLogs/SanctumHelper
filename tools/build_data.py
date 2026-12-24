@@ -61,11 +61,15 @@ NESTS = {10, 12}
 BOSS_MONSTER_TYPE = 2  # puppet_data.monsterType
 
 # chest id (rob_egg_chest_data) -> marker kind shown in the app
+# The chests of the Crystal Cavern's rooms (Season 2's 20071-20080) are the kind whose loot they hold: rewardGroup and
+# rewardGroup2 of the Helmut Cache 40001 are the Exquisite Relic Chest 2009's, the Crystal-Crusted Coffin 50001's the
+# Deluxe Ruins Chest 2010's, the Treasure Globe 51001's and the Gleamstone 51002's the Legendary Sarcophagus 2011's
+# (build 4238634; the last three also carry the game's Rare Chest mark, markConfigId 1013, as 2010 and 2011 do).
 KIND_BY_CHEST = {
     10: "nest", 11: "mound", 12: "nest",
-    2011: "legendary",
-    2010: "luxurious", 2007: "luxurious", 2004: "luxurious",
-    2009: "exquisite", 2006: "exquisite", 2003: "exquisite", 2002: "exquisite", 2005: "exquisite",
+    2011: "legendary", 51001: "legendary", 51002: "legendary",
+    2010: "luxurious", 2007: "luxurious", 2004: "luxurious", 50001: "luxurious",
+    2009: "exquisite", 2006: "exquisite", 2003: "exquisite", 2002: "exquisite", 2005: "exquisite", 40001: "exquisite",
     2008: "simple", 2001: "simple",
     1000: "pot", 1001: "pot", 1002: "pot",
     3001: "pile", 3003: "pile", 3004: "pile", 3005: "pile",

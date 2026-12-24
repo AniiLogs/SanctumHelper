@@ -35,8 +35,8 @@ use std::time::{Duration, Instant};
 
 type Res<T> = Result<T, String>;
 
-/// Raised when what a build holds changes: a build of another number is made again.
-pub const READER: i64 = 1;
+/// Raised when what a build holds changes: a build of another number is made again. (2: the Crystal Cavern's chests.)
+pub const READER: i64 = 2;
 /// A build that has not said how far it is for this long is gone (it says so every HEARTBEAT_MS).
 const STALE_MS: i64 = 5000;
 const HEARTBEAT_MS: u64 = 400;

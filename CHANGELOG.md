@@ -10,6 +10,9 @@ first; group under **New**, **Improved** and **Fixed**. The build fails when plu
 - **Up to date with the game's update of 24 December:** the maps that come with Sanctum Helper (used until yours are built from your game) are the game's new ones. In Sanctums 31, 33, 38, 61 and 62 the boss room is now Alpha Snowfield Bouldus's: its Legendary Sarcophagus and the three chests around it are at their new spots, and the short rooms at its doors have their chests. The five map pictures the update redrew (Sanctums 71, 72, 75, 77 and 78) are the new ones too, and so are the game's own words for the difficulties and the mode in Russian, Japanese, Thai and Vietnamese, by which the Party screen is read.
 - **New maps sooner after a game update:** when the game brings itself up to date after Sanctum Helper has started, as it does on the day of an update, Sanctum Helper now builds its maps from your game again in the same session. Before, it could stay on the maps that came with it until the next time the game was started.
 
+### Fixed
+- **The Crystal Cavern's chests were missing from the map:** in Sanctums 71 to 80, Helmut Caches, Crystal-Crusted Coffins, Treasure Globes and Gleamstones were not shown: 55 to 89 chests in each. They are now on the map with the chests whose loot they hold: Treasure Globes and Gleamstones with the Legendary sarcophagi, Crystal-Crusted Coffins with the Luxurious chests, Helmut Caches with the Exquisite chests.
+
 ## 1.0.25
 
 ### Improved

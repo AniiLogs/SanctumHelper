@@ -392,6 +392,29 @@ fn the_snowfield_boss_rooms_follow_the_games_data() {
     }
 }
 
+/// The chests of the Crystal Cavern's rooms (Season 2's Layouts 71 to 80) are on the map as the kind whose loot they
+/// hold in the game's data (`rob_egg_chest_data` rewardGroup and rewardGroup2: the Helmut Cache's are the Exquisite
+/// Relic Chest's, the Crystal-Crusted Coffin's the Deluxe Ruins Chest's, the Treasure Globe's and the Gleamstone's the
+/// Legendary Sarcophagus's; game build 4238634). Until 1.0.26 they were on no map: 55 to 89 chests a layout.
+#[test]
+fn the_crystal_caverns_chests_are_on_the_map_by_their_loot() {
+    let Some(assets) = shipped_assets() else { eprintln!("skipped: app/SanctumHelper/Assets missing"); return };
+    let db = LayoutDb::load(&assets).unwrap();
+    let mut all = 0;
+    for l in db.layouts.iter().filter(|l| !l.is_island()) {
+        let mut here = 0;
+        for (name, kind) in [("Helmut Cache", "exquisite"), ("Crystal-Crusted Coffin", "luxurious"), ("Treasure Globe", "legendary"), ("Gleamstone", "legendary")] {
+            let of: Vec<_> = l.markers.iter().filter(|m| m.name == name).collect();
+            assert!(of.iter().all(|m| m.kind == kind), "{}: every {name} is {kind}", l.title());
+            assert_eq!(!of.is_empty(), (71..=80).contains(&l.number), "{}: {} of {name}", l.title(), of.len());
+            here += of.len();
+        }
+        assert!(here == 0 || (55..=89).contains(&here), "{}: {here} of the Crystal Cavern's chests", l.title());
+        all += here;
+    }
+    assert_eq!(all, 775);
+}
+
 #[test]
 fn twin_key_rooms_are_found() {
     let assets = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../app/SanctumHelper/Assets");
