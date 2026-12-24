@@ -26,7 +26,7 @@ use std::time::{Duration, Instant};
 
 const PAGE: &str = include_str!("web_map.html");
 /// The picture's long side at most (px).
-const MAX_SIDE: f64 = 4096.0;
+pub const MAX_SIDE: f64 = 4096.0;
 /// Pages served at once at most (each open page asks one thing at a time).
 const MAX_OPEN: usize = 24;
 pub const DEFAULT_PORT: i64 = 47615;

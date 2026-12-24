@@ -397,6 +397,32 @@ impl Canvas {
         (t.sx == 1.0 && t.sy == 1.0 && t.kx == 0.0 && t.ky == 0.0).then_some((t.tx, t.ty))
     }
 
+    /// Where (x, y) of the current transform is on the canvas, when what is drawn there turned by `spin` degrees stands
+    /// upright and at its own size on the canvas: the transform only moves (and nothing is turned), or it turns by as
+    /// much the other way (the round map's marks, turned back so that they stay upright). None when it would not (a
+    /// canvas that scales).
+    pub fn upright_at(&self, x: f64, y: f64, spin: f64) -> Option<(f64, f64)> {
+        if spin == 0.0 {
+            return self.moved_by().map(|m| (x + f64::from(m.0), y + f64::from(m.1)));
+        }
+        let t = self.t();
+        // (turned there and back is no turn at all, but for what the sines are off by: a part in ten million)
+        let turned = t.pre_concat(Transform::from_rotate(spin as f32));
+        let near = |v: f32, to: f32| (v - to).abs() < 1e-4;
+        if !(near(turned.sx, 1.0) && near(turned.sy, 1.0) && near(turned.kx, 0.0) && near(turned.ky, 0.0)) {
+            return None;
+        }
+        let mut p = [Point::from_xy(x as f32, y as f32)];
+        t.map_points(&mut p);
+        Some((f64::from(p[0].x), f64::from(p[0].y)))
+    }
+
+    /// Later drawing is only moved, by (x, y) from the canvas's own corner, whatever the transforms before it (until
+    /// `pop_transform`).
+    pub fn push_moved(&mut self, x: f64, y: f64) {
+        self.transforms.push(Transform::from_translate(x as f32, y as f32));
+    }
+
     /// A picture put down as it is with its corner at (x, y) of the canvas, whole pixels (no transform): the part of
     /// it that shows, over what is there, through `clip` (a coverage for each canvas pixel) where one is given, and
     /// inside `only` where that is given (the part of the canvas the clip covers, or the picture has anything on).
@@ -860,6 +886,68 @@ mod tests {
         assert_eq!((at(2, 3), at(5, 6), at(6, 6), at(1, 3)), (vec![255, 0, 0, 255], vec![255, 0, 0, 255], vec![10, 20, 30, 255], vec![10, 20, 30, 255]));
         assert_eq!((at(63, 0), at(63, 1), at(63, 2), at(61, 0)), (vec![255, 0, 0, 255], vec![255, 0, 0, 255], vec![10, 20, 30, 255], vec![10, 20, 30, 255]), "a stamp off the edge shows where it is on");
     }
+    /// `upright_at` says where a mark of a turned canvas, turned back, lands: an oval drawn there has its middle at
+    /// that spot of the canvas (to a twentieth of a pixel: tiny-skia sets an edge to a quarter of one) and lies
+    /// straight, as the same oval drawn at that spot with no turn at all. A canvas that scales, or a mark not turned
+    /// back by as much as the canvas turns, has no such spot.
+    #[test]
+    fn a_mark_turned_back_on_a_turned_canvas_is_upright_where_upright_at_says() {
+        let middle = |pix: &Pixmap| {
+            let (mut n, mut x, mut y) = (0.0f64, 0.0f64, 0.0f64);
+            for (i, p) in pix.data().chunks_exact(4).enumerate() {
+                let a = f64::from(p[3]);
+                (n, x, y) = (n + a, x + a * ((i % 200) as f64 + 0.5), y + a * ((i / 200) as f64 + 0.5));
+            }
+            (x / n, y / n, n)
+        };
+        // how many pixels of two pictures are more than two levels apart, and the most any is
+        let apart = |a: &Pixmap, b: &Pixmap| (a.data().chunks_exact(4).zip(b.data().chunks_exact(4)).filter(|(p, q)| p[3].abs_diff(q[3]) > 2).count(), a.data().iter().zip(b.data()).map(|(p, q)| p.abs_diff(*q)).max().unwrap());
+        for (turn, moved, at) in [(0.0, (0.0, 0.0), (60.3, 71.6)), (0.0, (-13.0, 7.0), (60.3, 71.6)), (37.0, (-13.0, 7.0), (90.4, 55.7)), (-118.5, (4.0, -9.0), (120.1, 100.9)), (203.3, (0.0, 0.0), (77.7, 130.2)), (90.0, (11.0, 3.0), (100.0, 80.0)), (0.7, (0.0, 0.0), (31.2, 40.9))] {
+            let mut cv = Canvas::new(200, 160).unwrap();
+            cv.push_translate(moved.0, moved.1);
+            cv.push_rotate(turn, 100.0, 80.0);
+            let spin = -turn;
+            let on = cv.upright_at(at.0, at.1, spin).unwrap_or_else(|| panic!("turned {turn}: no spot"));
+            // the mark as the map's marks are drawn: turned back about its own place
+            cv.push_rotate(spin, at.0, at.1);
+            cv.fill(ellipse(at.0, at.1, 17.3, 6.4), &Fill::Solid(Rgba::WHITE));
+            cv.pop_transform();
+            let drawn = cv.finish();
+            let (x, y, n) = middle(&drawn);
+            assert!(n > 300.0 * 255.0 && (x - on.0).abs() < 0.05 && (y - on.1).abs() < 0.05, "turned {turn}, moved {moved:?}: drawn at ({x:.3}, {y:.3}), said {on:?}");
+            // the same oval drawn there with no turn, and one left as the canvas is turned
+            let mut straight = Canvas::new(200, 160).unwrap();
+            straight.push_moved(on.0, on.1);
+            straight.fill(ellipse(0.0, 0.0, 17.3, 6.4), &Fill::Solid(Rgba::WHITE));
+            let straight = straight.finish();
+            let (far, most) = apart(&drawn, &straight);
+            assert!(far <= 6 && most <= 40, "turned {turn}, moved {moved:?}: {far} pixels off the oval drawn straight, by {most} levels at most");
+            if turn.abs() > 30.0 && turn.abs() != 180.0 {
+                let mut askew = Canvas::new(200, 160).unwrap();
+                askew.push_translate(moved.0, moved.1);
+                askew.push_rotate(turn, 100.0, 80.0);
+                askew.fill(ellipse(at.0, at.1, 17.3, 6.4), &Fill::Solid(Rgba::WHITE));
+                assert!(apart(&askew.finish(), &straight).0 > 100, "turned {turn}: an oval not turned back lies askew");
+            }
+        }
+        let mut cv = Canvas::new(200, 160).unwrap();
+        cv.push_rotate(30.0, 100.0, 80.0);
+        assert!(cv.upright_at(50.0, 50.0, -30.0).is_some());
+        assert!(cv.upright_at(50.0, 50.0, 0.0).is_none() && cv.upright_at(50.0, 50.0, -29.0).is_none() && cv.upright_at(50.0, 50.0, 30.0).is_none(), "not turned back by as much");
+        cv.push_scale(1.25, 1.25);
+        assert!(cv.upright_at(50.0, 50.0, -30.0).is_none(), "a canvas that scales");
+        let mut cv = Canvas::new(200, 160).unwrap();
+        cv.push_scale(0.9, 0.9);
+        assert!(cv.upright_at(50.0, 50.0, 0.0).is_none(), "a canvas that scales");
+        // what `push_moved` begins ends with `pop_transform`, and the transforms before it are back
+        let mut cv = Canvas::new(200, 160).unwrap();
+        cv.push_translate(5.0, 6.0);
+        cv.push_moved(50.0, 40.0);
+        assert_eq!(cv.moved_by(), Some((50.0, 40.0)));
+        cv.pop_transform();
+        assert_eq!(cv.moved_by(), Some((5.0, 6.0)));
+    }
+
     /// A picture with something of every kind in it: flat parts, hard edges, a slope of colour, see-through parts.
     fn picture(w: u32, h: u32, clear_edge: bool) -> Pixmap {
         let mut p = Pixmap::new(w, h).unwrap();
