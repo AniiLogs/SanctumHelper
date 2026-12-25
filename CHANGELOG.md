@@ -4,6 +4,19 @@ Each `## x.y.z` section is that version's patch notes: aLogs shows them (General
 the build puts them on the GitHub release. Write for players: what is different for them, not how it was done. Newest
 first; group under **New**, **Improved** and **Fixed**. The build fails when plugin.json's version has no section.
 
+## 1.0.31
+
+### New
+- **Pull the on-screen map larger or smaller by its corners:** while you position the on-screen map (**Drag to position…** under On-screen map), it now has a frame with a mark at each corner. Hold a corner and pull, as with any window: the corner across from it stays where it is, and the map keeps its shape. The compass strip gets wider or narrower. Dragging the map to move it and the mouse wheel work as before, and the new size shows under Size.
+
+### Improved
+- **Smoother while you position it:** at 4K the on-screen map keeps up with the mouse better. While you move or resize it, it is drawn up to twice as often as before, and the compass strip, which came after the mouse in jumps, about ten times as often.
+
+### Fixed
+- **The compass strip had no strip:** during a run, its dark band with the marks and the letters for north, east and so on was missing or cut short, depending on where on the screen it was; only the icons and their distances showed. All of it is there now.
+- **The see-through map was cut off:** it ended in a straight line on the right and at the bottom. It now fades out all round.
+- **A wide compass strip stays on the screen:** moved up next to the game's minimap, one nearly as wide as the screen hung out over the right edge. It now goes under the minimap.
+
 ## 1.0.30
 
 ### Fixed

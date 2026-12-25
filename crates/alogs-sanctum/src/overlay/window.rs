@@ -1,11 +1,12 @@
 //! The overlay's window: a click-through, top-most layered window that covers only the map panel when it can (a
 //! whole-screen transparent window costs a full copy per redraw), glides the on-screen map between fixes and turns
-//! the arrow and cone at display rate, steps out of screen captures when it must, and lets the player drag the
-//! on-screen map where they want it. Port of `OverlayWindow` and OverlayView's Animate (Dev switches off). Runs on
-//! the thread that calls `tick` (it pumps the window's messages).
+//! the arrow and cone at display rate, steps out of screen captures when it must, and lets the player put the
+//! on-screen map where they want it, as large as they want it (placing.rs). Port of `OverlayWindow` and OverlayView's
+//! Animate (Dev switches off). Runs on the thread that calls `tick` (it pumps the window's messages).
 
 use super::canvas::Canvas;
-use super::view::{self, OverlayView, R};
+use super::placing::{Did, End, IDLE, Placing, Pointer};
+use super::view::{self, OverlayView};
 use crate::capture::magnifier;
 use crate::engine::OverlayFrame;
 use crate::engine::heading::HeadingOut;
@@ -18,10 +19,6 @@ use std::sync::{Arc, RwLock};
 use std::time::{Duration, Instant};
 
 type Rect = (i32, i32, i32, i32);
-
-fn contains(r: R, p: P2) -> bool {
-    p.0 >= r.0 && p.0 <= r.0 + r.2 && p.1 >= r.1 && p.1 <= r.1 + r.3
-}
 
 /// One display-rate step of an angle toward its target (the short way round); true when it moved enough to redraw.
 fn turn(shown: &mut Option<f64>, target: Option<f64>, a: f64) -> bool {
@@ -64,19 +61,55 @@ fn redraw_now(placing: bool, visible: bool, since_last: Duration) -> bool {
     placing || !visible || since_last >= Duration::from_millis(REDRAW_GAP_MS)
 }
 
-struct Placement {
-    old: (Option<f64>, Option<f64>, f64),
-    dragging: Option<(P2, R)>,
-    enter_was_down: bool,
-    esc_was_down: bool,
-    /// The last drag, wheel or click on the panel: placing left alone ends by itself (PLACEMENT_IDLE), since the map
-    /// isn't shown while placing (a player report, 8 Dec 2026: placing opened from the app and never finished kept the
-    /// map hidden through the next run).
-    last_input: Instant,
+/// The mouse's place on the screen, and whether one of its buttons is down now (whichever is the main one).
+#[cfg(windows)]
+fn mouse_now() -> ((i32, i32), bool) {
+    use windows_sys::Win32::Foundation::POINT;
+    use windows_sys::Win32::UI::WindowsAndMessaging::GetCursorPos;
+    let mut p = POINT { x: i32::MIN / 2, y: i32::MIN / 2 };
+    unsafe { GetCursorPos(&mut p) };
+    ((p.x, p.y), crate::input::key_held(0x01) || crate::input::key_held(0x02))
 }
 
-/// Placing the on-screen map with nothing touched for this long is saved and ended.
-const PLACEMENT_IDLE: Duration = Duration::from_secs(60);
+/// The mouse is the window's until its button is let go, wherever it goes.
+#[cfg(windows)]
+fn keep_the_mouse(hwnd: usize) {
+    unsafe { windows_sys::Win32::UI::Input::KeyboardAndMouse::SetCapture(hwnd as _) };
+}
+
+/// What the mouse looks like on the window. The window's procedure is aLogs' own (alogs-capture), and leaves that to
+/// Windows, which takes the pointer of the window's class at every move of the mouse: so the class gets another. Set
+/// from here at every move instead, the two would take turns. (`now`: also at once, while the mouse stands still or is
+/// held.)
+#[cfg(windows)]
+fn set_pointer(hwnd: usize, looks: Pointer, now: bool) {
+    use windows_sys::Win32::UI::WindowsAndMessaging::*;
+    let id = match looks {
+        Pointer::Plain => IDC_ARROW,
+        Pointer::Falls => IDC_SIZENWSE,
+        Pointer::Rises => IDC_SIZENESW,
+    };
+    unsafe {
+        let c = LoadCursorW(std::ptr::null_mut(), id);
+        if !c.is_null() {
+            SetClassLongPtrW(hwnd as _, GCLP_HCURSOR, c as isize);
+            if now {
+                SetCursor(c);
+            }
+        }
+    }
+}
+
+#[cfg(not(windows))]
+fn mouse_now() -> ((i32, i32), bool) {
+    ((0, 0), false)
+}
+
+#[cfg(not(windows))]
+fn keep_the_mouse(_: usize) {}
+
+#[cfg(not(windows))]
+fn set_pointer(_: usize, _: Pointer, _: bool) {}
 
 pub struct OverlayWindow {
     win: Layered,
@@ -94,7 +127,8 @@ pub struct OverlayWindow {
     excluded: Option<bool>,
     over_game: bool,
     shown: bool,
-    placement: Option<Placement>,
+    placement: Option<Placing>,
+    pointer: Pointer,
     // the glide and the turning
     shown_at: Option<P2>,
     shown_layout: Option<i64>,
@@ -126,6 +160,7 @@ impl OverlayWindow {
             over_game: false,
             shown: false,
             placement: None,
+            pointer: Pointer::Plain,
             shown_at: None,
             shown_layout: None,
             shown_heading: None,
@@ -170,11 +205,11 @@ impl OverlayWindow {
     /// A new frame from the engine.
     pub fn apply(&mut self, f: OverlayFrame) {
         self.live = Some(f.clone());
-        if self.placement.is_some() {
-            // keep covering the game while the user drags; follow it if it shows up or moves meanwhile
+        if let Some(p) = self.placement.as_mut() {
+            // stay over the game while the player places it; follow it if it shows up or moves meanwhile
             if f.visible && f.client.2 > 0 && f.client != self.view.placement_client {
                 self.view.placement_client = f.client;
-                self.want = f.client;
+                p.drop_it();
             }
             self.dirty = true;
             return;
@@ -192,7 +227,7 @@ impl OverlayWindow {
             if ["Corner", "Disc", "Radar", "Compass", "Big", "Overlay"].contains(&st.as_str()) {
                 let (cw, ch) = (f64::from(f.client.2), f64::from(f.client.3));
                 let ui = vision::ui_scale(f.client.2 as usize, f.client.3 as usize);
-                let mut m = 70.0 * ui; // room for labels, rim arrows, the caption
+                let mut m = view::LABELS_ROUND * ui;
                 let r = match st.as_str() {
                     "Big" => {
                         m = 24.0 * ui;
@@ -310,6 +345,13 @@ impl OverlayWindow {
             return;
         }
         self.hidden_since = None;
+        if placing {
+            // Only the map and the buttons, wherever they are now: at 4K putting a window over all of the game's picture on
+            // screen took 17 ms at every step of the mouse, and one over these takes 2 to 6.
+            let (c, part) = (self.view.placement_client, self.view.placing_part(&s));
+            self.view.offset = (part.0, part.1);
+            self.want = (c.0 + part.0 as i32, c.1 + part.1 as i32, part.2 as i32, part.3 as i32);
+        }
         let want = self.want;
         if want.2 <= 0 || want.3 <= 0 {
             return;
@@ -334,30 +376,22 @@ impl OverlayWindow {
         Canvas::done_with_part(pix, drawn);
     }
 
-    // ---- Placement: the player drags the on-screen map where they want it. The window takes the mouse only where it
-    // draws something; it never takes keyboard focus (Enter / Esc are read with GetAsyncKeyState).
+    // ---- Placement: the player drags the on-screen map where they want it, and pulls it larger or smaller (placing.rs).
+    // The window takes the mouse only where it draws something; it never takes keyboard focus (Enter / Esc are read
+    // with GetAsyncKeyState).
 
     pub fn begin_placement(&mut self) {
         if self.placement.is_some() {
             return;
         }
-        let s = self.settings.read().unwrap();
-        let old = (s.mini_map_x, s.mini_map_y, s.mini_map_size);
-        drop(s);
         // over the game when it's up, else over the primary screen (a sample map)
-        self.view.offset = (0.0, 0.0);
         let area = self.live.as_ref().filter(|f| f.visible && f.client.2 > 0).map_or_else(primary_screen, |f| f.client);
         self.view.placement_client = area;
-        self.want = area;
+        // (what the mouse still did as placing last ended is not for this time)
+        layered::take_events();
         self.win.click_through(false);
         self.view.placing = true;
-        self.placement = Some(Placement {
-            old,
-            dragging: None,
-            enter_was_down: crate::input::key_held(0x0D),
-            esc_was_down: crate::input::key_held(0x1B),
-            last_input: Instant::now(),
-        });
+        self.placement = Some(Placing::new(&self.settings.read().unwrap(), crate::input::key_held(0x0D), crate::input::key_held(0x1B)));
         if self.live.is_none() {
             self.live = Some(OverlayFrame { client: area, ..Default::default() });
         }
@@ -372,7 +406,7 @@ impl OverlayWindow {
             if keep {
                 s.save();
             } else {
-                (s.mini_map_x, s.mini_map_y, s.mini_map_size) = p.old;
+                p.back(&mut s);
             }
             let at = match (s.mini_map_x, s.mini_map_y) {
                 (Some(x), Some(y)) => format!("{x:.3},{y:.3}"),
@@ -381,6 +415,7 @@ impl OverlayWindow {
             crate::log::write(&format!("mini map placement {}: {at} size {:.0}", if keep { "saved" } else { "cancelled" }, s.mini_map_size));
         }
         self.view.placing = false;
+        self.point(Pointer::Plain);
         self.win.click_through(true);
         self.hidden_drawn = false;
         if let Some(l) = self.live.clone() {
@@ -393,84 +428,40 @@ impl OverlayWindow {
     }
 
     fn placement_input(&mut self) {
-        let (enter, esc) = (crate::input::key_held(0x0D), crate::input::key_held(0x1B));
-        let (ew, xw) = self.placement.as_ref().map_or((true, true), |p| (p.enter_was_down, p.esc_was_down));
-        if let Some(p) = self.placement.as_mut() {
-            p.enter_was_down = enter;
-            p.esc_was_down = esc;
+        let Some(pl) = self.placement.as_mut() else { return };
+        let (hwnd, c) = (self.win.hwnd, self.view.placement_client);
+        let on = |x: i32, y: i32| (f64::from(x - c.0), f64::from(y - c.1));
+        let (at, button) = mouse_now();
+        let did = Did {
+            enter: crate::input::key_held(0x0D),
+            esc: crate::input::key_held(0x1B),
+            mouse: layered::take_events().into_iter().filter(|e| e.0 == hwnd).map(|(_, kind, x, y)| (kind, on(x, y))).collect(),
+            button,
+        };
+        let (new, end, looks) = {
+            let mut s = self.settings.write().unwrap();
+            let (new, end) = pl.look(&did, Instant::now(), &self.view, &mut s);
+            (new, end, pl.pointer(on(at.0, at.1), &self.view, &s))
+        };
+        self.dirty |= new;
+        // (the window keeps the mouse by itself when its button goes down, but not when that comes as a double click)
+        if pl.holds() && did.mouse.iter().any(|e| e.0 == Mouse::Double) {
+            keep_the_mouse(hwnd);
         }
-        if enter && !ew {
-            return self.end_placement(true);
+        if end == Some(End::LeftAlone) {
+            crate::log::write(&format!("mini map placement left untouched for {} s", IDLE.as_secs()));
         }
-        if esc && !xw {
-            return self.end_placement(false);
+        match end {
+            Some(end) => self.end_placement(end != End::Cancelled),
+            None => self.point(looks),
         }
-        if self.placement.as_ref().is_some_and(|p| p.last_input.elapsed() >= PLACEMENT_IDLE && p.dragging.is_none()) {
-            crate::log::write(&format!("mini map placement left untouched for {} s", PLACEMENT_IDLE.as_secs()));
-            return self.end_placement(true);
-        }
-        let c = self.view.placement_client;
-        for (h, kind, x, y) in layered::take_events() {
-            if h != self.win.hwnd {
-                continue;
-            }
-            if let Some(pl) = self.placement.as_mut() {
-                pl.last_input = Instant::now();
-            }
-            let p = (f64::from(x - c.0), f64::from(y - c.1));
-            match kind {
-                Mouse::Down => {
-                    if contains(self.view.done_button, p) {
-                        return self.end_placement(true);
-                    }
-                    if contains(self.view.cancel_button, p) {
-                        return self.end_placement(false);
-                    }
-                    if contains(self.view.reset_button, p) {
-                        let mut s = self.settings.write().unwrap();
-                        s.mini_map_x = None;
-                        s.mini_map_y = None;
-                        s.mini_map_size = Settings::default().mini_map_size;
-                        self.dirty = true;
-                        continue;
-                    }
-                    let r = self.view.panel_rect;
-                    if contains((r.0 - 8.0, r.1 - 8.0, r.2 + 16.0, r.3 + 16.0), p)
-                        && let Some(pl) = self.placement.as_mut()
-                    {
-                        pl.dragging = Some((p, r));
-                    }
-                }
-                Mouse::Move => {
-                    let Some((from, start)) = self.placement.as_ref().and_then(|pl| pl.dragging) else { continue };
-                    let ui = vision::ui_scale(c.2.max(1) as usize, c.3.max(1) as usize);
-                    let moved = (start.0 + p.0 - from.0, start.1 + p.1 - from.1, start.2, start.3);
-                    let fit = view::fit(moved, f64::from(c.2), f64::from(c.3), ui);
-                    let mut s = self.settings.write().unwrap();
-                    s.mini_map_x = Some((fit.0 + fit.2 / 2.0) / f64::from(c.2));
-                    s.mini_map_y = Some((fit.1 + fit.3 / 2.0) / f64::from(c.3));
-                    self.dirty = true;
-                }
-                Mouse::Up => {
-                    if let Some(pl) = self.placement.as_mut() {
-                        pl.dragging = None;
-                    }
-                }
-                Mouse::WheelUp | Mouse::WheelDown => {
-                    // resize around the panel's centre (the stored position is the centre)
-                    let r = self.view.panel_rect;
-                    let mut s = self.settings.write().unwrap();
-                    if s.mini_map_x.is_none() {
-                        s.mini_map_x = Some((r.0 + r.2 / 2.0) / f64::from(c.2.max(1)));
-                        s.mini_map_y = Some((r.1 + r.3 / 2.0) / f64::from(c.3.max(1)));
-                    }
-                    let step = if kind == Mouse::WheelUp { 20.0 } else { -20.0 };
-                    s.mini_map_size = (s.mini_map_size + step).clamp(160.0, 720.0);
-                    self.dirty = true;
-                }
-                Mouse::Right => return self.end_placement(true),
-                Mouse::Double => {}
-            }
+    }
+
+    /// The mouse looks like this on the window from now on.
+    fn point(&mut self, looks: Pointer) {
+        if looks != self.pointer {
+            self.pointer = looks;
+            set_pointer(self.win.hwnd, looks, true);
         }
     }
 }
@@ -486,7 +477,26 @@ mod tests {
         assert!((a.unwrap() - 0.0).abs() < 1e-9);
         assert!(!turn(&mut a, Some(0.1), 0.5));
         assert!(turn(&mut a, None, 0.5) && a.is_none());
-        assert!(contains((0.0, 0.0, 10.0, 10.0), (5.0, 10.0)));
+    }
+
+    /// The window leaves what the mouse looks like to Windows at every move of it, and Windows takes what `set_pointer`
+    /// gave the window's class. (The window is off the screen: the mouse itself is left alone.)
+    #[cfg(windows)]
+    #[test]
+    fn the_mouse_looks_as_the_window_is_told() {
+        use windows_sys::Win32::UI::WindowsAndMessaging::*;
+        let Some(win) = Layered::new() else { return };
+        for (looks, id) in [(Pointer::Falls, IDC_SIZENWSE), (Pointer::Rises, IDC_SIZENESW), (Pointer::Plain, IDC_ARROW)] {
+            let wanted = unsafe { LoadCursorW(std::ptr::null_mut(), id) };
+            for now in [false, true] {
+                unsafe { SetCursor(std::ptr::null_mut()) };
+                set_pointer(win.hwnd, looks, now);
+                if !now {
+                    unsafe { SendMessageW(win.hwnd as _, WM_SETCURSOR, win.hwnd, (WM_MOUSEMOVE << 16 | HTCLIENT) as isize) };
+                }
+                assert!(!wanted.is_null() && unsafe { GetCursor() } == wanted, "{looks:?}, at once: {now}");
+            }
+        }
     }
 
     /// Ten seconds of the main loop with the map changing at every look (walking): how many drawings, and the

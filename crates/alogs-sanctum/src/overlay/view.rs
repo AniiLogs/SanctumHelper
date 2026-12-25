@@ -120,9 +120,23 @@ pub fn see_through_area(w: f64, h: f64) -> R {
     if x1 <= x0 || y1 <= y0 { (0.0, top, w, h - top) } else { (x0, y0, x1 - x0, y1 - y0) }
 }
 
+/// The room a panel keeps from the edges of the game's picture, and how near to that it is snapped to it (at 1080p).
+const MARGIN: f64 = 12.0;
+const SNAP: f64 = 28.0;
+
+/// The game's minimap and quests: no panel is put over them.
+fn minimap_area(cw: f64, ch: f64, ui: f64) -> R {
+    (vision::hud(cw as usize, ch as usize).0 as f64, 0.0, 300.0 * ui, 260.0 * ui)
+}
+
 /// Keeps a panel on screen, snaps it to a near edge, and moves it out of the game's minimap / quest area.
 pub fn fit(r: R, cw: f64, ch: f64, ui: f64) -> R {
-    let (m, snap) = (12.0 * ui, 28.0 * ui);
+    fit_by(r, SNAP * ui, cw, ch, ui)
+}
+
+/// `fit`, snapping a panel that is less than `snap` from an edge's margin (0: it stays as near to an edge as it is).
+fn fit_by(r: R, snap: f64, cw: f64, ch: f64, ui: f64) -> R {
+    let m = MARGIN * ui;
     let mut x = r.0.clamp(m, m.max(cw - r.2 - m));
     let mut y = r.1.clamp(m, m.max(ch - r.3 - m));
     if x - m < snap {
@@ -137,16 +151,76 @@ pub fn fit(r: R, cw: f64, ch: f64, ui: f64) -> R {
     if ch - m - (y + r.3) < snap {
         y = ch - m - r.3;
     }
-    let hud = (vision::hud(cw as usize, ch as usize).0 as f64, 0.0, 300.0 * ui, 260.0 * ui);
-    if meets((x, y, r.2, r.3), hud) {
+    let hud = minimap_area(cw, ch, ui);
+    // (a panel whose corner was pulled as far as the area touches it: that is not over it, however it is rounded)
+    if meets((x + 0.01, y + 0.01, r.2 - 0.02, r.3 - 0.02), hud) {
         let (right, down) = (hud.0 + hud.2 + m - x, hud.1 + hud.3 + m - y);
-        if right <= down {
+        // (a compass nearly as wide as the picture has no room beside the minimap: it goes under it)
+        if right <= down && x + right + r.2 <= cw - m + 0.5 {
             x += right;
         } else {
             y += down;
         }
     }
     (x, y, r.2, r.3)
+}
+
+/// How wide a panel can get that grows from one of its corners before `fit` would have to move it: to the margin it
+/// keeps from the picture's edges, and to the game's minimap / quest area. `from`: the corner that stays; it grows to
+/// the right of it and under it, or the other way. `strip`: its height, for one that only gets wider (the compass).
+pub fn room(from: P2, right: bool, under: bool, strip: Option<f64>, cw: f64, ch: f64, ui: f64) -> f64 {
+    let m = MARGIN * ui;
+    let across = if right { cw - m - from.0 } else { from.0 - m };
+    let down = if under { ch - m - from.1 } else { from.1 - m };
+    // how far it can go one way before the area (from `a` to `b` that way) is beside it; it never is where it lies behind
+    let until = |from: f64, on: bool, a: f64, b: f64| {
+        if on && from < b {
+            (a - from).max(0.0)
+        } else if !on && from > a {
+            (from - b).max(0.0)
+        } else {
+            f64::MAX
+        }
+    };
+    let area = minimap_area(cw, ch, ui);
+    let (x, y) = (until(from.0, right, area.0, area.0 + area.2), until(from.1, under, area.1, area.1 + area.3));
+    // (over the area is what is beside it both ways)
+    match strip {
+        Some(h) => across.min(if y < h { x } else { f64::MAX }),
+        None => across.min(down).min(x.max(y)),
+    }
+}
+
+/// The style a map is placed in: the see-through outlines and no map at all have no panel to take hold of.
+pub fn placed_style(s: &Settings) -> &str {
+    match s.mini_map_mode.as_str() {
+        m @ ("Disc" | "Radar" | "Compass") => m,
+        _ => "Corner",
+    }
+}
+
+/// How wide the compass strip is, for its size.
+pub const STRIP: f64 = 2.4;
+
+/// The room round a panel for what stands there: labels, the arrows on a round map's rim, the caption (at 1080p).
+pub const LABELS_ROUND: f64 = 70.0;
+
+/// The frame round a map that is being placed, and the least cover the window takes the mouse on (nobody sees it).
+const FRAME: Rgba = Rgba::rgb(98, 217, 179);
+const LEAST: u8 = 2;
+
+/// Done, Reset and Cancel: how wide and high each is, and how far apart (at 1080p).
+const BUTTON: (f64, f64, f64) = (84.0, 30.0, 8.0);
+
+/// How near to a corner of its frame the mouse has a map that is being placed by it, inside the frame and outside of
+/// it. (The middle of a small one is still for moving it.)
+pub fn corner_reach(r: R, ui: f64) -> f64 {
+    (22.0 * ui).max(14.0).min(r.2.min(r.3) * 0.3)
+}
+
+/// As far around a map that is being placed the mouse can still take hold of it to move it.
+pub fn around(ui: f64) -> f64 {
+    (6.0 * ui).max(8.0)
 }
 
 /// A target the radar and compass point at: icon, where (image px), colour, size.
@@ -165,10 +239,10 @@ pub struct OverlayView {
     /// Drawn inside the settings window: no "not lined up" hint.
     pub preview: bool,
     pub preview_ui: f64,
-    /// Where the window sits inside the game client when it only covers the map panel.
+    /// Where the window sits inside the game client when it only covers the map panel, or what is drawn while placing.
     pub offset: (f64, f64),
     pub placing: bool,
-    /// Game client (or screen) covered while placing.
+    /// Game client (or screen) the map is placed on.
     pub placement_client: (i32, i32, i32, i32),
     pub panel_rect: R,
     pub done_button: R,
@@ -502,11 +576,14 @@ impl OverlayView {
         if f.big {
             return "Big".into();
         }
+        if self.placing {
+            return placed_style(s).into();
+        }
         let mut st = s.mini_map_mode.clone();
         if !MINI_MAP_STYLES.iter().any(|x| x.0 == st) {
             st = "Corner".into();
         }
-        if (st == "Overlay" || st == "Off") && (l.is_island() || self.placing) {
+        if (st == "Overlay" || st == "Off") && l.is_island() {
             st = "Corner".into();
         }
         st
@@ -522,7 +599,7 @@ impl OverlayView {
 
     fn panel_size(s: &Settings, style: &str, ui: f64) -> (f64, f64) {
         let size = s.mini_map_size * ui;
-        if style == "Compass" { (size * 2.4, 62.0 * ui) } else { (size, size) }
+        if style == "Compass" { (size * STRIP, 62.0 * ui) } else { (size, size) }
     }
 
     /// Where the panel goes: the user's spot if placed, else top right clear of the party portraits (or top centre).
@@ -542,7 +619,20 @@ impl OverlayView {
             let x = if s.mini_map_corner == "TopCenter" { (cw - sz.0) / 2.0 } else { (hx + hw) as f64 - sz.0 - 240.0 * ui };
             (x + sz.0 / 2.0, 105.0 * ui + sz.1 / 2.0)
         };
-        fit((c.0 - sz.0 / 2.0, c.1 - sz.1 / 2.0, sz.0, sz.1), cw, ch, ui)
+        let exact = s.mini_map_exact && s.mini_map_x.is_some() && s.mini_map_y.is_some();
+        fit_by((c.0 - sz.0 / 2.0, c.1 - sz.1 / 2.0, sz.0, sz.1), if exact { 0.0 } else { SNAP * ui }, cw, ch, ui)
+    }
+
+    /// The map while it is being placed, on the game's picture.
+    pub fn placed_panel(&self, s: &Settings) -> R {
+        let (cw, ch, ui) = self.placed_on();
+        self.mini_panel(s, placed_style(s), cw, ch, ui)
+    }
+
+    /// The game's picture a map is placed on: its width and height, and its scale.
+    pub fn placed_on(&self) -> (f64, f64, f64) {
+        let (w, h) = (self.placement_client.2.max(1), self.placement_client.3.max(1));
+        (f64::from(w), f64::from(h), vision::ui_scale(w as usize, h as usize))
     }
 
     /// A sample frame to drag around when nothing is being tracked.
@@ -584,7 +674,7 @@ impl OverlayView {
         if !f.visible {
             return;
         }
-        let pushed = !(self.placing || self.preview);
+        let pushed = !self.preview;
         if pushed {
             cv.push_translate(-self.offset.0, -self.offset.1);
         }
@@ -825,8 +915,8 @@ impl OverlayView {
         let clear = Rgba(0, 0, 0, 0);
         let area = see_through_area(f64::from(f.client.2), ch);
         // out towards the top, gone by the meter's band
-        cv.push_opacity_mask(&Fill::Linear((0.0, area.1 as f32), (0.0, (area.1 + 0.08 * ch) as f32), vec![(0.0, clear), (1.0, black)]));
-        cv.push_opacity_mask(&Fill::Radial(c.0 as f32, c.1 as f32, r, vec![(0.0, black), (0.45, black), (1.0, clear)]));
+        cv.push_opacity_mask(&Fill::Linear((0.0, area.1 as f32), (0.0, (area.1 + 0.08 * ch) as f32), vec![(0.0, clear), (1.0, black)]), None);
+        cv.push_opacity_mask(&Fill::Radial(c.0 as f32, c.1 as f32, r, vec![(0.0, black), (0.45, black), (1.0, clear)]), None);
         cv.push_opacity(s.overlay_opacity);
         if let Some(o) = outline {
             cv.picture(&o, tx, ty, f64::from(o.pix.width()) * scale, f64::from(o.pix.height()) * scale, 1.0);
@@ -1047,7 +1137,7 @@ impl OverlayView {
         cv.push_opacity(self.mini_opacity(s));
         let (k, clear) = (Rgba(0, 0, 0, 255), Rgba(0, 0, 0, 0));
         let (x0, x1) = (panel.0 as f32, (panel.0 + panel.2) as f32);
-        cv.push_opacity_mask(&Fill::Linear((x0, 0.0), (x1, 0.0), vec![(0.0, clear), (0.12, k), (0.88, k), (1.0, clear)]));
+        cv.push_opacity_mask(&Fill::Linear((x0, 0.0), (x1, 0.0), vec![(0.0, clear), (0.12, k), (0.88, k), (1.0, clear)]), Some(panel));
         cv.fill(rounded_rect(panel.0, panel.1, panel.2, panel.3, panel.3 / 2.0), &Fill::Solid(PANEL_FILL));
         let bottom = panel.1 + panel.3;
         cv.stroke(line((panel.0, bottom - 1.0), (panel.0 + panel.2, bottom - 1.0)), Pen::new(Rgba(255, 255, 255, 120), ui));
@@ -1148,31 +1238,79 @@ impl OverlayView {
         self.label(cv, &parts.join("  ·  "), at, difficulty_color(f.difficulty.as_deref()), 13.0 * ui, above);
     }
 
-    /// While placing: a dashed frame with a grip, the hint, and Done / Reset / Cancel.
-    fn placement_chrome(&mut self, cv: &mut Canvas, panel: R, style: &str, ui: f64) {
-        let accent = Rgba::rgb(0x4D, 0xD8, 0xFF);
-        let fr = (panel.0 - 6.0 * ui, panel.1 - 6.0 * ui, panel.2 + 12.0 * ui, panel.3 + 12.0 * ui);
-        // a faint fill keeps every pixel of the panel hit-testable, so it can be grabbed anywhere
-        cv.draw(rounded_rect(fr.0, fr.1, fr.2, fr.3, 20.0 * ui), Some(&Fill::Solid(accent.with_alpha(28))), Some(Pen::new(accent, 2.0 * ui).dashed()));
-        for i in 0..3 {
-            let o = (6.0 + f64::from(i) * 5.0) * ui;
-            cv.stroke(line((fr.0 + fr.2 - o, fr.1 + fr.3 - 4.0 * ui), (fr.0 + fr.2 - 4.0 * ui, fr.1 + fr.3 - o)), Pen::new(accent, 1.6 * ui));
-        }
+    /// What of the game's picture is drawn on while placing: the map with what stands round it, and the box with the
+    /// hint and the buttons. The window is no larger than that (window.rs).
+    pub fn placing_part(&self, s: &Settings) -> R {
+        let (cw, ch, ui) = self.placed_on();
+        let (panel, m) = (self.placed_panel(s), LABELS_ROUND * ui);
+        let (b, _, _) = self.hint_box(panel, placed_style(s), ui);
+        let (x0, y0) = ((panel.0 - m).min(b.0 - ui).max(0.0).floor(), (panel.1 - m).min(b.1 - ui).max(0.0).floor());
+        let (x1, y1) = ((panel.0 + panel.2 + m).max(b.0 + b.2 + ui).min(cw), (panel.1 + panel.3 + m).max(b.1 + b.3 + ui).min(ch));
+        // (in steps: while a corner is pulled the next picture then mostly has the size of the last, and goes where that was
+        // in memory: 5 to 15 ms less at every step at 4K)
+        let step = |v: f64, most: f64| ((v / 64.0).ceil() * 64.0).clamp(1.0, most);
+        let (w, h) = (step(x1 - x0, cw), step(y1 - y0, ch));
+        (x0.min(cw - w), y0.min(ch - h), w, h)
+    }
+
+    /// Where the box with the hint and the buttons goes while placing (under the map, or over it where there is no room;
+    /// clear of the frame's corners, which the mouse can take hold of from outside too), the hint, and its size.
+    pub fn hint_box(&self, panel: R, style: &str, ui: f64) -> (R, String, (f64, f64)) {
         let hint = format!(
             "{} · {}",
-            lang::t(if style == "Compass" { "Drag to move · scroll to change width" } else { "Drag to move · scroll to resize" }),
+            lang::t(if style == "Compass" { "Drag to move · pull a corner or scroll to change width" } else { "Drag to move · pull a corner or scroll to resize" }),
             lang::t("Enter = done, Esc = cancel")
         );
         let (tw, th) = text::measure(&hint, 13.0 * ui);
-        let (bw, bh, gap) = (84.0 * ui, 30.0 * ui, 8.0 * ui);
-        let row_w = (tw + 24.0 * ui).max(3.0 * bw + 2.0 * gap + 24.0 * ui);
-        let box_h = th + bh + 26.0 * ui;
-        let (cw, ch) = (f64::from(self.placement_client.2.max(1)), f64::from(self.placement_client.3.max(1)));
-        let mut top = fr.1 + fr.3 + 30.0 * ui;
+        let row_w = (tw + 24.0 * ui).max(3.0 * BUTTON.0 * ui + 2.0 * BUTTON.2 * ui + 24.0 * ui);
+        let box_h = th + BUTTON.1 * ui + 26.0 * ui;
+        let (cw, ch, _) = self.placed_on();
+        // (under the compass are its distances and then the caption)
+        let gap = (if style == "Compass" { 56.0 } else { 36.0 } * ui).max(corner_reach(panel, ui) + 4.0);
+        let mut top = panel.1 + panel.3 + gap;
         if top + box_h > ch - 8.0 * ui {
-            top = fr.1 - box_h - 30.0 * ui; // no room below: above
+            top = panel.1 - box_h - gap; // no room below: above
         }
         let left = (panel.0 + panel.2 / 2.0 - row_w / 2.0).clamp(8.0 * ui, (8.0 * ui).max(cw - row_w - 8.0 * ui));
+        ((left, top, row_w, box_h), hint, (tw, th))
+    }
+
+    /// The frame round a map that is being placed: a thin line round its square (a round map's too) and a mark at each
+    /// corner, which can be pulled. On whole pixels, so that a line is as sharp on every side.
+    fn placing_frame(cv: &mut Canvas, panel: R, ui: f64) {
+        let mut cover = |x0: f64, y0: f64, x1: f64, y1: f64, a: u8| cv.fill(rounded_rect(x0, y0, x1 - x0, y1 - y0, 0.0), &Fill::Solid(FRAME.with_alpha(a)));
+        // (the staying corner's place comes out of a sum that is off by next to nothing: it is not to waver at a half)
+        let edge = |v: f64| (v + 1e-4).round();
+        let (left, top, right, foot) = (edge(panel.0), edge(panel.1), edge(panel.0 + panel.2), edge(panel.1 + panel.3));
+        // The window takes the mouse only where something is drawn, and a round map leaves its corners empty: the least
+        // there is, over the whole square and a little round it, and as far round each corner as the mouse has it by it.
+        let (out, reach) = (around(ui).ceil() + 1.0, corner_reach(panel, ui).ceil() + 1.0);
+        cover(left - out, top - out, right + out, foot + out, LEAST);
+        for (x, y) in [(left, top), (right, top), (left, foot), (right, foot)] {
+            cover(x - reach, y - reach, x + reach, y + reach, LEAST);
+        }
+        let thin = (0.9 * ui).round().max(1.0);
+        cover(left, top, right, top + thin, 179);
+        cover(left, foot - thin, right, foot, 179);
+        cover(left, top + thin, left + thin, foot - thin, 179);
+        cover(right - thin, top + thin, right, foot - thin, 179);
+        let (thick, long) = ((2.8 * ui).round().max(3.0), (17.6 * ui).round().max(12.0));
+        let (long_x, long_y) = (long.min(((right - left) / 3.0).floor()), long.min(((foot - top) / 3.0).floor()));
+        for (x, dx) in [(left, 1.0), (right, -1.0)] {
+            for (y, dy) in [(top, 1.0), (foot, -1.0)] {
+                let mut mark = |w: f64, h: f64| cover(x.min(x + dx * w), y.min(y + dy * h), x.max(x + dx * w), y.max(y + dy * h), 255);
+                mark(long_x, thick);
+                mark(thick, long_y);
+            }
+        }
+    }
+
+    /// While placing: the frame, the hint, and Done / Reset / Cancel.
+    fn placement_chrome(&mut self, cv: &mut Canvas, panel: R, style: &str, ui: f64) {
+        Self::placing_frame(cv, panel, ui);
+        let accent = Rgba::rgb(0x4D, 0xD8, 0xFF);
+        let ((left, top, row_w, box_h), hint, (tw, th)) = self.hint_box(panel, style, ui);
+        let (bw, bh, gap) = (BUTTON.0 * ui, BUTTON.1 * ui, BUTTON.2 * ui);
         cv.draw(rounded_rect(left, top, row_w, box_h, 10.0 * ui), Some(&Fill::Solid(Rgba(14, 17, 28, 235))), Some(Pen::new(Rgba(255, 255, 255, 90), ui)));
         Self::plain_text(cv, &hint, left + (row_w - tw) / 2.0, top + 8.0 * ui, 13.0 * ui, Rgba::WHITE);
         let (by, bx) = (top + th + 16.0 * ui, left + (row_w - (3.0 * bw + 2.0 * gap)) / 2.0);

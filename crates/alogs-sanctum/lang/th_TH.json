@@ -32,5 +32,7 @@
   "Numpad {0}": "แป้นตัวเลข {0}",
   "Turn on {0} in Aniimo's {1} settings for instant Sanctum maps.": "เปิด \"{0}\" ใน \"{1}\" ของ Aniimo เพื่อให้แผนที่ปูชนียสถานแสดงทันที",
   "Possible {0}": "จุดที่อาจมี{0}",
-  "Possible {0} (underwater)": "จุดที่อาจมี{0} (ใต้น้ำ)"
+  "Possible {0} (underwater)": "จุดที่อาจมี{0} (ใต้น้ำ)",
+  "Drag to move · pull a corner or scroll to resize": "ลากเพื่อย้าย · ดึงมุมหรือเลื่อนลูกกลิ้งเพื่อปรับขนาด",
+  "Drag to move · pull a corner or scroll to change width": "ลากเพื่อย้าย · ดึงมุมหรือเลื่อนลูกกลิ้งเพื่อปรับความกว้าง"
 }

@@ -32,5 +32,7 @@
   "Numpad {0}": "Bàn phím số {0}",
   "Turn on {0} in Aniimo's {1} settings for instant Sanctum maps.": "Bật \"{0}\" trong mục \"{1}\" của Aniimo để bản đồ Thánh Điện hiện ngay.",
   "Possible {0}": "Nơi có thể có {0}",
-  "Possible {0} (underwater)": "Nơi có thể có {0} (dưới nước)"
+  "Possible {0} (underwater)": "Nơi có thể có {0} (dưới nước)",
+  "Drag to move · pull a corner or scroll to resize": "Kéo để di chuyển · kéo một góc hoặc cuộn để đổi kích thước",
+  "Drag to move · pull a corner or scroll to change width": "Kéo để di chuyển · kéo một góc hoặc cuộn để đổi chiều rộng"
 }
