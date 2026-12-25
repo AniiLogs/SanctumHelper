@@ -88,11 +88,11 @@ impl MapPose {
     }
 }
 
-/// The game's UI area in a client: a 16:9 box, as tall as the window and centred on wider screens, as wide and kept
-/// to the top on narrower ones. (x, y, w, h).
+/// The game's interface in a client, (x, y, w, h): from edge to edge of the window. On one wider than 16:9 (21:9
+/// monitors) it is sized by the window's height and stays pinned to the window's own edges, the minimap at the left one
+/// and the party at the right one; on a narrower one it is sized by the width and kept to the top.
 pub fn hud(w: usize, h: usize) -> (usize, usize, usize, usize) {
-    let u = (w as f64).min(h as f64 * 16.0 / 9.0);
-    (((w as f64 - u) / 2.0).round() as usize, 0, u.round() as usize, h.min((u * 9.0 / 16.0).round() as usize))
+    (0, 0, w, h.min((w as f64 * 9.0 / 16.0).round() as usize))
 }
 
 pub fn ui_scale(w: usize, h: usize) -> f64 {

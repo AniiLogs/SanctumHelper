@@ -4,7 +4,7 @@
 use alogs_sanctum::engine::OverlayFrame;
 use alogs_sanctum::layout_db::LayoutDb;
 use alogs_sanctum::overlay::canvas::Canvas;
-use alogs_sanctum::overlay::view::OverlayView;
+use alogs_sanctum::overlay::view::{self, OverlayView};
 use alogs_sanctum::settings::Settings;
 use alogs_sanctum::vision::MapPose;
 use std::path::PathBuf;
@@ -84,6 +84,26 @@ fn every_style_draws() {
             std::fs::create_dir_all(dir).unwrap();
             pix.save_png(dir.join(format!("{name}.png"))).unwrap();
         }
+    }
+}
+
+/// On a window wider than 16:9 the game's minimap is at the window's left edge and the party at its right one: the
+/// on-screen map covers the one, or starts beside the other, and a map dragged there stays clear of the minimap.
+#[test]
+fn the_on_screen_map_of_a_wide_window() {
+    let assets = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../app/SanctumHelper/Assets");
+    let view = OverlayView::new(Arc::new(LayoutDb::load(&assets).unwrap()));
+    let mut s = Settings::default();
+    for (w, h) in [(1920.0, 1080.0), (2560.0, 1080.0), (3440.0, 1440.0)] {
+        let ui = h / 1080.0;
+        s.mini_map_corner = "TopRight".into();
+        let r = view.mini_panel(&s, "Corner", w, h, ui);
+        assert!((r.0 + r.2 - (w - 240.0 * ui)).abs() < 0.01, "{w} x {h}: {r:?}");
+        s.mini_map_corner = "OverGame".into();
+        let r = view.mini_panel(&s, "Corner", w, h, ui);
+        assert!((r.0 - 75.0 * ui).abs() < 1.0 && (r.1 - 32.0 * ui).abs() < 1.0 && (r.2 - 210.0 * ui).abs() < 1.0, "{w} x {h}: {r:?}");
+        let r = view::fit((100.0 * ui, 60.0 * ui, 260.0 * ui, 260.0 * ui), w, h, ui);
+        assert!(r.0 >= 300.0 * ui || r.1 >= 260.0 * ui, "{w} x {h}: over the game's minimap at {r:?}");
     }
 }
 

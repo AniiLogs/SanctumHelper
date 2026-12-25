@@ -62,10 +62,13 @@ fn regions_follow_the_ui_box() {
     let r = RegionF { x: 740.0, y: 6.0, w: 400.0, h: 54.0 };
     assert_eq!(detectors::to_client(r, Anchor::TopCenter, 1920, 1080), (740, 6, 400, 54));
     assert_eq!(detectors::to_client(r, Anchor::TopCenter, 3840, 2160), (1480, 12, 800, 108));
-    // 21:9: the UI box starts 440 px in at 3440 x 1440 (scale 4/3)
+    // 21:9 (3440 x 1440, scale 4/3): each from its own edge of the window, and the middle ones as ever
     let m = RegionF { x: 75.0, y: 32.0, w: 210.0, h: 210.0 };
-    assert_eq!(detectors::to_client(m, Anchor::TopLeft, 3440, 1440), (540, 43, 280, 280));
-    assert_eq!(detectors::to_client(RegionF { x: 1800.0, y: 0.0, w: 200.0, h: 50.0 }, Anchor::TopRight, 1920, 1080), (1800, 0, 120, 50));
+    assert_eq!(detectors::to_client(m, Anchor::TopLeft, 3440, 1440), (100, 43, 280, 280));
+    assert_eq!(detectors::to_client(r, Anchor::TopCenter, 3440, 1440), (1427, 8, 533, 72));
+    let right = RegionF { x: 1800.0, y: 0.0, w: 200.0, h: 50.0 };
+    assert_eq!(detectors::to_client(right, Anchor::TopRight, 1920, 1080), (1800, 0, 120, 50));
+    assert_eq!(detectors::to_client(right, Anchor::TopRight, 3440, 1440), (3280, 0, 160, 67));
 }
 
 #[test]

@@ -142,7 +142,7 @@ mod tests {
     #[test]
     fn title_corner_and_cover() {
         assert_eq!(map_title_rect(1920, 1080), (0, 0, 400, 200));
-        assert_eq!(map_title_rect(3440, 1440), (440, 0, 533, 266));
+        assert_eq!(map_title_rect(3440, 1440), (0, 0, 533, 266));
         let mut m = Mat::new(4, 3, 3);
         m.data.fill(9);
         // nothing published here: nothing covered
