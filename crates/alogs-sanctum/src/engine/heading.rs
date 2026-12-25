@@ -401,6 +401,6 @@ mod tests {
         assert!(v > 10.0 && v < 14.0);
         assert_eq!(s.next(40.0, t + Duration::from_millis(32), 0.06), 40.0);
         assert_eq!(corner_rect((75, 32, 210, 210), 1920, 1080), (0, 0, 285, 650));
-        assert_eq!(corner_rect((540, 43, 280, 280), 3440, 1440), (440, 0, 380, 866));
+        assert_eq!(corner_rect((100, 43, 280, 280), 3440, 1440), (0, 0, 380, 866));
     }
 }

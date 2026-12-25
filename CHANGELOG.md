@@ -4,6 +4,11 @@ Each `## x.y.z` section is that version's patch notes: aLogs shows them (General
 the build puts them on the GitHub release. Write for players: what is different for them, not how it was done. Newest
 first; group under **New**, **Improved** and **Fixed**. The build fails when plugin.json's version has no section.
 
+## 1.0.30
+
+### Fixed
+- **Ultrawide screens (21:9):** at 2560 x 1080 and 3440 x 1440, Sanctum Helper looked for the game's minimap, run timer and map title in the wrong place, so it didn't see that you were in a run: the on-screen map didn't come up, and the layout didn't line up with the open map. It now finds them at the left edge of the screen, where the game shows them. The on-screen map also starts next to your party there, unless you have placed it yourself.
+
 ## 1.0.29
 
 ### Fixed
