@@ -28,6 +28,7 @@ ICONS = {
     # the Lucky Pouchwisp's head (Assets/Res/XGUI/Texture/Image/Pet_head; puppet_data 11063300050, iconName 1063303)
     "lucky": "UI_PetHead_1063303",
 }
+# (altar.png is not the game's: it has no picture of a Tide Pearl Altar for a map. It is aniilogs.app's own drawing.)
 
 
 def main():

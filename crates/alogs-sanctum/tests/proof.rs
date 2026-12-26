@@ -24,13 +24,15 @@ fn a_picture_is_kept_with_its_line_in_the_log_and_not_one_a_look() {
     proof::keep("layout", &minimap, Some(53), "Layout 53 taken by the minimap after 0.3 s");
     proof::keep("anything", &minimap, None, "never kept");
     proof::keep("lost", &Mat::new(0, 0, 3), None, "no picture: never kept");
+    // (a picture is there under its name before it is written: only one with a PNG's end counts)
+    let whole = |p: &std::path::Path| std::fs::read(p).is_ok_and(|b| b.ends_with(b"IEND\xaeB`\x82"));
     let pictures = || -> Vec<String> {
-        let mut all: Vec<String> = std::fs::read_dir(proof::dir()).map(|d| d.flatten().map(|e| e.file_name().to_string_lossy().into_owned()).collect()).unwrap_or_default();
+        let mut all: Vec<String> = std::fs::read_dir(proof::dir()).map(|d| d.flatten().filter(|e| whole(&e.path())).map(|e| e.file_name().to_string_lossy().into_owned()).collect()).unwrap_or_default();
         all.sort();
         all
     };
-    // (written on a thread of its own)
-    for _ in 0..100 {
+    // (written on a thread of its own, behind the others: on a busy PC it can wait for seconds)
+    for _ in 0..600 {
         if pictures().len() >= 2 {
             break;
         }
@@ -51,7 +53,7 @@ fn a_picture_is_kept_with_its_line_in_the_log_and_not_one_a_look() {
     let mut big = Mat::new(420, 420, 3);
     big.data.iter_mut().enumerate().for_each(|(i, v)| *v = (i % 249) as u8);
     proof::keep("dropped", &big, Some(53), "Layout 53 dropped");
-    for _ in 0..100 {
+    for _ in 0..600 {
         if pictures().len() >= 3 {
             break;
         }

@@ -4,12 +4,14 @@
 fn main() {
     println!("cargo:rerun-if-changed=plugin.json");
     println!("cargo:rerun-if-changed=build.rs");
-    if std::env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("windows") {
-        return;
-    }
     let text = std::fs::read_to_string("plugin.json").expect("plugin.json");
     let plugin: serde_json::Value = serde_json::from_str(&text).expect("plugin.json reads");
     let version = plugin["version"].as_str().expect("plugin.json names a version");
+    // (what the program says of itself: `alogs_sanctum::VERSION`)
+    println!("cargo:rustc-env=SANCTUM_HELPER_VERSION={version}");
+    if std::env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("windows") {
+        return;
+    }
     let mut parts = version.split('.').map(|p| p.parse::<u64>().expect("a version of three numbers"));
     let mut next = || parts.next().expect("a version of three numbers");
     let number = (next() << 48) | (next() << 32) | (next() << 16);

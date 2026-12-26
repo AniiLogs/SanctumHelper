@@ -1,6 +1,9 @@
 //! Sanctum Helper in Rust: the Lost Sanctum map over the game, run as a module of aLogs (`--hosted`). Port of
 //! AniiLogs/SanctumHelper (C# .NET 9 WPF + OpenCvSharp) at `alogs-integration` 8cd1c6a, one part at a time.
 
+/// This version of the plug-in, plugin.json's (build.rs). The workspace's own number is not kept up.
+pub const VERSION: &str = env!("SANCTUM_HELPER_VERSION");
+
 pub mod cv;
 pub mod cv2;
 pub mod game_layouts;

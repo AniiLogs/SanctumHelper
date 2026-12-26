@@ -122520,6 +122520,141 @@
      "difficulties": [
       "Chaos"
      ]
+    },
+    {
+     "kind": "altar",
+     "name": "Tide Pearl Altar",
+     "room": 1,
+     "world": [
+      295.96,
+      -106.66
+     ],
+     "img": [
+      579.1,
+      785.7
+     ],
+     "group": "",
+     "height": 0.79
+    },
+    {
+     "kind": "altar",
+     "name": "Tide Pearl Altar",
+     "room": 5,
+     "world": [
+      471.42,
+      -154.45
+     ],
+     "img": [
+      1761.7,
+      1108.3
+     ],
+     "group": "",
+     "height": 0.31
+    },
+    {
+     "kind": "altar",
+     "name": "Tide Pearl Altar",
+     "room": 6,
+     "world": [
+      385.76,
+      -49.19
+     ],
+     "img": [
+      1184.3,
+      397.7
+     ],
+     "group": "",
+     "height": 0.21
+    },
+    {
+     "kind": "altar",
+     "name": "Tide Pearl Altar",
+     "room": 8,
+     "world": [
+      479.91,
+      -86.71
+     ],
+     "img": [
+      1818.9,
+      651.0
+     ],
+     "group": "",
+     "height": 0.4
+    },
+    {
+     "kind": "altar",
+     "name": "Tide Pearl Altar",
+     "room": 9,
+     "world": [
+      435.35,
+      -48.01
+     ],
+     "img": [
+      1518.5,
+      389.7
+     ],
+     "group": "",
+     "height": 0.4
+    },
+    {
+     "kind": "altar",
+     "name": "Tide Pearl Altar",
+     "room": 41,
+     "world": [
+      266.76,
+      -204.72
+     ],
+     "img": [
+      382.2,
+      1447.7
+     ],
+     "group": "",
+     "height": 0.25
+    },
+    {
+     "kind": "altar",
+     "name": "Tide Pearl Altar",
+     "room": 50,
+     "world": [
+      316.03,
+      -175.51
+     ],
+     "img": [
+      714.3,
+      1250.5
+     ],
+     "group": "",
+     "height": 9.19
+    },
+    {
+     "kind": "altar",
+     "name": "Tide Pearl Altar",
+     "room": 55,
+     "world": [
+      484.49,
+      -222.03
+     ],
+     "img": [
+      1849.8,
+      1564.6
+     ],
+     "group": "",
+     "height": 9.19
+    },
+    {
+     "kind": "altar",
+     "name": "Tide Pearl Altar",
+     "room": 66,
+     "world": [
+      401.5,
+      -139.5
+     ],
+     "img": [
+      1290.4,
+      1007.4
+     ],
+     "group": "",
+     "height": 0.22
     }
    ]
   },
@@ -127130,6 +127265,126 @@
      "group": "",
      "height": 2.43,
      "underwater": false
+    },
+    {
+     "kind": "altar",
+     "name": "Tide Pearl Altar",
+     "room": 1,
+     "world": [
+      289.96,
+      -190.66
+     ],
+     "img": [
+      667.8,
+      955.9
+     ],
+     "group": "",
+     "height": 0.79
+    },
+    {
+     "kind": "altar",
+     "name": "Tide Pearl Altar",
+     "room": 5,
+     "world": [
+      455.42,
+      -268.45
+     ],
+     "img": [
+      1679.3,
+      1434.6
+     ],
+     "group": "",
+     "height": 0.31
+    },
+    {
+     "kind": "altar",
+     "name": "Tide Pearl Altar",
+     "room": 6,
+     "world": [
+      334.81,
+      -175.76
+     ],
+     "img": [
+      942.0,
+      864.2
+     ],
+     "group": "",
+     "height": 0.21
+    },
+    {
+     "kind": "altar",
+     "name": "Tide Pearl Altar",
+     "room": 8,
+     "world": [
+      474.71,
+      -124.09
+     ],
+     "img": [
+      1797.2,
+      546.3
+     ],
+     "group": "",
+     "height": 0.4
+    },
+    {
+     "kind": "altar",
+     "name": "Tide Pearl Altar",
+     "room": 9,
+     "world": [
+      472.08,
+      -223.55
+     ],
+     "img": [
+      1781.1,
+      1158.3
+     ],
+     "group": "",
+     "height": 1.15
+    },
+    {
+     "kind": "altar",
+     "name": "Tide Pearl Altar",
+     "room": 30,
+     "world": [
+      405.5,
+      -263.5
+     ],
+     "img": [
+      1374.1,
+      1404.1
+     ],
+     "group": "",
+     "height": 0.22
+    },
+    {
+     "kind": "altar",
+     "name": "Tide Pearl Altar",
+     "room": 41,
+     "world": [
+      340.76,
+      -228.72
+     ],
+     "img": [
+      978.3,
+      1190.1
+     ],
+     "group": "",
+     "height": 0.25
+    },
+    {
+     "kind": "altar",
+     "name": "Tide Pearl Altar",
+     "room": 50,
+     "world": [
+      293.51,
+      -277.97
+     ],
+     "img": [
+      689.5,
+      1493.2
+     ],
+     "group": "",
+     "height": 9.19
     }
    ]
   },
@@ -131250,6 +131505,141 @@
      "difficulties": [
       "Chaos"
      ]
+    },
+    {
+     "kind": "altar",
+     "name": "Tide Pearl Altar",
+     "room": 6,
+     "world": [
+      430.58,
+      -193.55
+     ],
+     "img": [
+      1245.2,
+      1293.0
+     ],
+     "group": "",
+     "height": 0.31
+    },
+    {
+     "kind": "altar",
+     "name": "Tide Pearl Altar",
+     "room": 14,
+     "world": [
+      526.72,
+      -215.24
+     ],
+     "img": [
+      1839.9,
+      1427.3
+     ],
+     "group": "",
+     "height": 0.25
+    },
+    {
+     "kind": "altar",
+     "name": "Tide Pearl Altar",
+     "room": 32,
+     "world": [
+      439.42,
+      -96.45
+     ],
+     "img": [
+      1299.9,
+      691.6
+     ],
+     "group": "",
+     "height": 0.31
+    },
+    {
+     "kind": "altar",
+     "name": "Tide Pearl Altar",
+     "room": 37,
+     "world": [
+      328.81,
+      -213.76
+     ],
+     "img": [
+      615.6,
+      1418.1
+     ],
+     "group": "",
+     "height": 0.21
+    },
+    {
+     "kind": "altar",
+     "name": "Tide Pearl Altar",
+     "room": 57,
+     "world": [
+      410.5,
+      -68.5
+     ],
+     "img": [
+      1121.0,
+      518.5
+     ],
+     "group": "",
+     "height": 0.22
+    },
+    {
+     "kind": "altar",
+     "name": "Tide Pearl Altar",
+     "room": 58,
+     "world": [
+      376.04,
+      -171.34
+     ],
+     "img": [
+      907.8,
+      1155.4
+     ],
+     "group": "",
+     "height": 0.79
+    },
+    {
+     "kind": "altar",
+     "name": "Tide Pearl Altar",
+     "room": 108,
+     "world": [
+      305.97,
+      -162.49
+     ],
+     "img": [
+      474.3,
+      1100.6
+     ],
+     "group": "",
+     "height": 9.19
+    },
+    {
+     "kind": "altar",
+     "name": "Tide Pearl Altar",
+     "room": 109,
+     "world": [
+      450.5,
+      -148.5
+     ],
+     "img": [
+      1368.4,
+      1014.0
+     ],
+     "group": "",
+     "height": 0.22
+    },
+    {
+     "kind": "altar",
+     "name": "Tide Pearl Altar",
+     "room": 111,
+     "world": [
+      350.58,
+      -83.55
+     ],
+     "img": [
+      750.3,
+      611.7
+     ],
+     "group": "",
+     "height": 0.31
     }
    ]
   },
@@ -135359,6 +135749,156 @@
      "group": "",
      "height": 2.43,
      "underwater": false
+    },
+    {
+     "kind": "altar",
+     "name": "Tide Pearl Altar",
+     "room": 1,
+     "world": [
+      315.24,
+      -113.28
+     ],
+     "img": [
+      584.0,
+      902.2
+     ],
+     "group": "",
+     "height": 0.25
+    },
+    {
+     "kind": "altar",
+     "name": "Tide Pearl Altar",
+     "room": 6,
+     "world": [
+      485.24,
+      -103.28
+     ],
+     "img": [
+      1597.7,
+      843.5
+     ],
+     "group": "",
+     "height": 0.25
+    },
+    {
+     "kind": "altar",
+     "name": "Tide Pearl Altar",
+     "room": 17,
+     "world": [
+      494.76,
+      -156.72
+     ],
+     "img": [
+      1654.4,
+      1157.1
+     ],
+     "group": "",
+     "height": 0.25
+    },
+    {
+     "kind": "altar",
+     "name": "Tide Pearl Altar",
+     "room": 32,
+     "world": [
+      430.58,
+      -133.55
+     ],
+     "img": [
+      1271.8,
+      1021.2
+     ],
+     "group": "",
+     "height": 0.31
+    },
+    {
+     "kind": "altar",
+     "name": "Tide Pearl Altar",
+     "room": 37,
+     "world": [
+      328.81,
+      -213.76
+     ],
+     "img": [
+      664.9,
+      1491.9
+     ],
+     "group": "",
+     "height": 0.21
+    },
+    {
+     "kind": "altar",
+     "name": "Tide Pearl Altar",
+     "room": 38,
+     "world": [
+      419.99,
+      -213.35
+     ],
+     "img": [
+      1208.6,
+      1489.4
+     ],
+     "group": "",
+     "height": 0.4
+    },
+    {
+     "kind": "altar",
+     "name": "Tide Pearl Altar",
+     "room": 57,
+     "world": [
+      420.5,
+      -58.5
+     ],
+     "img": [
+      1211.6,
+      580.7
+     ],
+     "group": "",
+     "height": 0.22
+    },
+    {
+     "kind": "altar",
+     "name": "Tide Pearl Altar",
+     "room": 58,
+     "world": [
+      376.04,
+      -141.34
+     ],
+     "img": [
+      946.5,
+      1066.9
+     ],
+     "group": "",
+     "height": 0.79
+    },
+    {
+     "kind": "altar",
+     "name": "Tide Pearl Altar",
+     "room": 108,
+     "world": [
+      314.03,
+      -67.51
+     ],
+     "img": [
+      576.8,
+      633.6
+     ],
+     "group": "",
+     "height": 9.19
+    },
+    {
+     "kind": "altar",
+     "name": "Tide Pearl Altar",
+     "room": 111,
+     "world": [
+      280.58,
+      -193.55
+     ],
+     "img": [
+      377.3,
+      1373.3
+     ],
+     "group": "",
+     "height": 0.31
     }
    ]
   },
@@ -140247,6 +140787,156 @@
      "difficulties": [
       "Chaos"
      ]
+    },
+    {
+     "kind": "altar",
+     "name": "Tide Pearl Altar",
+     "room": 11,
+     "world": [
+      44.03,
+      -237.51
+     ],
+     "img": [
+      322.0,
+      495.3
+     ],
+     "group": "",
+     "height": 9.19
+    },
+    {
+     "kind": "altar",
+     "name": "Tide Pearl Altar",
+     "room": 20,
+     "world": [
+      106.72,
+      -285.24
+     ],
+     "img": [
+      603.9,
+      710.8
+     ],
+     "group": "",
+     "height": 0.25
+    },
+    {
+     "kind": "altar",
+     "name": "Tide Pearl Altar",
+     "room": 21,
+     "world": [
+      116.45,
+      -240.58
+     ],
+     "img": [
+      647.6,
+      509.1
+     ],
+     "group": "",
+     "height": 0.31
+    },
+    {
+     "kind": "altar",
+     "name": "Tide Pearl Altar",
+     "room": 33,
+     "world": [
+      163.92,
+      -238.45
+     ],
+     "img": [
+      861.0,
+      499.5
+     ],
+     "group": "",
+     "height": 1.15
+    },
+    {
+     "kind": "altar",
+     "name": "Tide Pearl Altar",
+     "room": 34,
+     "world": [
+      58.66,
+      -356.04
+     ],
+     "img": [
+      387.8,
+      1030.6
+     ],
+     "group": "",
+     "height": 0.79
+    },
+    {
+     "kind": "altar",
+     "name": "Tide Pearl Altar",
+     "room": 40,
+     "world": [
+      200.5,
+      -298.5
+     ],
+     "img": [
+      1025.5,
+      770.7
+     ],
+     "group": "",
+     "height": 0.22
+    },
+    {
+     "kind": "altar",
+     "name": "Tide Pearl Altar",
+     "room": 50,
+     "world": [
+      223.35,
+      -470.01
+     ],
+     "img": [
+      1128.3,
+      1545.2
+     ],
+     "group": "",
+     "height": 0.4
+    },
+    {
+     "kind": "altar",
+     "name": "Tide Pearl Altar",
+     "room": 52,
+     "world": [
+      151.55,
+      -323.92
+     ],
+     "img": [
+      805.4,
+      885.5
+     ],
+     "group": "",
+     "height": 1.15
+    },
+    {
+     "kind": "altar",
+     "name": "Tide Pearl Altar",
+     "room": 60,
+     "world": [
+      203.76,
+      -441.19
+     ],
+     "img": [
+      1040.2,
+      1415.1
+     ],
+     "group": "",
+     "height": 0.21
+    },
+    {
+     "kind": "altar",
+     "name": "Tide Pearl Altar",
+     "room": 75,
+     "world": [
+      143.28,
+      -374.76
+     ],
+     "img": [
+      768.2,
+      1115.1
+     ],
+     "group": "",
+     "height": 0.25
     }
    ]
   },
@@ -145697,6 +146387,111 @@
      "difficulties": [
       "Chaos"
      ]
+    },
+    {
+     "kind": "altar",
+     "name": "Tide Pearl Altar",
+     "room": 5,
+     "world": [
+      203.24,
+      -343.28
+     ],
+     "img": [
+      652.8,
+      933.5
+     ],
+     "group": "",
+     "height": 0.25
+    },
+    {
+     "kind": "altar",
+     "name": "Tide Pearl Altar",
+     "room": 6,
+     "world": [
+      288.58,
+      -383.55
+     ],
+     "img": [
+      1043.7,
+      1122.0
+     ],
+     "group": "",
+     "height": 0.31
+    },
+    {
+     "kind": "altar",
+     "name": "Tide Pearl Altar",
+     "room": 8,
+     "world": [
+      323.97,
+      -452.49
+     ],
+     "img": [
+      1205.7,
+      1444.8
+     ],
+     "group": "",
+     "height": 9.19
+    },
+    {
+     "kind": "altar",
+     "name": "Tide Pearl Altar",
+     "room": 9,
+     "world": [
+      107.5,
+      -401.5
+     ],
+     "img": [
+      214.3,
+      1206.1
+     ],
+     "group": "",
+     "height": 0.22
+    },
+    {
+     "kind": "altar",
+     "name": "Tide Pearl Altar",
+     "room": 10,
+     "world": [
+      241.96,
+      -388.66
+     ],
+     "img": [
+      830.1,
+      1146.0
+     ],
+     "group": "",
+     "height": 0.79
+    },
+    {
+     "kind": "altar",
+     "name": "Tide Pearl Altar",
+     "room": 11,
+     "world": [
+      179.55,
+      -423.92
+     ],
+     "img": [
+      544.3,
+      1311.0
+     ],
+     "group": "",
+     "height": 1.15
+    },
+    {
+     "kind": "altar",
+     "name": "Tide Pearl Altar",
+     "room": 12,
+     "world": [
+      236.71,
+      -252.09
+     ],
+     "img": [
+      806.1,
+      506.6
+     ],
+     "group": "",
+     "height": 0.4
     }
    ]
   },
@@ -150990,6 +151785,156 @@
      "group": "",
      "height": 2.43,
      "underwater": false
+    },
+    {
+     "kind": "altar",
+     "name": "Tide Pearl Altar",
+     "room": 7,
+     "world": [
+      277.91,
+      -348.71
+     ],
+     "img": [
+      774.9,
+      1586.4
+     ],
+     "group": "",
+     "height": 0.4
+    },
+    {
+     "kind": "altar",
+     "name": "Tide Pearl Altar",
+     "room": 10,
+     "world": [
+      410.5,
+      -218.5
+     ],
+     "img": [
+      1486.8,
+      887.3
+     ],
+     "group": "",
+     "height": 0.22
+    },
+    {
+     "kind": "altar",
+     "name": "Tide Pearl Altar",
+     "room": 16,
+     "world": [
+      296.04,
+      -311.34
+     ],
+     "img": [
+      872.2,
+      1385.7
+     ],
+     "group": "",
+     "height": 0.79
+    },
+    {
+     "kind": "altar",
+     "name": "Tide Pearl Altar",
+     "room": 19,
+     "world": [
+      373.76,
+      -291.19
+     ],
+     "img": [
+      1289.5,
+      1277.5
+     ],
+     "group": "",
+     "height": 0.21
+    },
+    {
+     "kind": "altar",
+     "name": "Tide Pearl Altar",
+     "room": 28,
+     "world": [
+      355.97,
+      -182.49
+     ],
+     "img": [
+      1194.0,
+      694.0
+     ],
+     "group": "",
+     "height": 9.19
+    },
+    {
+     "kind": "altar",
+     "name": "Tide Pearl Altar",
+     "room": 29,
+     "world": [
+      256.04,
+      -211.34
+     ],
+     "img": [
+      657.4,
+      848.8
+     ],
+     "group": "",
+     "height": 0.79
+    },
+    {
+     "kind": "altar",
+     "name": "Tide Pearl Altar",
+     "room": 32,
+     "world": [
+      386.45,
+      -150.58
+     ],
+     "img": [
+      1357.6,
+      522.6
+     ],
+     "group": "",
+     "height": 0.31
+    },
+    {
+     "kind": "altar",
+     "name": "Tide Pearl Altar",
+     "room": 108,
+     "world": [
+      197.51,
+      -215.97
+     ],
+     "img": [
+      343.2,
+      873.7
+     ],
+     "group": "",
+     "height": 9.19
+    },
+    {
+     "kind": "altar",
+     "name": "Tide Pearl Altar",
+     "room": 111,
+     "world": [
+      279.42,
+      -136.45
+     ],
+     "img": [
+      783.0,
+      446.8
+     ],
+     "group": "",
+     "height": 0.31
+    },
+    {
+     "kind": "altar",
+     "name": "Tide Pearl Altar",
+     "room": 151,
+     "world": [
+      314.76,
+      -206.72
+     ],
+     "img": [
+      972.7,
+      824.0
+     ],
+     "group": "",
+     "height": 0.25
     }
    ]
   },
@@ -156249,6 +157194,156 @@
      "group": "",
      "height": 2.43,
      "underwater": false
+    },
+    {
+     "kind": "altar",
+     "name": "Tide Pearl Altar",
+     "room": 7,
+     "world": [
+      277.91,
+      -348.71
+     ],
+     "img": [
+      831.9,
+      1637.1
+     ],
+     "group": "",
+     "height": 0.4
+    },
+    {
+     "kind": "altar",
+     "name": "Tide Pearl Altar",
+     "room": 10,
+     "world": [
+      209.5,
+      -231.5
+     ],
+     "img": [
+      444.9,
+      975.7
+     ],
+     "group": "",
+     "height": 0.22
+    },
+    {
+     "kind": "altar",
+     "name": "Tide Pearl Altar",
+     "room": 16,
+     "world": [
+      296.04,
+      -311.34
+     ],
+     "img": [
+      934.4,
+      1426.2
+     ],
+     "group": "",
+     "height": 0.79
+    },
+    {
+     "kind": "altar",
+     "name": "Tide Pearl Altar",
+     "room": 19,
+     "world": [
+      373.76,
+      -291.19
+     ],
+     "img": [
+      1374.0,
+      1312.5
+     ],
+     "group": "",
+     "height": 0.21
+    },
+    {
+     "kind": "altar",
+     "name": "Tide Pearl Altar",
+     "room": 28,
+     "world": [
+      355.97,
+      -182.49
+     ],
+     "img": [
+      1273.4,
+      699.2
+     ],
+     "group": "",
+     "height": 9.19
+    },
+    {
+     "kind": "altar",
+     "name": "Tide Pearl Altar",
+     "room": 29,
+     "world": [
+      256.04,
+      -211.34
+     ],
+     "img": [
+      708.2,
+      862.0
+     ],
+     "group": "",
+     "height": 0.79
+    },
+    {
+     "kind": "altar",
+     "name": "Tide Pearl Altar",
+     "room": 32,
+     "world": [
+      230.58,
+      -353.55
+     ],
+     "img": [
+      564.2,
+      1664.4
+     ],
+     "group": "",
+     "height": 0.31
+    },
+    {
+     "kind": "altar",
+     "name": "Tide Pearl Altar",
+     "room": 108,
+     "world": [
+      387.51,
+      -315.97
+     ],
+     "img": [
+      1451.8,
+      1452.3
+     ],
+     "group": "",
+     "height": 9.19
+    },
+    {
+     "kind": "altar",
+     "name": "Tide Pearl Altar",
+     "room": 111,
+     "world": [
+      279.42,
+      -136.45
+     ],
+     "img": [
+      840.4,
+      439.4
+     ],
+     "group": "",
+     "height": 0.31
+    },
+    {
+     "kind": "altar",
+     "name": "Tide Pearl Altar",
+     "room": 151,
+     "world": [
+      314.76,
+      -206.72
+     ],
+     "img": [
+      1040.3,
+      835.9
+     ],
+     "group": "",
+     "height": 0.25
     }
    ]
   },
@@ -161056,6 +162151,156 @@
      "group": "",
      "height": 2.43,
      "underwater": false
+    },
+    {
+     "kind": "altar",
+     "name": "Tide Pearl Altar",
+     "room": 7,
+     "world": [
+      277.91,
+      -348.71
+     ],
+     "img": [
+      871.3,
+      1750.5
+     ],
+     "group": "",
+     "height": 0.4
+    },
+    {
+     "kind": "altar",
+     "name": "Tide Pearl Altar",
+     "room": 10,
+     "world": [
+      360.5,
+      -178.5
+     ],
+     "img": [
+      1332.5,
+      801.6
+     ],
+     "group": "",
+     "height": 0.22
+    },
+    {
+     "kind": "altar",
+     "name": "Tide Pearl Altar",
+     "room": 16,
+     "world": [
+      278.66,
+      -126.04
+     ],
+     "img": [
+      875.5,
+      509.2
+     ],
+     "group": "",
+     "height": 0.79
+    },
+    {
+     "kind": "altar",
+     "name": "Tide Pearl Altar",
+     "room": 19,
+     "world": [
+      373.76,
+      -291.19
+     ],
+     "img": [
+      1406.5,
+      1429.8
+     ],
+     "group": "",
+     "height": 0.21
+    },
+    {
+     "kind": "altar",
+     "name": "Tide Pearl Altar",
+     "room": 29,
+     "world": [
+      256.04,
+      -211.34
+     ],
+     "img": [
+      749.2,
+      984.7
+     ],
+     "group": "",
+     "height": 0.79
+    },
+    {
+     "kind": "altar",
+     "name": "Tide Pearl Altar",
+     "room": 32,
+     "world": [
+      386.45,
+      -200.58
+     ],
+     "img": [
+      1477.4,
+      924.7
+     ],
+     "group": "",
+     "height": 0.31
+    },
+    {
+     "kind": "altar",
+     "name": "Tide Pearl Altar",
+     "room": 37,
+     "world": [
+      228.81,
+      -283.76
+     ],
+     "img": [
+      597.1,
+      1388.4
+     ],
+     "group": "",
+     "height": 0.21
+    },
+    {
+     "kind": "altar",
+     "name": "Tide Pearl Altar",
+     "room": 108,
+     "world": [
+      197.51,
+      -215.97
+     ],
+     "img": [
+      422.4,
+      1010.5
+     ],
+     "group": "",
+     "height": 9.19
+    },
+    {
+     "kind": "altar",
+     "name": "Tide Pearl Altar",
+     "room": 111,
+     "world": [
+      230.58,
+      -153.55
+     ],
+     "img": [
+      607.0,
+      662.5
+     ],
+     "group": "",
+     "height": 0.31
+    },
+    {
+     "kind": "altar",
+     "name": "Tide Pearl Altar",
+     "room": 151,
+     "world": [
+      285.24,
+      -83.28
+     ],
+     "img": [
+      912.3,
+      270.8
+     ],
+     "group": "",
+     "height": 0.25
     }
    ]
   },
@@ -166282,6 +167527,186 @@
      "group": "",
      "height": 2.43,
      "underwater": false
+    },
+    {
+     "kind": "altar",
+     "name": "Tide Pearl Altar",
+     "room": 7,
+     "world": [
+      305.24,
+      -113.28
+     ],
+     "img": [
+      973.4,
+      386.7
+     ],
+     "group": "",
+     "height": 0.25
+    },
+    {
+     "kind": "altar",
+     "name": "Tide Pearl Altar",
+     "room": 12,
+     "world": [
+      431.29,
+      -357.91
+     ],
+     "img": [
+      1660.0,
+      1723.0
+     ],
+     "group": "",
+     "height": 0.4
+    },
+    {
+     "kind": "altar",
+     "name": "Tide Pearl Altar",
+     "room": 15,
+     "world": [
+      416.45,
+      -220.58
+     ],
+     "img": [
+      1579.2,
+      972.8
+     ],
+     "group": "",
+     "height": 0.31
+    },
+    {
+     "kind": "altar",
+     "name": "Tide Pearl Altar",
+     "room": 16,
+     "world": [
+      246.04,
+      -151.34
+     ],
+     "img": [
+      650.9,
+      594.6
+     ],
+     "group": "",
+     "height": 0.79
+    },
+    {
+     "kind": "altar",
+     "name": "Tide Pearl Altar",
+     "room": 19,
+     "world": [
+      263.76,
+      -291.19
+     ],
+     "img": [
+      747.5,
+      1358.5
+     ],
+     "group": "",
+     "height": 0.21
+    },
+    {
+     "kind": "altar",
+     "name": "Tide Pearl Altar",
+     "room": 32,
+     "world": [
+      169.42,
+      -226.45
+     ],
+     "img": [
+      233.6,
+      1004.9
+     ],
+     "group": "",
+     "height": 0.31
+    },
+    {
+     "kind": "altar",
+     "name": "Tide Pearl Altar",
+     "room": 37,
+     "world": [
+      398.81,
+      -293.76
+     ],
+     "img": [
+      1483.1,
+      1372.6
+     ],
+     "group": "",
+     "height": 0.21
+    },
+    {
+     "kind": "altar",
+     "name": "Tide Pearl Altar",
+     "room": 38,
+     "world": [
+      178.5,
+      -199.5
+     ],
+     "img": [
+      283.0,
+      857.7
+     ],
+     "group": "",
+     "height": 0.22
+    },
+    {
+     "kind": "altar",
+     "name": "Tide Pearl Altar",
+     "room": 39,
+     "world": [
+      265.97,
+      -212.49
+     ],
+     "img": [
+      759.5,
+      928.6
+     ],
+     "group": "",
+     "height": 9.19
+    },
+    {
+     "kind": "altar",
+     "name": "Tide Pearl Altar",
+     "room": 65,
+     "world": [
+      348.66,
+      -156.04
+     ],
+     "img": [
+      1209.9,
+      620.3
+     ],
+     "group": "",
+     "height": 0.79
+    },
+    {
+     "kind": "altar",
+     "name": "Tide Pearl Altar",
+     "room": 108,
+     "world": [
+      197.51,
+      -215.97
+     ],
+     "img": [
+      386.6,
+      947.7
+     ],
+     "group": "",
+     "height": 9.19
+    },
+    {
+     "kind": "altar",
+     "name": "Tide Pearl Altar",
+     "room": 111,
+     "world": [
+      210.58,
+      -143.55
+     ],
+     "img": [
+      457.8,
+      552.1
+     ],
+     "group": "",
+     "height": 0.31
     }
    ]
   },

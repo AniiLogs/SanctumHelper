@@ -53,7 +53,7 @@ fn every_style_draws() {
         eprintln!("corner map frame: {:.1} ms", t.elapsed().as_secs_f64() * 1000.0 / 20.0);
         if std::env::var_os("OVERLAY_PROFILE").is_some() {
             let mut bare = s.clone();
-            for k in ["doors", "key", "challenge", "pile", "pot", "mound", "simple", "exquisite", "luxurious", "legendary", "nest", "lucky"] {
+            for k in ["doors", "key", "challenge", "pile", "pot", "mound", "simple", "exquisite", "luxurious", "legendary", "nest", "lucky", "altar"] {
                 bare.layers.insert(k.into(), false);
             }
             let t = std::time::Instant::now();
@@ -247,6 +247,44 @@ fn a_possible_lucky_pouchwisp_is_drawn_by_the_difficulty() {
     let wet = db.by_number(71).unwrap().markers.iter().filter(|m| m.kind == "lucky").position(|m| m.underwater).expect("Layout 71's spot under water");
     assert!(got[wet].2 > bare[wet].2 + 40 && got[wet].1 <= bare[wet].1 + 10, "the spot under water: {:?} against {:?}", got[wet], bare[wet]);
     assert!(got.iter().zip(&bare).enumerate().filter(|(i, _)| *i != wet).all(|(_, (g, b))| g.1 > b.1 + 40), "the others are rose: {got:?} against {bare:?}");
+}
+
+/// The Tide Pearl Altars are drawn with their icon on a layer of their own, on unless the player turns it off. Set
+/// OVERLAY_SHOTS=<folder> to keep the pictures.
+#[test]
+fn the_tide_pearl_altars_are_drawn_on_their_own_layer() {
+    let assets = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../app/SanctumHelper/Assets");
+    if !assets.exists() {
+        eprintln!("skipped: reference/ not cloned");
+        return;
+    }
+    let db = Arc::new(LayoutDb::load(&assets).unwrap());
+    let l = db.by_number(71).unwrap();
+    let pose = MapPose { layout: 71, scale: 0.5, tx: 100.0, ty: 20.0, inliers: 100, rotation: 0.0 };
+    let f = OverlayFrame { client: (0, 0, 1920, 1080), visible: true, layout: Some(71), pose: Some(pose.clone()), ..Default::default() };
+    let mut view = OverlayView::new(db.clone());
+    let mut look = |s: &Settings, name: &str| {
+        let mut cv = Canvas::new(1920, 1080).unwrap();
+        view.render(&mut cv, s, &f, None, None, None);
+        let pix = cv.finish();
+        if let Some(dir) = std::env::var_os("OVERLAY_SHOTS").map(PathBuf::from) {
+            std::fs::create_dir_all(&dir).unwrap();
+            pix.save_png(dir.join(format!("Altars-71-{name}.png"))).unwrap();
+        }
+        pix
+    };
+    let on = Settings::default();
+    assert!(on.layer("altar"));
+    let mut off = on.clone();
+    off.layers.insert("altar".into(), false);
+    let (with, without) = (look(&on, "on"), look(&off, "off"));
+    let altars: Vec<_> = l.markers.iter().filter(|m| m.kind == "altar").collect();
+    assert_eq!(altars.len(), 9);
+    for m in altars {
+        let (x, y) = ((m.img[0] * pose.scale + pose.tx) as i64, (m.img[1] * pose.scale + pose.ty) as i64);
+        let changed = (-12..=12).flat_map(|dy| (-12..=12).map(move |dx| (x + dx, y + dy))).filter(|(x, y)| with.pixel(*x as u32, *y as u32) != without.pixel(*x as u32, *y as u32)).count();
+        assert!(changed > 200, "the altar of room {}: {changed} of 625 px differ with its layer on", m.room);
+    }
 }
 
 /// What such a spot is called: by the game's own name for the Aniimo (the name the layouts hold, where the game's

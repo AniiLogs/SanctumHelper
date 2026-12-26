@@ -3,10 +3,10 @@
 //! from above, staying a few seconds and sliding off to the right. Port of `SharedNotices.cs` and `ToastWindow.cs`.
 
 use crate::overlay::canvas::{Canvas, Fill, Pen, Rgba, rounded_rect};
+use crate::overlay::pane::Pane;
 use crate::overlay::text;
 use crate::settings::Settings;
 use crate::{own_overlays, shared_capture, vision};
-use alogs_capture::layered::Layered;
 use std::collections::VecDeque;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU32, Ordering};
@@ -112,19 +112,18 @@ struct Hint {
 /// while it's wanted (`set_hint`).
 pub struct Toasts {
     settings: Arc<RwLock<Settings>>,
-    win: Option<Layered>,
+    win: Option<Pane>,
     queue: VecDeque<(String, Rgba)>,
     current: Option<(String, Rgba, Instant)>,
     hint: Option<Hint>,
     last_client: Rect,
-    excluded: Option<bool>,
     /// The window is up (its spot given to own_overlays).
     up: bool,
 }
 
 impl Toasts {
     pub fn new(settings: Arc<RwLock<Settings>>) -> Toasts {
-        Toasts { settings, win: None, queue: VecDeque::new(), current: None, hint: None, last_client: (0, 0, 0, 0), excluded: None, up: false }
+        Toasts { settings, win: None, queue: VecDeque::new(), current: None, hint: None, last_client: (0, 0, 0, 0), up: false }
     }
 
     /// A notice: to the meter if it takes it, else queued here over the game window (client area). None with
@@ -170,14 +169,11 @@ impl Toasts {
         self.hint.as_ref().is_some_and(|h| h.leaving.is_none())
     }
 
-    fn apply_capture_mode(&mut self, showing: bool) {
-        let Some(w) = &self.win else { return };
+    fn apply_capture_mode(&mut self) {
+        let Some(w) = &mut self.win else { return };
         let exclude = !self.settings.read().unwrap().recordable_overlay || shared_capture::clean_now();
-        own_overlays::in_capture("toast", w.hwnd, showing && !exclude);
-        if self.excluded != Some(exclude) {
-            self.excluded = Some(exclude);
-            w.hide_from_capture(exclude);
-        }
+        // (drawn anew at every look: it is in the other window with the next)
+        w.keep_out(exclude);
     }
 
     fn hint_height(h: &Hint) -> f64 {
@@ -226,18 +222,14 @@ impl Toasts {
             if self.queue.is_empty() && self.up {
                 self.up = false;
                 own_overlays::set("toast", None);
-                if let Some(w) = &self.win {
-                    own_overlays::in_capture("toast", w.hwnd, false);
+                if let Some(w) = &mut self.win {
                     w.park();
                 }
             }
             return;
         }
         if self.win.is_none() {
-            self.win = Layered::new();
-            if let Some(w) = &self.win {
-                w.click_through(true);
-            }
+            self.win = Pane::new("toast");
         }
         let c = self.last_client;
         let ui = vision::ui_scale(c.2.max(1) as usize, c.3.max(1) as usize);
@@ -246,7 +238,7 @@ impl Toasts {
         let spot = (c.0 + c.2 - w, c.1, w, h);
         own_overlays::set("toast", Some(spot));
         self.up = true;
-        self.apply_capture_mode(true);
+        self.apply_capture_mode();
         own_overlays::tick();
         let Some(mut cv) = Canvas::new(spot.2 as u32, spot.3 as u32) else { return };
         cv.push_scale(ui, ui);
@@ -268,9 +260,9 @@ impl Toasts {
             card(&mut cv, x0 + dx, y + dy, *hh, *accent, lines, HINT_SIZE, HINT_LINE);
         }
         cv.pop_transform();
-        let pix = cv.finish();
-        if let Some(w) = &self.win {
-            w.show_premultiplied(pix.data(), spot.2, spot.3, spot.0, spot.1);
+        let (pix, drawn) = cv.finish_part();
+        if let Some(w) = &mut self.win {
+            w.show(pix.data(), drawn, spot);
         }
     }
 }

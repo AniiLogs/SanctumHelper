@@ -48,6 +48,8 @@ const WATER: Rgba = Rgba::rgb(0x4F, 0xC3, 0xF7);
 const BOSS: Rgba = Rgba::rgb(0xFF, 0x7A, 0x6B);
 /// Where a Lucky Pouchwisp can appear (the rose of the Aniimo itself).
 const LUCKY: Rgba = Rgba::rgb(0xFF, 0x9A, 0xC8);
+/// A Tide Pearl Altar's name (paler than WATER, which says that something is under water).
+const TIDE: Rgba = Rgba::rgb(0xA8, 0xEC, 0xFF);
 
 /// The on-screen map styles, in the order the settings list them: (value, name, description).
 pub const MINI_MAP_STYLES: [(&str, &str, &str); 6] = [
@@ -1339,6 +1341,14 @@ impl OverlayView {
         // (a difficulty this Sanctum is in no pool of is a reading left from an earlier run: as good as none)
         let difficulty = l.marks_difficulty(difficulty);
         let icon = 36.0 * ms;
+        // (the Tide Pearl Altars' names, under everything else: there are up to twelve of them, and a nest's name or the
+        // challenge room's stays whole; their icons come after the loot)
+        if labels && s.layer("altar") {
+            for m in l.markers.iter().filter(|m| m.kind == "altar") {
+                let q = p(&m.img);
+                self.label(cv, &lang::term("TidePearlAltar", Some(&m.name)), (q.0, q.1 + icon * 0.55), TIDE, 11.0 * ms, false);
+            }
+        }
         if s.layer("key") {
             for r in l.key_rooms() {
                 let kc = key_color(r);
@@ -1419,6 +1429,14 @@ impl OverlayView {
                     "simple" => self.icon(cv, "chest_white", q, icon * 0.52, 1.0),
                     _ => self.icon(cv, "chest", q, icon * 0.45, 0.85),
                 }
+            }
+        }
+        // The Tide Pearl Altars (Sanctums 71 to 80): each a fixed object of its room. The game has no picture of one for
+        // a map: the icon is aniilogs.app's own drawing. Under the spots that are only possible, whose rings are wider.
+        if s.layer("altar") {
+            for m in l.markers.iter().filter(|m| m.kind == "altar") {
+                let q = p(&m.img);
+                self.icon(cv, "altar", q, icon, 1.0);
             }
         }
         // Where a Lucky Pouchwisp can appear (the game's update of 24 Dec 2026: in rooms of the Crystal Cavern, Sanctums
@@ -1507,7 +1525,7 @@ impl OverlayView {
     }
 
     /// An icon centred on c, fitted into a size x size box; icons without their own backing sit on a dark disc (the
-    /// doors' and the key's have one; the Lucky Pouchwisp's face has its dashed ring).
+    /// doors', the key's and the altar's have one; the Lucky Pouchwisp's face has its dashed ring).
     fn icon(&mut self, cv: &mut Canvas, name: &str, c: P2, size: f64, opacity: f64) {
         if !cv.near_view(c.0, c.1, size) {
             return;
@@ -1518,7 +1536,7 @@ impl OverlayView {
         }
         let mut size = size;
         // (the Lucky Pouchwisp's face fills the ring it is drawn in)
-        if !name.starts_with("door_") && name != "key" && name != "lucky" {
+        if !name.starts_with("door_") && name != "key" && name != "lucky" && name != "altar" {
             // (faded by its colours' alpha rather than a layer of its own: a whole-canvas layer per faded loot mark
             // was most of a frame)
             let fade = |c: Rgba| c.with_alpha((f64::from(c.3) * opacity).round() as u8);

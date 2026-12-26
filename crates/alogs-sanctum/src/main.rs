@@ -150,7 +150,7 @@ fn main() {
         let s = settings.read().unwrap();
         log::write(&format!(
             "start v{} (Rust), {} layouts, key {}, difficulty {}, language {} (game {})",
-            env!("CARGO_PKG_VERSION"),
+            alogs_sanctum::VERSION,
             db.layouts.len(),
             alogs_sanctum::input::key_name(s.hold_key as i32),
             s.difficulty,

@@ -53,7 +53,7 @@ fn where_a_drawing_goes() {
     });
     println!("  (pictures of the map around the player made so far: {})", view.around_made);
     let mut bare = s.clone();
-    for k in ["doors", "key", "challenge", "pile", "pot", "mound", "simple", "exquisite", "luxurious", "legendary", "nest", "portal", "lucky"] {
+    for k in ["doors", "key", "challenge", "pile", "pot", "mound", "simple", "exquisite", "luxurious", "legendary", "nest", "portal", "lucky", "altar"] {
         bare.layers.insert(k.into(), false);
     }
     time("without the markers", &mut |k| {
