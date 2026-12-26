@@ -5,6 +5,7 @@
 //! Animate (Dev switches off). Runs on the thread that calls `tick` (it pumps the window's messages).
 
 use super::canvas::Canvas;
+use super::pane::Pane;
 use super::placing::{Did, End, IDLE, Placing, Pointer};
 use super::view::{self, OverlayView};
 use crate::capture::magnifier;
@@ -14,7 +15,7 @@ use crate::layout_db::LayoutDb;
 use crate::settings::Settings;
 use crate::vision::{self, P2};
 use crate::{own_overlays, shared_capture};
-use alogs_capture::layered::{self, Layered, Mouse};
+use alogs_capture::layered::{self, Mouse};
 use std::sync::{Arc, RwLock};
 use std::time::{Duration, Instant};
 
@@ -112,19 +113,20 @@ fn keep_the_mouse(_: usize) {}
 fn set_pointer(_: usize, _: Pointer, _: bool) {}
 
 pub struct OverlayWindow {
-    win: Layered,
+    win: Pane,
     pub view: OverlayView,
     settings: Arc<RwLock<Settings>>,
     live: Option<OverlayFrame>,
     /// Where the window is (screen px), and what it last drew there.
     want: Rect,
+    /// The game's picture on the screen, as of the last frame.
+    client: Rect,
     dirty: bool,
     hidden_drawn: bool,
     parked: bool,
     /// Where the window was when the picture now on screen was sent.
     drawn_for: Option<Rect>,
     force_exclude: bool,
-    excluded: Option<bool>,
     over_game: bool,
     shown: bool,
     placement: Option<Placing>,
@@ -143,20 +145,19 @@ pub struct OverlayWindow {
 
 impl OverlayWindow {
     pub fn new(db: Arc<LayoutDb>, settings: Arc<RwLock<Settings>>) -> Option<OverlayWindow> {
-        let win = Layered::new()?;
-        win.click_through(true);
+        let win = Pane::new("map")?;
         let mut w = OverlayWindow {
             win,
             view: OverlayView::new(db),
             settings,
             live: None,
             want: (0, 0, 0, 0),
+            client: (0, 0, 0, 0),
             dirty: false,
             hidden_drawn: true,
             parked: true,
             drawn_for: None,
             force_exclude: false,
-            excluded: None,
             over_game: false,
             shown: false,
             placement: None,
@@ -175,7 +176,7 @@ impl OverlayWindow {
     }
 
     pub fn hwnd(&self) -> usize {
-        self.win.hwnd
+        self.win.layered.hwnd
     }
 
     pub fn is_placing(&self) -> bool {
@@ -185,21 +186,21 @@ impl OverlayWindow {
     /// In screenshots and recordings unless the player hid overlays from them; its spot is shared so the meter and
     /// the app cover it, and where it is over what we read we read under it (magnifier). Only where the magnifier
     /// gives nothing does a map over what's read stay out of screen captures. Every overlay steps out while the
-    /// meter takes a proof.
+    /// meter takes a proof; and a map over the game's pickups does while the plug-in Pickup Feed reads those in copies
+    /// of the screen.
     pub fn apply_capture_mode(&mut self, screen_fallback: bool) {
         self.force_exclude |= screen_fallback;
         let s = self.settings.read().unwrap();
         let screen_copy = self.force_exclude || (shared_capture::in_use() && shared_capture::screen_copy());
         let exclude = !s.recordable_overlay
             || shared_capture::clean_now()
+            || (screen_copy && self.shown && own_overlays::over_pickups(self.want, self.client) && own_overlays::pickup_feed_runs())
             || (magnifier::failed() && (self.force_exclude || s.mini_map_corner == "OverGame" || (self.over_game && screen_copy)));
         drop(s);
-        own_overlays::in_capture("map", self.win.hwnd, self.shown && !exclude);
-        if self.excluded == Some(exclude) {
-            return;
+        if self.win.keep_out(exclude) {
+            // (the picture goes to the other window: drawn anew at the next look, whether or not it changed)
+            (self.drawn_for, self.dirty) = (None, true);
         }
-        self.excluded = Some(exclude);
-        self.win.hide_from_capture(exclude);
     }
 
     /// A new frame from the engine.
@@ -250,9 +251,10 @@ impl OverlayWindow {
         self.view.offset = offset;
         self.over_game = f.visible && want == f.client;
         self.shown = f.visible && want.2 > 0;
+        self.client = f.client;
         own_overlays::set("map", if self.shown { Some(want) } else { None });
-        self.apply_capture_mode(false);
         self.want = want;
+        self.apply_capture_mode(false);
         // hidden now and already drawn hidden: nothing to redraw
         if !f.visible && self.hidden_drawn {
             return;
@@ -367,7 +369,7 @@ impl OverlayWindow {
         let (pix, drawn) = cv.finish_part();
         // the very picture that is on screen already (the map has not moved a pixel, nothing has turned): left there
         if !self.view.unchanged {
-            self.win.show_premultiplied(pix.data(), want.2, want.3, want.0, want.1);
+            self.win.show(pix.data(), drawn, want);
             self.drawn_for = Some(want);
             self.parked = false;
             // for the perf line: how many times the map was drawn, and how long one drawing took
@@ -389,7 +391,7 @@ impl OverlayWindow {
         self.view.placement_client = area;
         // (what the mouse still did as placing last ended is not for this time)
         layered::take_events();
-        self.win.click_through(false);
+        self.win.take_mouse(true);
         self.view.placing = true;
         self.placement = Some(Placing::new(&self.settings.read().unwrap(), crate::input::key_held(0x0D), crate::input::key_held(0x1B)));
         if self.live.is_none() {
@@ -416,7 +418,7 @@ impl OverlayWindow {
         }
         self.view.placing = false;
         self.point(Pointer::Plain);
-        self.win.click_through(true);
+        self.win.take_mouse(false);
         self.hidden_drawn = false;
         if let Some(l) = self.live.clone() {
             self.apply(l);
@@ -429,7 +431,7 @@ impl OverlayWindow {
 
     fn placement_input(&mut self) {
         let Some(pl) = self.placement.as_mut() else { return };
-        let (hwnd, c) = (self.win.hwnd, self.view.placement_client);
+        let (hwnd, c) = (self.win.layered.hwnd, self.view.placement_client);
         let on = |x: i32, y: i32| (f64::from(x - c.0), f64::from(y - c.1));
         let (at, button) = mouse_now();
         let did = Did {
@@ -461,7 +463,7 @@ impl OverlayWindow {
     fn point(&mut self, looks: Pointer) {
         if looks != self.pointer {
             self.pointer = looks;
-            set_pointer(self.win.hwnd, looks, true);
+            set_pointer(self.win.layered.hwnd, looks, true);
         }
     }
 }
@@ -469,6 +471,7 @@ impl OverlayWindow {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use alogs_capture::layered::Layered;
 
     #[test]
     fn turning_takes_the_short_way() {
@@ -533,5 +536,51 @@ mod tests {
         assert!(redraw_now(false, false, Duration::ZERO));
         assert!(!redraw_now(false, true, Duration::from_millis(16)));
         assert!(redraw_now(false, true, Duration::from_millis(32)));
+    }
+
+    /// By hand (a corner map at the top left of the screen for ten seconds; ALOGS_SANCTUM_ASSETS): the switch for
+    /// screenshots and recordings takes the map out of copies of the screen and puts it back, while the player stands
+    /// still and the map has nothing new to draw; and it is out of them again after a while hidden.
+    #[test]
+    #[ignore]
+    fn the_map_leaves_copies_and_comes_back_by_hand() {
+        let Ok(dir) = std::env::var("ALOGS_SANCTUM_ASSETS") else { return };
+        let db = Arc::new(LayoutDb::load(std::path::Path::new(&dir)).unwrap());
+        let me = db.by_number(71).unwrap().orange().map(|o| (o.img[0] + 60.0, o.img[1] + 40.0)).unwrap();
+        let settings = Arc::new(RwLock::new(Settings { mini_map_mode: "Corner".into(), mini_map_x: Some(0.1), mini_map_y: Some(0.2), ..Default::default() }));
+        let mut w = OverlayWindow::new(db, settings.clone()).unwrap();
+        let frame = |visible| OverlayFrame { client: (0, 0, 1920, 1080), visible, layout: Some(71), player: Some(me), player_fresh: true, mini: true, heading: Some(40.0), ..Default::default() };
+        let run = |w: &mut OverlayWindow, f: OverlayFrame| {
+            for _ in 0..20 {
+                w.apply(f.clone());
+                w.tick(HeadingOut::default());
+                std::thread::sleep(Duration::from_millis(16));
+            }
+        };
+        run(&mut w, frame(false));
+        run(&mut w, frame(true));
+        let at = w.want;
+        // how much of a copy of the screen is the map: against one taken right after without it (other things on the
+        // screen may move: the least of three)
+        let shows = |w: &mut OverlayWindow, back: OverlayFrame| {
+            let share = |w: &mut OverlayWindow| {
+                let with = crate::capture::grab_screen(at);
+                w.win.park();
+                w.parked = true;
+                std::thread::sleep(Duration::from_millis(60));
+                let bare = crate::capture::grab_screen(at);
+                run(w, back.clone());
+                with.data.iter().zip(&bare.data).filter(|(a, b)| a.abs_diff(**b) > 12).count() * 100 / with.data.len()
+            };
+            (0..3).map(|_| share(w)).min().unwrap()
+        };
+        for (recordable, visible) in [(true, true), (false, true), (true, true), (false, true), (false, false), (false, true), (true, true)] {
+            settings.write().unwrap().recordable_overlay = recordable;
+            run(&mut w, frame(visible));
+            let share = shows(&mut w, frame(visible));
+            println!("recordable {recordable}, shown {visible}: {share} %, kept out: {}", w.win.is_out());
+            assert_eq!(share > 15, recordable && visible);
+            assert_eq!(w.win.is_out(), !recordable);
+        }
     }
 }

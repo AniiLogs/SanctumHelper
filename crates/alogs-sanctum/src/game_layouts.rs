@@ -30,6 +30,8 @@ const UNDERWATER: i64 = 1;
 /// x and z) two of a room's spawners of it still are one spot on the map.
 const LUCKY_POUCHWISP: i64 = 11063300050;
 const LUCKY_NEAR: f64 = 3.0;
+/// The Tide Pearl Altar (`puppet_data`), an object of nine of the Crystal Cavern's room templates.
+const TIDE_PEARL_ALTAR: i64 = 710050;
 /// The island around the Lost Sanctums in team mode: its scene, the puppets that are an Egg Boat, and what the game's
 /// own marks on its map are here (map_mark_resource_data).
 pub const ISLAND: i64 = 3005;
@@ -158,6 +160,8 @@ pub struct Tables {
     item_groups: Value,
     /// The Lucky Pouchwisp's `puppet_data` row's name (a text id).
     lucky_name: Value,
+    /// The Tide Pearl Altar's, likewise.
+    altar_name: Value,
     key_doors: HashMap<i64, String>,
     bosses: HashSet<i64>,
     text: Option<GameText>,
@@ -189,7 +193,8 @@ impl Tables {
         let bosses = puppets
             .as_dict()
             .map_or(HashSet::new(), |d| d.iter().filter(|(_, r)| r.get("monsterType").as_i64() == Some(BOSS_MONSTER_TYPE)).map(|(k, _)| int(k)).collect());
-        let lucky_name = row(&puppets, LUCKY_POUCHWISP).map_or(Value::None, |r| r.get("name").clone());
+        let name_of = |id: i64| row(&puppets, id).map_or(Value::None, |r| r.get("name").clone());
+        let (lucky_name, altar_name) = (name_of(LUCKY_POUCHWISP), name_of(TIDE_PEARL_ALTAR));
         Ok(Tables {
             scene_data: table("scene_data")?,
             sandboxes: table("Scene.10000.scene_sandbox_data")?,
@@ -199,6 +204,7 @@ impl Tables {
             // (a game without the table has no such spawners: no spots)
             item_groups: table("spawner_item_group_data").unwrap_or(Value::None),
             lucky_name,
+            altar_name,
             key_doors,
             bosses,
             text,
@@ -288,6 +294,15 @@ impl Tables {
                 let p = xyz(sb.get("position"));
                 Some((kind, p[0], p[1], p[2], sb.get("sandBoxTag").as_i64() == Some(UNDERWATER)))
             })
+            .collect()
+    }
+
+    /// The places in the room (x, y, z) of the Tide Pearl Altars its sandboxes hold.
+    fn altars(&self, sandbox_ids: &[i64]) -> Vec<[f64; 3]> {
+        let boxes = sandbox_ids.iter().filter_map(|sid| row(&self.sandboxes, *sid));
+        boxes.flat_map(|sb| self.spawned(sb))
+            .filter(|e| e.get("subType").as_str() == Some("Puppet") && int(e.get("idInType")) == TIDE_PEARL_ALTAR)
+            .map(|e| xyz(e.get("position")))
             .collect()
     }
 
@@ -383,7 +398,8 @@ impl Tables {
         let to_img = |x: f64, z: f64| json!([round(ox + x * sx, 1), round(oy - z * sz, 1)]);
         let difficulties: Vec<&str> = DIFFICULTIES.iter().map(|d| d.1).filter(|d| self.pools.get(d).is_some_and(|p| p.contains(&scene))).collect();
         let lucky_name = self.english(&self.lucky_name).unwrap_or_else(|| "Lucky Pouchwisp".to_string());
-        let (mut rooms, mut markers, mut portals, mut lucky): (Vec<J>, Vec<J>, Vec<J>, Vec<J>) = (vec![], vec![], vec![], vec![]);
+        let altar_name = self.english(&self.altar_name).unwrap_or_else(|| "Tide Pearl Altar".to_string());
+        let (mut rooms, mut markers, mut portals, mut lucky, mut tide): (Vec<J>, Vec<J>, Vec<J>, Vec<J>, Vec<J>) = Default::default();
         for rm in rows(&table) {
             let p = xyz(rm.get("position"));
             let (x, z) = (p[0], p[2]);
@@ -455,6 +471,14 @@ impl Tables {
                     mark["difficulties"] = json!(here);
                 }
                 lucky.push(mark);
+            }
+            // (corridors have some too)
+            for at in self.altars(&ids) {
+                let (dx, dz) = rotate(at[0], at[2], yaw);
+                tide.push(json!({
+                    "kind": "altar", "name": altar_name, "room": number(rm.get("id")),
+                    "world": [round(x + dx, 2), round(z + dz, 2)], "img": to_img(x + dx, z + dz), "group": "", "height": round(at[1], 2),
+                }));
             }
             if kind == "corridor" {
                 continue;
@@ -864,7 +888,7 @@ pub fn missing(have: &[i64], player_log: Option<&Path>, store: &Path) -> Found {
         Some((m.len(), m.modified().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map_or(0, |d| d.as_secs())))
     };
     let named = manifest.as_deref().and_then(|m| Some((m.file_name()?.to_string_lossy().into_owned(), meta(m)?)));
-    let stamp = json!({ "tables": meta(&game.tables), "manifest": named, "have": have, "reader": 4 });
+    let stamp = json!({ "tables": meta(&game.tables), "manifest": named, "have": have, "reader": 5 });
     let kept = store.join("built.json");
     if let Some(k) = std::fs::read_to_string(&kept).ok().and_then(|t| serde_json::from_str::<J>(&t).ok())
         && k["stamp"] == stamp
@@ -961,6 +985,7 @@ mod tests {
             chests: Value::None,
             item_groups: Value::from_json(&item_groups),
             lucky_name: Value::None,
+            altar_name: Value::None,
             key_doors: HashMap::new(),
             bosses: HashSet::new(),
             text: None,
@@ -1011,6 +1036,25 @@ mod tests {
         assert!(tables(sandboxes.clone(), spawners.clone(), before).lucky_spots(&[1, 2, 3, 4, 5]).is_empty());
         // a game without the table
         assert!(tables(sandboxes, spawners, J::Null).lucky_spots(&[1, 2, 3, 4, 5]).is_empty());
+    }
+
+    /// A room's altars: the puppets 710050 its sandboxes spawn, no other thing.
+    #[test]
+    fn a_rooms_altars_are_its_own_puppets() {
+        let sandboxes = json!({ "1": { "spawners": [11] }, "2": { "spawners": [21, 22] } });
+        let spawners = json!({
+            "11": { "spawnGroups": [{ "spawnIds": [111, 112] }] },
+            "21": { "spawnGroups": [{ "spawnIds": [211] }] },
+            "22": { "itemType": 2, "itemGroupId": 15, "position": [1.0, 0.0, 1.0] },
+        });
+        let mut t = tables(sandboxes, spawners, J::Null);
+        t.entities = Value::from_json(&json!({
+            "111": { "subType": "Puppet", "idInType": 710050, "position": [21.34, 0.79, -3.96] },
+            "112": { "subType": "Puppet", "idInType": 710048, "position": [1.0, 2.0, 3.0] },
+            "211": { "subType": "ResourceBox", "idInType": 710050, "position": [4.0, 5.0, 6.0] },
+        }));
+        assert_eq!(t.altars(&[1, 2, 3]), [[21.34, 0.79, -3.96]]);
+        assert!(t.altars(&[2]).is_empty());
     }
 
     #[test]

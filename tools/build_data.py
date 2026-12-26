@@ -53,6 +53,10 @@ Facts this relies on (checked against the game, 2026-10-24, data patch 3746914):
   none = every one. No script of the client reads it; the reading is from the data (the masks
   are 32, 48 and 56 on 466 of 471 spawners; an egg nest sandbox of hardLv 4 carries 8; test
   sandboxes from before Chaos carry 31). 15 of the 32 rooms have only Chaos spawners.
+- The Tide Pearl Altar (puppet 710050, build 4238634): an object of nine room templates, one a room, its spawner of
+  one set-up with nothing else in it. Only 20071-20080 use those rooms (95 of them, 7 to 12 a scene; one template
+  is a corridor). The files say nowhere whether every altar stands in every run. The game has no map mark and no
+  picture for it.
 """
 import argparse, glob, json, math, os, re, sys, zipfile
 from PIL import Image
@@ -79,6 +83,7 @@ BOSS_MONSTER_TYPE = 2  # puppet_data.monsterType
 # of it still are one spot on the map
 LUCKY_POUCHWISP = 11063300050
 LUCKY_NEAR = 3.0
+TIDE_PEARL_ALTAR = 710050  # puppet_data id
 
 # chest id (rob_egg_chest_data) -> marker kind shown in the app
 # The chests of the Crystal Cavern's rooms (Season 2's 20071-20080) are the kind whose loot they hold: rewardGroup and
@@ -228,6 +233,8 @@ def main():
     item_groups = r["spawner_item_group_data"] if "spawner_item_group_data" in r.keys() else None
     lucky_name = T(py(r["puppet_data"][LUCKY_POUCHWISP]).get("name")) if LUCKY_POUCHWISP in r["puppet_data"].keys() else None
     lucky_name = lucky_name or "Lucky Pouchwisp"
+    altar_name = T(py(r["puppet_data"][TIDE_PEARL_ALTAR]).get("name")) if TIDE_PEARL_ALTAR in r["puppet_data"].keys() else None
+    altar_name = altar_name or "Tide Pearl Altar"
     chest_name = {}
 
     def chest_info(cid):
@@ -275,6 +282,22 @@ def main():
             if kind:
                 p = sb.get("position") or [0, 0, 0]
                 out.append((kind, p[0], p[1], p[2], sb.get("sandBoxTag") == UNDERWATER))
+        return out
+
+    def altars(sandbox_ids):
+        """[(local x, y, z)] of the Tide Pearl Altars one room's sandboxes hold."""
+        out = []
+        for sid in sandbox_ids:
+            if sid not in sandboxes.keys():
+                continue
+            for spid in py(sandboxes[sid]).get("spawners") or []:
+                if spid not in spawners.keys():
+                    continue
+                for g in rows(spawners[spid]["spawnGroups"]) or []:
+                    for eid in rows(g.get("spawnIds")) or []:
+                        e = py(entities[eid]) if eid in entities.keys() else {}
+                        if e.get("subType") == "Puppet" and int(e.get("idInType") or 0) == TIDE_PEARL_ALTAR:
+                            out.append(tuple(e.get("position") or [0, 0, 0]))
         return out
 
     def spawns_lucky(sp):
@@ -387,7 +410,7 @@ def main():
         def to_img(x, z):
             return round(ox + x * sx, 1), round(oy - z * sz, 1)
 
-        rooms, markers, portals, lucky = [], [], [], []
+        rooms, markers, portals, lucky, tide = [], [], [], [], []
         for rm in rows(r[name]):
             x, _, z = rm["position"]
             kind = {3: "orange", 4: "blue", 2: "corridor", 6: "challenge"}.get(rm["roomType"], "room")
@@ -440,6 +463,11 @@ def main():
                               "group": "", "height": round(ly, 2), "underwater": wet})
                 if len(here) != (len(own) if own else len(DIFFICULTIES)):
                     lucky[-1]["difficulties"] = here
+            for lx, ly, lz in altars(rm.get("sandboxIds") or []):  # (corridors have some too)
+                dx, dz = rotate((lx, lz), rm.get("yaw", 0))
+                tide.append({"kind": "altar", "name": altar_name, "room": rm["id"],
+                             "world": [round(x + dx, 2), round(z + dz, 2)], "img": list(to_img(x + dx, z + dz)),
+                             "group": "", "height": round(ly, 2)})
             if kind == "corridor":
                 continue
             seen = []
@@ -465,6 +493,7 @@ def main():
                     if any(abs(e["world"][0] - kr["world"][0]) <= reach and abs(e["world"][1] - kr["world"][1]) <= reach for e in exits):
                         kr["portal"] = True
         markers += lucky
+        markers += tide
         orange = next((x for x in rooms if x["kind"] == "orange"), None)
         blue = next((x for x in rooms if x["kind"] == "blue"), None)
         if orange is None or blue is None or sum(x["kind"] == "blue" for x in rooms) > 1:
