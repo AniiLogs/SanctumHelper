@@ -2,8 +2,10 @@
 //! of the game) when it is to be. aLogs' window for overlays (`Layered`) is the ordinary one. Windows 10 refuses to
 //! keep that one out: there the picture changes over to one of the graphics card's (card.rs), and stays with it for as
 //! long as the program runs, so that being kept out for a moment (the meter takes a proof) does not switch windows
-//! again and again. Where there is no such graphics card the overlay stays in copies, as it always was, and is said to
-//! be (own_overlays.rs), so that what lies under it is read another way.
+//! again and again. aLogs' own way round that refusal (`Layered::hide_from_capture`) takes the window's picture away each
+//! time, which would show as a blink in play: it is for where there is no such graphics card. Where that fails too the
+//! overlay stays in copies, as it always was, and is said to be (own_overlays.rs), so that what lies under it is read
+//! another way.
 
 use super::canvas::Part;
 use super::card::Card;
@@ -32,13 +34,28 @@ pub struct Pane {
     failed: Option<Instant>,
     /// It is on the screen, in the graphics card's window or in the other.
     up: Option<bool>,
+    /// As on a PC whose graphics card has no window for it.
+    #[cfg(test)]
+    no_card: bool,
+}
+
+/// Asks Windows to keep a window out of copies, or to let it be in them, as it is: Windows 10 refuses it for aLogs'.
+#[cfg(windows)]
+fn plainly(hwnd: usize, out: bool) -> bool {
+    use windows_sys::Win32::UI::WindowsAndMessaging::{SetWindowDisplayAffinity, WDA_EXCLUDEFROMCAPTURE, WDA_NONE};
+    unsafe { SetWindowDisplayAffinity(hwnd as _, if out { WDA_EXCLUDEFROMCAPTURE } else { WDA_NONE }) != 0 }
+}
+
+#[cfg(not(windows))]
+fn plainly(_: usize, _: bool) -> bool {
+    false
 }
 
 impl Pane {
     pub fn new(who: &'static str) -> Option<Pane> {
         let layered = Layered::new()?;
         layered.click_through(true);
-        Some(Pane { who, layered, card: None, on_card: false, mouse: false, asked: None, layered_out: false, card_out: false, failed: None, up: None })
+        Some(Pane { who, layered, card: None, on_card: false, mouse: false, asked: None, layered_out: false, card_out: false, failed: None, up: None, #[cfg(test)] no_card: false })
     }
 
     /// Takes the mouse (true), or lets it through to the game.
@@ -52,13 +69,14 @@ impl Pane {
     }
 
     /// Kept out of copies of the screen from now on, or back in them. True: the picture belongs in the other window
-    /// now, so it has to be shown again.
+    /// now, or was lost, so it has to be shown again.
     pub fn keep_out(&mut self, on: bool) -> bool {
         let before = self.uses_card();
+        let mut lost = false;
         let again = on && !self.layered_out && self.card.is_none() && self.failed.is_some_and(|t| t.elapsed() >= AGAIN);
         if self.asked != Some(on) || again {
-            if self.asked != Some(on) {
-                self.layered_out = self.layered.hide_from_capture(on) && on;
+            if self.asked != Some(on) && plainly(self.layered.hwnd, on) {
+                self.layered_out = on;
             }
             self.asked = Some(on);
             if on && !self.layered_out && self.card.is_none() && self.failed.is_none_or(|t| t.elapsed() >= AGAIN) {
@@ -68,12 +86,23 @@ impl Pane {
                 self.card_out = c.hide_from_capture(on);
             }
             self.on_card |= on && !self.layered_out && self.card_out;
+            if self.card.is_none() && self.layered_out != on {
+                // (off the screen meanwhile: the window stops being see-through for that moment)
+                lost = self.up.take().is_some();
+                self.layered.park();
+                self.layered_out = if self.layered.hide_from_capture(on) { on } else { !on };
+            }
         }
         self.tell();
-        self.up.is_some() && before != self.uses_card()
+        lost || (self.up.is_some() && before != self.uses_card())
     }
 
     fn make_card(&mut self) {
+        #[cfg(test)]
+        if self.no_card {
+            self.failed = Some(Instant::now());
+            return;
+        }
         match Card::new() {
             Ok(c) => {
                 crate::log::write(&format!("{}: Windows doesn't keep its usual window out of screen copies: drawn by the graphics card from now on", self.who));
@@ -214,6 +243,31 @@ mod tests {
         own_overlays::set("pane-test", None);
     }
 
+    /// Windows 10 on a PC whose graphics card has no window for us: aLogs' own is kept out all the same, and asked for
+    /// its picture again, as it lost it. (Off the screen.)
+    #[test]
+    fn without_a_graphics_card_the_usual_window_is_kept_out() {
+        let Some(mut p) = Pane::new("pane-no-card") else { return };
+        p.no_card = true;
+        let at = (-30000, -30000, 40, 30);
+        let pic = plain(40, 30, [10, 20, 30, 40]);
+        own_overlays::set("pane-no-card", Some(at));
+        p.keep_out(false);
+        p.show(&pic, None, at);
+        let refused = !plainly(p.layered.hwnd, true);
+        plainly(p.layered.hwnd, false);
+        for out in [true, false, true] {
+            assert_eq!(p.keep_out(out), refused, "shown again where the picture was lost");
+            assert!(!p.keep_out(out), "and only once");
+            p.show(&pic, None, at);
+            assert_eq!((p.is_out(), affinity(p.layered.hwnd), visible(p.layered.hwnd)), (out, if out { 0x11 } else { 0 }, true));
+            assert_eq!(own_overlays::over(at).is_empty(), out);
+        }
+        p.park();
+        assert!(!p.keep_out(false), "off the screen: nothing to show again");
+        own_overlays::set("pane-no-card", None);
+    }
+
     /// By hand (a few seconds, small squares at the top left of the screen): what is drawn is on the screen in its
     /// colours, in no copy when kept out, and not in our own picture taken without it (the magnifier); and what a
     /// showing costs this thread in either window.
@@ -244,6 +298,19 @@ mod tests {
             println!("{who}: the magnifier without it {:?}, the screen before {bare:?}", px(&without));
             assert_ne!(px(&without), c[..3], "{who}: read without it");
         }
+        // a PC whose graphics card has no window for it: aLogs' own, out of copies and back in them
+        p.park();
+        let Some(mut q) = Pane::new("pane-by-hand-2") else { return };
+        q.no_card = true;
+        let c = [120u8, 60, 220, 255];
+        for out in [false, true, false, true] {
+            q.keep_out(out);
+            q.show(&plain(200, 160, c), Some((0, 0, 200, 160)), at);
+            wait();
+            assert_eq!(px(&grab_screen(at)) == c[..3], !out, "aLogs' window, kept out: {out}");
+        }
+        println!("aLogs' window without a graphics card: out of copies and back");
+        q.park();
         for (what, w, h) in [("the corner map at 4K", 740, 740), ("all of 4K", 3840, 2160)] {
             // (all but unseen)
             let pic = plain(w, h, [1, 1, 1, 1]);

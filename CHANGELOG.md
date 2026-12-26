@@ -14,6 +14,7 @@ first; group under **New**, **Improved** and **Fixed**. The build fails when plu
 
 ### Fixed
 - **Left out of recordings on Windows 10:** with **Overlays show in recordings and screenshots** off, the on-screen map and Sanctum Helper's own notices were still in them on Windows 10. Now they stay out. Only while you position the map is it still in them.
+- **The wheel while you position the map:** with a finely stepped mouse wheel or a touchpad the on-screen map jumped in size. Now it changes one step for each notch.
 
 ## 1.0.31
 
