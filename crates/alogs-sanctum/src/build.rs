@@ -37,7 +37,7 @@ type Res<T> = Result<T, String>;
 
 /// Raised when what a build holds changes: a build of another number is made again. (2: the Crystal Cavern's chests.
 /// 3: where a Lucky Pouchwisp can appear.)
-pub const READER: i64 = 3;
+pub const READER: i64 = 4;
 /// A build that has not said how far it is for this long is gone (it says so every HEARTBEAT_MS).
 const STALE_MS: i64 = 5000;
 const HEARTBEAT_MS: u64 = 400;

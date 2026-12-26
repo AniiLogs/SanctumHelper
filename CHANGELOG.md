@@ -4,6 +4,17 @@ Each `## x.y.z` section is that version's patch notes: aLogs shows them (General
 the build puts them on the GitHub release. Write for players: what is different for them, not how it was done. Newest
 first; group under **New**, **Improved** and **Fixed**. The build fails when plugin.json's version has no section.
 
+## 1.0.32
+
+### New
+- **Tide Pearl Altars on the map:** the maps of the Crystal Cavern, Sanctums 71 to 80, now show where the Tide Pearl Altars stand, 7 to 12 in each. The game's files give every altar's place but don't say whether all of them are there in every run.
+
+### Improved
+- **Works with Pickup Feed on Windows 10:** if you put the on-screen map over the lower left of the screen, where the game lists what you picked up, Pickup Feed can still read it there. While both are in that place, the on-screen map isn't in screenshots and recordings.
+
+### Fixed
+- **Left out of recordings on Windows 10:** with **Overlays show in recordings and screenshots** off, the on-screen map and Sanctum Helper's own notices were still in them on Windows 10. Now they stay out. Only while you position the map is it still in them.
+
 ## 1.0.31
 
 ### New

@@ -31,10 +31,12 @@ TERMS = {
 # - the game's "Baked Global Illumination" switch: video_setting_data, key supportXGIProbe, its name
 # - the settings tab that switch is on: setting_type_data, tab "video", its tabName ("Display" in English)
 # - the Lucky Pouchwisp: puppet_data 11063300050, its name (the game's update of 24 Dec 2026)
+# - the Tide Pearl Altar: puppet_data 710050, its name
 TERM_IDS = {
     "BakedGlobalIllumination": "1659295488",
     "DisplaySettingsTab": "1290235127",
     "LuckyPouchwisp": "1857304206",
+    "TidePearlAltar": "1761186554",
 }
 
 

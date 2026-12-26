@@ -465,6 +465,43 @@ fn the_lucky_pouchwisps_spots_are_on_the_crystal_caverns_maps() {
     assert_eq!((chaos, nightmare, wet), (15, 17, 3));
 }
 
+/// The Tide Pearl Altars are on the maps of the Crystal Cavern's layouts and of no other: 95 objects (puppet 710050) of
+/// nine room templates, one a room, inside the room's square. Corridors have some too.
+#[test]
+fn the_tide_pearl_altars_are_on_the_crystal_caverns_maps() {
+    let Some(assets) = shipped_assets() else { eprintln!("skipped: app/SanctumHelper/Assets missing"); return };
+    let db = LayoutDb::load(&assets).unwrap();
+    const ROOMS: [&str; 9] = ["Level_Room_60_008", "Level_Room_30_016", "Level_Room_Set_002", "Level_Room_40_015", "Level_Room_30_020_UniqueBulid",
+        "Level_Room_30_018", "Level_Room_40_009", "Level_Room_40_013", "Level_Room_50_013"];
+    let mut counts = vec![];
+    let mut corridors = 0;
+    for l in &db.layouts {
+        let altars: Vec<_> = l.markers.iter().filter(|m| m.kind == "altar").collect();
+        if !(71..=80).contains(&l.number) {
+            assert!(altars.is_empty(), "{}: {} altars outside the Crystal Cavern", l.title(), altars.len());
+            continue;
+        }
+        counts.push(altars.len());
+        // (every room of those kinds has its one, and no other room any)
+        let mut has: Vec<i64> = altars.iter().map(|m| m.room).collect();
+        let mut due: Vec<i64> = l.rooms.iter().filter(|r| ROOMS.contains(&r.prefab.as_str())).map(|r| r.id).collect();
+        has.sort();
+        due.sort();
+        assert_eq!(has, due, "{}", l.title());
+        for m in altars {
+            let room = l.rooms.iter().find(|r| r.id == m.room).unwrap();
+            corridors += usize::from(room.kind == "corridor");
+            assert_eq!(m.name, "Tide Pearl Altar");
+            assert!(m.possible_on(Some("Nightmare")) && m.possible_on(Some("Chaos")));
+            if let Some(q) = l.room_rect(room) {
+                assert!(m.img[0] > q[0] && m.img[0] < q[2] && m.img[1] > q[1] && m.img[1] < q[3], "{}: the altar of room {} lies in its square", l.title(), room.id);
+            }
+        }
+    }
+    assert_eq!(counts, [9, 8, 9, 10, 10, 7, 10, 10, 10, 12], "the altars of Layouts 71 to 80");
+    assert!(corridors > 0);
+}
+
 /// A mark's difficulties come in from the layouts file; without any it is one on every difficulty.
 #[test]
 fn a_spot_of_some_difficulties_only_goes_by_the_difficulty() {

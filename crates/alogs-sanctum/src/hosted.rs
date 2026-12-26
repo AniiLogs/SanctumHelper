@@ -314,7 +314,7 @@ impl Hosted {
         let mut layouts: Vec<&Layout> = db.layouts.iter().filter(|l| !l.difficulties.is_empty()).collect();
         layouts.sort_by_key(|l| l.number);
         let info = json!({
-            "version": env!("CARGO_PKG_VERSION"),
+            "version": crate::VERSION,
             "gameDataVersion": db.game_data_version,
             // the game's build the maps in use were built from on this PC (build.rs), or null: the ones that came with it
             "mapsFromGame": db.from_game,

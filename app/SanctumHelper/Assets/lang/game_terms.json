@@ -59,6 +59,9 @@
    ],
    "LuckyPouchwisp": [
     "幸运钱兜兜"
+   ],
+   "TidePearlAltar": [
+    "海潮珠祭坛"
    ]
   },
   "zh_TW": {
@@ -105,6 +108,9 @@
    ],
    "LuckyPouchwisp": [
     "幸運錢兜兜"
+   ],
+   "TidePearlAltar": [
+    "海潮珠祭壇"
    ]
   },
   "en": {
@@ -143,6 +149,9 @@
    ],
    "LuckyPouchwisp": [
     "Lucky Pouchwisp"
+   ],
+   "TidePearlAltar": [
+    "Tide Pearl Altar"
    ]
   },
   "ko_KR": {
@@ -189,6 +198,9 @@
    ],
    "LuckyPouchwisp": [
     "럭키 코인포켓"
+   ],
+   "TidePearlAltar": [
+    "물결 구슬 제단"
    ]
   },
   "ja_JP": {
@@ -235,6 +247,9 @@
    ],
    "LuckyPouchwisp": [
     "ラッキーゼニマクラ"
+   ],
+   "TidePearlAltar": [
+    "潮引きのオーブの祭壇"
    ]
   },
   "vi_VN": {
@@ -274,6 +289,9 @@
    ],
    "LuckyPouchwisp": [
     "Pouchwisp May Mắn"
+   ],
+   "TidePearlAltar": [
+    "Tế Đàn Ngọc Thủy Triều"
    ]
   },
   "ru_RU": {
@@ -314,6 +332,9 @@
    ],
    "LuckyPouchwisp": [
     "Везучий кошмарик"
+   ],
+   "TidePearlAltar": [
+    "Алтарь приливной жемчужины"
    ]
   },
   "de_DE": {
@@ -353,6 +374,9 @@
    ],
    "LuckyPouchwisp": [
     "Glücks-Beutelirrwisch"
+   ],
+   "TidePearlAltar": [
+    "Altar der Gezeitenperle"
    ]
   },
   "fr_FR": {
@@ -393,6 +417,9 @@
    ],
    "LuckyPouchwisp": [
     "Farfabourse veinard"
+   ],
+   "TidePearlAltar": [
+    "Autel de la Perle des marées"
    ]
   },
   "es_ES": {
@@ -433,6 +460,9 @@
    ],
    "LuckyPouchwisp": [
     "Pouchwisp de la suerte"
+   ],
+   "TidePearlAltar": [
+    "Altar de la perla de marea"
    ]
   },
   "pt_PT": {
@@ -472,6 +502,9 @@
    ],
    "LuckyPouchwisp": [
     "Bolsifada Sortudo"
+   ],
+   "TidePearlAltar": [
+    "Altar da Pérola da Maré"
    ]
   },
   "id_ID": {
@@ -511,6 +544,9 @@
    ],
    "LuckyPouchwisp": [
     "Pouchwisp Beruntung"
+   ],
+   "TidePearlAltar": [
+    "Altar Mutiara Ombak"
    ]
   },
   "th_TH": {
@@ -551,6 +587,9 @@
    ],
    "LuckyPouchwisp": [
     "ภูตถุงเหรียญนําโชค"
+   ],
+   "TidePearlAltar": [
+    "แท่นบูชามุกคลื่นทะเล"
    ]
   }
  }
