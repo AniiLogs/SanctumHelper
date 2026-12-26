@@ -166,7 +166,7 @@ impl Hosted {
         if Some(&text) == settings::last_json().as_ref() {
             return; // our own save
         }
-        let fresh = Settings::load();
+        let fresh = self.s.read().unwrap().read_again();
         let (old_lang, old_game, old_diff, old_layout);
         {
             let mut s = self.s.write().unwrap();

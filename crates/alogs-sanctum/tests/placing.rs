@@ -4,7 +4,9 @@
 //! pictures for a look (never in the repo: they hold the game's map art).
 
 use alogs_capture::layered::Mouse;
-use alogs_sanctum::engine::OverlayFrame;
+use alogs_sanctum::engine::{Engine, OverlayFrame};
+use alogs_sanctum::hosted::Hosted;
+use alogs_sanctum::input::KeyHook;
 use alogs_sanctum::lang;
 use alogs_sanctum::layout_db::LayoutDb;
 use alogs_sanctum::overlay::canvas::Canvas;
@@ -14,7 +16,7 @@ use alogs_sanctum::settings::Settings;
 use alogs_sanctum::vision::{self, P2};
 use std::cell::RefCell;
 use std::path::PathBuf;
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, RwLock};
 use std::time::{Duration, Instant};
 use tiny_skia::Pixmap;
 
@@ -25,6 +27,17 @@ const CORNERS: [(bool, bool); 4] = [(false, false), (true, false), (false, true)
 
 /// The language is the whole program's: one test at a time looks at what has words in it.
 static LANG: Mutex<()> = Mutex::new(());
+
+/// The settings' file is too: one test at a time has one, in a folder of its own.
+static FILE: Mutex<()> = Mutex::new(());
+
+fn own_folder() -> (MutexGuard<'static, ()>, PathBuf) {
+    let turn = FILE.lock().unwrap_or_else(|e| e.into_inner());
+    let dir = std::env::temp_dir().join(format!("sh-placing-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    unsafe { std::env::set_var("SANCTUM_DIR", &dir) };
+    (turn, dir)
+}
 
 fn assets() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../app/SanctumHelper/Assets")
@@ -47,6 +60,8 @@ struct Table {
     placing: Placing,
     now: Instant,
     button: bool,
+    /// Windows tells that the button is down (not while a game that runs as administrator is in front).
+    told: bool,
 }
 
 impl Table {
@@ -57,7 +72,7 @@ impl Table {
         (view.done_button, view.reset_button, view.cancel_button) = Default::default();
         let s = Settings { mini_map_mode: style.into(), ..s };
         let placing = Placing::new(&s, false, false);
-        Table { view, s, placing, now: Instant::now(), button: false }
+        Table { view, s, placing, now: Instant::now(), button: false, told: true }
     }
 
     fn map(&self) -> R {
@@ -80,7 +95,7 @@ impl Table {
             }
         }
         self.now += Duration::from_millis(16);
-        self.placing.look(&Did { mouse: did.to_vec(), button: self.button, ..Default::default() }, self.now, &self.view, &mut self.s)
+        self.placing.look(&Did { mouse: did.to_vec(), button: self.button && self.told, ..Default::default() }, self.now, &self.view, &mut self.s)
     }
 
     /// What is on screen, the whole of the game's picture (and where the buttons are, for the mouse).
@@ -459,6 +474,158 @@ fn the_mouse_never_keeps_it() {
     assert_eq!(t.mouse(&[(Mouse::Move, (0.0, 0.0))]), (false, None));
 }
 
+/// While a game that runs as administrator is in front, Windows says of every button that it is up (it answers no program
+/// with fewer rights), but the window is told of the mouse as ever: the map goes with it until it is told of the end.
+#[test]
+fn a_button_windows_does_not_tell_of() {
+    for style in STYLES {
+        for pull in [false, true] {
+            let mut t = Table::new(style, (1920, 1080), Settings { mini_map_x: Some(0.5), mini_map_y: Some(0.5), ..Default::default() });
+            t.told = false;
+            let r = t.map();
+            let from = if pull { t.corner((true, true)) } else { (middle(r).0 + 20.0, middle(r).1) };
+            t.mouse(&[(Mouse::Down, from)]);
+            for k in 1..=30 {
+                let far = 5.0 * f64::from(k);
+                t.mouse(&[(Mouse::Move, (from.0 + far, from.1 + far))]);
+                let gone = if pull { t.map().2 - r.2 } else { t.map().0 - r.0 };
+                assert!(t.placing.holds() && (gone - far).abs() < 0.01, "{style}, a corner: {pull}: {gone} px after {far} of the mouse");
+                // (and it may rest on the way)
+                t.mouse(&[]);
+            }
+            let was = t.s.clone();
+            t.mouse(&[(Mouse::Up, from)]);
+            assert!(!t.placing.holds());
+            t.mouse(&[(Mouse::Move, (0.0, 0.0))]);
+            assert!(t.s == was, "{style}: let go of, nothing moves it");
+            // one let go of that nobody told of does not keep it open for ever: a minute, as when nothing is held
+            t.mouse(&[(Mouse::Down, middle(t.map()))]);
+            t.now += IDLE - Duration::from_secs(1);
+            assert_eq!(t.mouse(&[]), (false, None));
+            t.now += Duration::from_secs(1);
+            assert_eq!(t.mouse(&[]), (false, Some(End::LeftAlone)));
+        }
+    }
+}
+
+/// aLogs' page changes an option while the map is being placed: it writes the settings' file, which has nothing yet of where
+/// the mouse put the map, and that is read again. The map is drawn anew, with the change, where the mouse had put it, and
+/// is taken hold of where it is seen. (Until 1.0.30 its new place was gone.)
+#[test]
+fn an_option_changed_on_the_page_leaves_the_map_in_place() {
+    let _turn = LANG.lock().unwrap_or_else(|e| e.into_inner());
+    let (_file, dir) = own_folder();
+    let file = dir.join("settings.json");
+    // (as aLogs does it: what the file has, with the change in it)
+    let page = |key: &str, v: &serde_json::Value| {
+        let mut all: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
+        all[key] = v.clone();
+        std::fs::write(&file, serde_json::to_string_pretty(&all).unwrap()).unwrap();
+    };
+    let begin = |style: &str, first: &Settings| {
+        std::fs::write(&file, serde_json::to_string_pretty(&Settings { mini_map_mode: style.into(), ..first.clone() }).unwrap()).unwrap();
+        let mut t = Table::new(style, (1920, 1080), Settings::load());
+        t.draw();
+        // moved to the middle of the picture, and a corner of it pulled
+        let from = middle(t.map());
+        t.mouse(&[(Mouse::Down, from), (Mouse::Move, (900.0, 520.0)), (Mouse::Up, (900.0, 520.0))]);
+        let at = t.corner((true, true));
+        t.mouse(&[(Mouse::Down, at), (Mouse::Move, (at.0 + 36.0, at.1 + 36.0)), (Mouse::Up, at)]);
+        assert!(t.s.mini_map_size > first.mini_map_size && t.s.mini_map_exact);
+        t.draw();
+        t
+    };
+    // what window.rs does at the look after: drawn anew, for the look says so
+    let seen_anew = |t: &mut Table, what: &str| {
+        assert_eq!(t.mouse(&[]), (true, None), "{what}: drawn anew");
+        t.draw();
+        assert_eq!(t.view.panel_rect, t.map(), "{what}: seen where it is taken hold of");
+        assert_eq!(t.mouse(&[]), (false, None), "{what}: and once is enough");
+    };
+    for (i, style) in STYLES.into_iter().enumerate() {
+        let other = STYLES[3 - i];
+        for first in [Settings::default(), Settings { mini_map_x: Some(0.8), mini_map_y: Some(0.3), mini_map_size: 280.0, ..Default::default() }] {
+            for (key, v) in [("MiniMapZoom", serde_json::json!(0.5)), ("MiniMapOpacity", serde_json::json!(0.4)), ("MiniMapSize", serde_json::json!(210)), ("MiniMapMode", serde_json::json!(other))] {
+                let what = format!("{style}, from {:?}, {key} {v}", first.mini_map_x);
+                let mut t = begin(style, &first);
+                let (was, r) = (t.s.clone(), t.map());
+                page(key, &v);
+                t.s = t.s.read_again();
+                seen_anew(&mut t, &what);
+                assert!(apart(middle(t.map()), middle(r)) < 0.01, "{what}: {r:?} became {:?}", t.map());
+                let size = if key == "MiniMapSize" { 210.0 } else { was.mini_map_size };
+                assert_eq!(t.s.mini_map_size, size, "{what}");
+                let on_the_page = serde_json::to_value(&t.s).unwrap();
+                assert_eq!(on_the_page[key].as_f64(), v.as_f64(), "{what}");
+                assert_eq!(on_the_page[key].as_str(), v.as_str(), "{what}");
+                // pressed on where it is seen, and on a corner of it
+                let seen = t.view.panel_rect;
+                for p in [middle(seen), (seen.0 + seen.2, seen.1 + seen.3)] {
+                    t.mouse(&[(Mouse::Down, p)]);
+                    assert!(t.placing.holds(), "{what}: pressed at {p:?} of {seen:?}");
+                    assert_eq!(t.placing.pointer(p, &t.view, &t.s), if p == middle(seen) { Pointer::Plain } else { Pointer::Falls }, "{what}");
+                    t.mouse(&[(Mouse::Up, p)]);
+                }
+                // kept: both are in the file. Cancelled: as it was before, but for what the page changed
+                let mut back = t.s.clone();
+                t.placing.back(&mut back);
+                assert_eq!((back.mini_map_x, back.mini_map_y, back.mini_map_exact), (first.mini_map_x, first.mini_map_y, false), "{what}");
+                assert_eq!(back.mini_map_size, if key == "MiniMapSize" { 210.0 } else { first.mini_map_size }, "{what}");
+                t.s.save();
+                assert!(Settings::load() == t.s, "{what}: kept");
+            }
+            // a place picked there is where the map goes, as large as it is
+            let mut t = begin(style, &first);
+            let size = t.s.mini_map_size;
+            page("MiniMapCorner", &serde_json::json!("TopCenter"));
+            t.s = t.s.read_again();
+            seen_anew(&mut t, "a place picked");
+            assert_eq!((t.s.mini_map_x, t.s.mini_map_y, t.s.mini_map_exact, t.s.mini_map_size), (None, None, false, size), "{style}");
+            assert_eq!(middle(t.map()).0, 960.0, "{style}: {:?}", t.map());
+            t.s.save();
+            assert!(Settings::load() == t.s, "{style}: a place picked, and kept");
+            t.placing.back(&mut t.s);
+            assert_eq!((t.s.mini_map_x, t.s.mini_map_size, t.s.mini_map_corner.as_str()), (first.mini_map_x, first.mini_map_size, "TopCenter"), "{style}");
+        }
+        // in the middle of a pull: it goes on as if nothing were, but a map of another shape or place is let go of
+        for (key, v, holds) in [("MiniMapZoom", serde_json::json!(0.6), true), ("MiniMapMode", serde_json::json!(other), false), ("MiniMapCorner", serde_json::json!("TopCenter"), false)] {
+            let mut t = begin(style, &Settings::default());
+            let (at, one) = (t.corner((true, true)), t.map().2 / t.s.mini_map_size);
+            t.mouse(&[(Mouse::Down, at), (Mouse::Move, (at.0 + 20.0, at.1 + 20.0))]);
+            let size = t.s.mini_map_size;
+            page(key, &v);
+            t.s = t.s.read_again();
+            t.mouse(&[(Mouse::Move, (at.0 + 30.0, at.1 + 30.0))]);
+            assert_eq!(t.placing.holds(), holds, "{style} {key}");
+            assert!((t.s.mini_map_size - size - if holds { 10.0 / one } else { 0.0 }).abs() < 0.01, "{style} {key}: {size} became {}", t.s.mini_map_size);
+        }
+    }
+    // The whole way, by the helper's own look at the file (every 250 ms). The engine writes the file too in the middle of it
+    // (when it finds a Sanctum), with the place the map has by then: that is not taken for a change of the page's
+    let mut t = begin("Corner", &Settings::default());
+    t.s.save();
+    let to = middle(t.map());
+    t.mouse(&[(Mouse::Down, to), (Mouse::Move, (to.0 - 100.0, to.1 + 40.0)), (Mouse::Up, to)]);
+    let r = t.map();
+    let s = Arc::new(RwLock::new(t.s.clone()));
+    let hook = Arc::new(KeyHook::new(0x7B));
+    let engine = Engine::new(db(), s.clone(), hook.clone(), Some(dir.join("Player.log")));
+    let mut host = Hosted::new(s.clone(), db(), hook, None);
+    page("MiniMapZoom", &serde_json::json!(0.7));
+    let read = (0..100).any(|_| {
+        std::thread::sleep(Duration::from_millis(50));
+        host.tick(&engine).settings_changed
+    });
+    assert!(read, "the file was not read again");
+    t.s = s.read().unwrap().clone();
+    seen_anew(&mut t, "read by the helper");
+    assert_eq!((t.map(), t.s.mini_map_zoom), (r, 0.7));
+    t.placing.back(&mut t.s);
+    assert_eq!((t.s.mini_map_x, t.s.mini_map_size), (None, 300.0));
+    drop((host, engine));
+    std::fs::remove_dir_all(&dir).ok();
+}
+
 #[test]
 fn over_a_corner_the_mouse_looks_as_over_a_windows() {
     for on in PICTURES {
@@ -582,9 +749,9 @@ fn the_small_window_shows_it_all() {
     }
 }
 
-/// In play the window is only over the map too (window.rs `apply`). The compass's strip fades out to both sides, and the
-/// see-through map all round: until 1.0.29 that was worked out for a window that begins at the corner of the game's
-/// picture, and in play the compass had no strip at all.
+/// In play the window is only over the map too (window.rs `apply`). The compass's strip and the see-through map fade out to
+/// both sides: until 1.0.29 that was worked out for a window that begins at the corner of the game's picture, and in play
+/// the compass had no strip at all.
 #[test]
 fn the_window_shows_it_all_in_play() {
     let _turn = LANG.lock().unwrap_or_else(|e| e.into_inner());
@@ -622,9 +789,7 @@ fn the_window_shows_it_all_in_play() {
 /// aLogs' page finds its size in the file.
 #[test]
 fn a_pulled_map_is_there_after_a_restart() {
-    let dir = std::env::temp_dir().join(format!("sh-placing-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
-    unsafe { std::env::set_var("SANCTUM_DIR", &dir) };
+    let (_file, dir) = own_folder();
     for on in PICTURES {
         for style in STYLES {
             for c in CORNERS {

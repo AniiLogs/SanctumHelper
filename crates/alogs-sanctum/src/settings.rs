@@ -164,6 +164,22 @@ impl Settings {
         Settings::default()
     }
 
+    /// Read again, for aLogs changed the file. The on-screen map's place and size stay as they are here unless it changed
+    /// them: while the player places the map (overlay/placing.rs) they are in no file yet.
+    pub fn read_again(&self) -> Settings {
+        let before = last_json().and_then(|t| serde_json::from_str::<Settings>(&t).ok());
+        let mut s = Settings::load();
+        if let Some(b) = before {
+            if (b.mini_map_x, b.mini_map_y) == (s.mini_map_x, s.mini_map_y) {
+                (s.mini_map_x, s.mini_map_y, s.mini_map_exact) = (self.mini_map_x, self.mini_map_y, self.mini_map_exact);
+            }
+            if b.mini_map_size == s.mini_map_size {
+                s.mini_map_size = self.mini_map_size;
+            }
+        }
+        s
+    }
+
     /// Written whole (temp file, then replaced), keeping what changed in the file since it was last read for every
     /// setting not changed here.
     pub fn save(&self) {

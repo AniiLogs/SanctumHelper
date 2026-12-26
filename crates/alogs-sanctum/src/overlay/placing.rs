@@ -59,6 +59,8 @@ struct Held {
     from: P2,
     map: R,
     was: Place,
+    /// Whether the button was seen down since (`Did::button`).
+    seen: bool,
 }
 
 impl Held {
@@ -116,7 +118,8 @@ pub struct Did {
     pub esc: bool,
     /// What the mouse did on the window since the last look, in that order, and where on the game's picture.
     pub mouse: Vec<(Mouse, P2)>,
-    /// Whether a button of the mouse is down now.
+    /// Whether a button of the mouse is down now. While a game that runs as administrator is in front, Windows says of
+    /// each that it is up (no program with fewer rights is told), and what the mouse did is all there is.
     pub button: bool,
 }
 
@@ -133,6 +136,8 @@ pub enum End {
 pub struct Placing {
     /// The place before, for Cancel.
     old: Place,
+    /// The settings as the last look left them: what is different at the next one was changed on aLogs' page.
+    left: Settings,
     held: Option<Held>,
     /// The mouse's button was up at the last look though the map is still held (`let_go`).
     let_go: bool,
@@ -147,7 +152,7 @@ pub struct Placing {
 impl Placing {
     /// `enter`, `esc`: held down as it begins (that is no answer yet).
     pub fn new(s: &Settings, enter: bool, esc: bool) -> Placing {
-        Placing { old: Place::of(s), held: None, let_go: false, enter_was_down: enter, esc_was_down: esc, last_input: Instant::now() }
+        Placing { old: Place::of(s), left: s.clone(), held: None, let_go: false, enter_was_down: enter, esc_was_down: esc, last_input: Instant::now() }
     }
 
     /// The mouse has hold of the map, or of a corner of it.
@@ -174,9 +179,24 @@ impl Placing {
         corner.map_or(Pointer::Plain, |(right, under)| if right == under { Pointer::Falls } else { Pointer::Rises })
     }
 
-    /// One look at the keys and the mouse: whether the map is another now (its place or its size, in `s`), and whether
-    /// that was all.
+    /// One look at the keys and the mouse: whether the map is another now (its place or its size, in `s`, or an option
+    /// changed on aLogs' page), and whether that was all.
     pub fn look(&mut self, did: &Did, now: Instant, view: &OverlayView, s: &mut Settings) -> (bool, Option<End>) {
+        // aLogs' page changed an option meanwhile (hosted.rs): the map is drawn anew, for the mouse takes hold of it where the
+        // settings have it, and that is to be where it is seen (no frame of the game need come, with the page in front). A
+        // size set there is not Cancel's to undo, a place picked there ("Top center") is where the map goes, and a map that
+        // has another shape by now is let go of.
+        let mut new = *s != self.left;
+        if s.mini_map_size != self.left.mini_map_size {
+            self.old.size = s.mini_map_size;
+        }
+        let picked = s.mini_map_corner != self.left.mini_map_corner;
+        if picked {
+            Place { x: None, y: None, exact: false, ..Place::of(s) }.put(s);
+        }
+        if picked || view::placed_style(s) != view::placed_style(&self.left) {
+            self.held = None;
+        }
         let (enter, esc) = (did.enter && !self.enter_was_down, did.esc && !self.esc_was_down);
         (self.enter_was_down, self.esc_was_down) = (did.enter, did.esc);
         if enter {
@@ -187,10 +207,9 @@ impl Placing {
         }
         if !did.mouse.is_empty() {
             self.last_input = now;
-        } else if self.held.is_none() && now.saturating_duration_since(self.last_input) >= IDLE {
+        } else if !self.held.is_some_and(|h| h.seen) && now.saturating_duration_since(self.last_input) >= IDLE {
             return (false, Some(End::LeftAlone));
         }
-        let mut new = false;
         for &(kind, p) in &did.mouse {
             let (changed, end) = self.mouse(kind, p, view, s);
             new |= changed;
@@ -199,12 +218,19 @@ impl Placing {
             }
         }
         // (the button was let go where the window was not told of it, in front of another program say: the map is not to
-        // hang on the mouse. At the second look only: what is told may be on its way at the first)
-        let gone = self.held.is_some() && !did.button;
+        // hang on the mouse. At the second look only: what is told may be on its way at the first. And only a button that
+        // was seen down can be seen up)
+        if let Some(h) = &mut self.held {
+            h.seen |= did.button;
+        }
+        let gone = self.held.is_some_and(|h| h.seen) && !did.button;
         if gone && self.let_go {
             self.held = None;
         }
         self.let_go = gone && !self.let_go;
+        if new {
+            self.left = s.clone();
+        }
         (new, None)
     }
 
@@ -252,6 +278,6 @@ impl Placing {
         let (map, ui) = (view.placed_panel(s), view.placed_on().2);
         let (corner, out) = (corner_at(map, p, ui), view::around(ui));
         let on = corner.is_some() || contains((map.0 - out, map.1 - out, map.2 + 2.0 * out, map.3 + 2.0 * out), p);
-        on.then(|| Held { corner, from: p, map, was: Place::of(s) })
+        on.then(|| Held { corner, from: p, map, was: Place::of(s), seen: false })
     }
 }
