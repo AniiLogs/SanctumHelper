@@ -32,5 +32,7 @@
   "Numpad {0}": "Ziffernblock {0}",
   "Turn on {0} in Aniimo's {1} settings for instant Sanctum maps.": "Schalte „{0}“ in Aniimos Einstellungen unter „{1}“ ein, dann erscheinen Heiligtum-Karten sofort.",
   "Possible {0}": "{0} möglich",
-  "Possible {0} (underwater)": "{0} möglich (unter Wasser)"
+  "Possible {0} (underwater)": "{0} möglich (unter Wasser)",
+  "Drag to move · pull a corner or scroll to resize": "Ziehen zum Verschieben · Größe ändern: Ecke ziehen oder Mausrad",
+  "Drag to move · pull a corner or scroll to change width": "Ziehen zum Verschieben · Breite ändern: Ecke ziehen oder Mausrad"
 }

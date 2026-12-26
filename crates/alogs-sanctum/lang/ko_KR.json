@@ -32,5 +32,7 @@
   "Numpad {0}": "숫자 패드 {0}",
   "Turn on {0} in Aniimo's {1} settings for instant Sanctum maps.": "Aniimo의 '{1}'에서 '{0}'을(를) 켜면 지하 궁전 지도가 바로 표시됩니다.",
   "Possible {0}": "{0} 출현 가능 지점",
-  "Possible {0} (underwater)": "{0} 출현 가능 지점 (물속)"
+  "Possible {0} (underwater)": "{0} 출현 가능 지점 (물속)",
+  "Drag to move · pull a corner or scroll to resize": "드래그로 이동 · 모서리를 끌거나 휠로 크기 조절",
+  "Drag to move · pull a corner or scroll to change width": "드래그로 이동 · 모서리를 끌거나 휠로 너비 조절"
 }

@@ -32,5 +32,7 @@
   "Numpad {0}": "小键盘 {0}",
   "Turn on {0} in Aniimo's {1} settings for instant Sanctum maps.": "在Aniimo的「{1}」中开启「{0}」，地宫地图即可立即显示。",
   "Possible {0}": "可能出现的{0}",
-  "Possible {0} (underwater)": "可能出现的{0}（水下）"
+  "Possible {0} (underwater)": "可能出现的{0}（水下）",
+  "Drag to move · pull a corner or scroll to resize": "拖动以移动 · 拖动边角或滚动滚轮调整大小",
+  "Drag to move · pull a corner or scroll to change width": "拖动以移动 · 拖动边角或滚动滚轮调整宽度"
 }

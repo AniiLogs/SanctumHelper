@@ -524,18 +524,25 @@ impl Canvas {
         self.group((1.0, m, None), Some(part));
     }
 
-    /// Everything until `pop_layer` takes its alpha from this fill's alpha (WPF's PushOpacityMask).
-    pub fn push_opacity_mask(&mut self, fill: &Fill) {
+    /// Everything until `pop_layer` takes its alpha from this fill's alpha (WPF's PushOpacityMask). `only`: all of it is
+    /// inside this box (x, y, width, height), so the alpha is worked out only there.
+    pub fn push_opacity_mask(&mut self, fill: &Fill, only: Option<(f64, f64, f64, f64)>) {
         let (w, h, t) = (self.w, self.h, self.t());
-        let m = kept_mask(format!("mask {w} {h} {t:?} {fill:?}"), || {
+        let part = only.map(|b| Rect::from_xywh(b.0 as f32, b.1 as f32, b.2 as f32, b.3 as f32).and_then(|r| self.part_of(r, t, 0.0)).unwrap_or((0, 0, 0, 0)));
+        let m = kept_mask(format!("mask {w} {h} {t:?} {part:?} {fill:?}"), || {
             let mut p = Pixmap::new(w, h)?;
-            if let Some(shader) = fill.shader() {
-                let paint = Paint { shader, anti_alias: true, ..Default::default() };
-                p.fill_rect(Rect::from_xywh(0.0, 0.0, w as f32, h as f32)?, &paint, t, None);
+            if let Some(mut shader) = fill.shader() {
+                // The transform moves the fill, not the canvas's own pixels it is worked out for. (It moved those too:
+                // in play, where the window begins at the map and not at the corner of the game's picture, the compass
+                // had no strip, and the see-through map ended short of its right and lower edge.)
+                shader.transform(t);
+                let b = part.unwrap_or((0, 0, w, h));
+                let paint = Paint { shader, ..Default::default() };
+                p.fill_rect(Rect::from_ltrb(b.0 as f32, b.1 as f32, b.2 as f32, b.3 as f32)?, &paint, Transform::identity(), None);
             }
             Some(Mask::from_pixmap(p.as_ref(), MaskType::Alpha))
         });
-        self.group((1.0, None, m), None);
+        self.group((1.0, None, m), part);
     }
 
     pub fn pop_layer(&mut self) {
@@ -1021,9 +1028,9 @@ mod tests {
                 }
             };
             nothing(&mut cv);
-            cv.push_opacity_mask(&Fill::Linear((0.0, 10.0), (0.0, 40.0), vec![(0.0, Rgba(0, 0, 0, 0)), (1.0, Rgba::BLACK)]));
+            cv.push_opacity_mask(&Fill::Linear((0.0, 10.0), (0.0, 40.0), vec![(0.0, Rgba(0, 0, 0, 0)), (1.0, Rgba::BLACK)]), None);
             nothing(&mut cv);
-            cv.push_opacity_mask(&Fill::Radial(60.0, 55.0, 50.0, vec![(0.0, Rgba::BLACK), (0.45, Rgba::BLACK), (1.0, Rgba(0, 0, 0, 0))]));
+            cv.push_opacity_mask(&Fill::Radial(60.0, 55.0, 50.0, vec![(0.0, Rgba::BLACK), (0.45, Rgba::BLACK), (1.0, Rgba(0, 0, 0, 0))]), None);
             nothing(&mut cv);
             cv.push_opacity(0.65);
             cv.image(&pic, 5.5, 8.25, 110.0, 84.0, 1.0);

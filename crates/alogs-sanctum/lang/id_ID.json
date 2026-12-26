@@ -32,5 +32,7 @@
   "Numpad {0}": "Numpad {0}",
   "Turn on {0} in Aniimo's {1} settings for instant Sanctum maps.": "Aktifkan \"{0}\" di \"{1}\" Aniimo agar peta Suaka langsung muncul.",
   "Possible {0}": "Kemungkinan {0}",
-  "Possible {0} (underwater)": "Kemungkinan {0} (di bawah air)"
+  "Possible {0} (underwater)": "Kemungkinan {0} (di bawah air)",
+  "Drag to move · pull a corner or scroll to resize": "Seret untuk memindah · tarik sudut atau gulir untuk mengubah ukuran",
+  "Drag to move · pull a corner or scroll to change width": "Seret untuk memindah · tarik sudut atau gulir untuk mengubah lebar"
 }

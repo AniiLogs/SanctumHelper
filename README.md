@@ -61,8 +61,9 @@ To uninstall, use Windows **Settings → Apps → Installed apps → Sanctum Hel
   shows pins it down; half way along a bare corridor or out on open water, where the picture fits as well a few steps
   on, your arrow turns faint after a moment and the on-screen map goes after a few seconds, instead of guessing.
 - **On-screen map:** with the map closed, a live map follows you. Choose a corner map, a round
-  minimap, a radar, a compass strip or a see-through (Diablo-style) view, and drag it
-  anywhere. Hold the key with the map closed for a big zoom map.
+  minimap, a radar, a compass strip or a see-through (Diablo-style) view. While you position it
+  (**Drag to position…** on its page in aLogs), drag it anywhere, and pull one of its corners to make
+  it larger or smaller. Hold the key with the map closed for a big zoom map.
 - **Island:** outside the Sanctum the map switches to the island, with Sanctum entrances and
   the possible Egg Boat spots.
 - **Notifications** in the top-right corner when the difficulty or the Sanctum is found.

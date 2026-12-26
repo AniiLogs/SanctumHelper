@@ -51,6 +51,9 @@ pub struct Settings {
     pub mini_map_corner: String,
     pub mini_map_x: Option<f64>,
     pub mini_map_y: Option<f64>,
+    /// The place above is taken as it is: the player pulled a corner of the map (overlay/placing.rs), and the corner
+    /// across from it is to stay where it was. Off (the map was dragged there): a map near an edge is moved to it.
+    pub mini_map_exact: bool,
     pub mini_map_size: f64,
     pub mini_map_zoom: f64,
     pub mini_map_opacity: f64,
@@ -94,7 +97,7 @@ impl Default for Settings {
             show_view_cone: true, caption_position: "Below".into(), caption_layout: true, caption_difficulty: true, use_game_log: true,
             show_notifications: true, hold_button: 0, game_language: "Auto".into(), language: "Auto".into(), show_player: true, layers: default_layers(),
             recordable_overlay: true, mini_map_mode: "Corner".into(), mini_map_corner: "TopRight".into(), mini_map_x: None,
-            mini_map_y: None, mini_map_size: 300.0, mini_map_zoom: 0.33, mini_map_opacity: 0.85, overlay_zoom: 0.55, big_map_zoom: 0.8,
+            mini_map_y: None, mini_map_exact: false, mini_map_size: 300.0, mini_map_zoom: 0.33, mini_map_opacity: 0.85, overlay_zoom: 0.55, big_map_zoom: 0.8,
             big_map_size: 0.8, overlay_opacity: 0.65, island_map: true, difficulty: "Auto".into(), forced_layout: 0, track_minimap: true,
             start_with_windows: false, window_title: "Aniimo".into(), save_debug_frames: false, record_minimap: false, run_layout: 0, run_id: None,
             run_layout_time: "0001-01-01T00:00:00".into(), party_goal_region: RegionF { x: 740.0, y: 6.0, w: 400.0, h: 54.0 },
@@ -159,6 +162,22 @@ impl Settings {
             }
         }
         Settings::default()
+    }
+
+    /// Read again, for aLogs changed the file. The on-screen map's place and size stay as they are here unless it changed
+    /// them: while the player places the map (overlay/placing.rs) they are in no file yet.
+    pub fn read_again(&self) -> Settings {
+        let before = last_json().and_then(|t| serde_json::from_str::<Settings>(&t).ok());
+        let mut s = Settings::load();
+        if let Some(b) = before {
+            if (b.mini_map_x, b.mini_map_y) == (s.mini_map_x, s.mini_map_y) {
+                (s.mini_map_x, s.mini_map_y, s.mini_map_exact) = (self.mini_map_x, self.mini_map_y, self.mini_map_exact);
+            }
+            if b.mini_map_size == s.mini_map_size {
+                s.mini_map_size = self.mini_map_size;
+            }
+        }
+        s
     }
 
     /// Written whole (temp file, then replaced), keeping what changed in the file since it was last read for every

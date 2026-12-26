@@ -32,5 +32,7 @@
   "Numpad {0}": "Teclado numérico {0}",
   "Turn on {0} in Aniimo's {1} settings for instant Sanctum maps.": "Ativa «{0}» em «{1}» no Aniimo para veres os mapas dos santuários de imediato.",
   "Possible {0}": "Possível {0}",
-  "Possible {0} (underwater)": "Possível {0} (debaixo de água)"
+  "Possible {0} (underwater)": "Possível {0} (debaixo de água)",
+  "Drag to move · pull a corner or scroll to resize": "Arraste para mover · puxe um canto ou use a roda para mudar o tamanho",
+  "Drag to move · pull a corner or scroll to change width": "Arraste para mover · puxe um canto ou use a roda para mudar a largura"
 }
