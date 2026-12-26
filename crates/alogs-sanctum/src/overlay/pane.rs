@@ -247,8 +247,9 @@ mod tests {
         for (what, w, h) in [("the corner map at 4K", 740, 740), ("all of 4K", 3840, 2160)] {
             // (all but unseen)
             let pic = plain(w, h, [1, 1, 1, 1]);
-            for (window, mouse) in [("aLogs' window", true), ("the graphics card's", false)] {
-                p.take_mouse(mouse);
+            for (window, card) in [("aLogs' window", false), ("the graphics card's", true)] {
+                // (not by `take_mouse`: whoever sits at the PC keeps their clicks)
+                p.on_card = card && p.card.is_some();
                 p.show(&pic, Some((0, 0, w as u32, h as u32)), (0, 0, w, h));
                 let mut took: Vec<f64> = (0..60).map(|_| {
                     std::thread::sleep(Duration::from_millis(16));

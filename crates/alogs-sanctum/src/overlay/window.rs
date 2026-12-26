@@ -537,4 +537,44 @@ mod tests {
         assert!(!redraw_now(false, true, Duration::from_millis(16)));
         assert!(redraw_now(false, true, Duration::from_millis(32)));
     }
+
+    /// By hand (a corner map at the top left of the screen for two seconds; ALOGS_SANCTUM_ASSETS): the switch for
+    /// screenshots and recordings takes the map out of copies of the screen and puts it back, while the player stands
+    /// still and the map has nothing new to draw; and it is out of them again after a while hidden.
+    #[test]
+    #[ignore]
+    fn the_map_leaves_copies_and_comes_back_by_hand() {
+        let Ok(dir) = std::env::var("ALOGS_SANCTUM_ASSETS") else { return };
+        let db = Arc::new(LayoutDb::load(std::path::Path::new(&dir)).unwrap());
+        let me = db.by_number(71).unwrap().orange().map(|o| (o.img[0] + 60.0, o.img[1] + 40.0)).unwrap();
+        let settings = Arc::new(RwLock::new(Settings { mini_map_mode: "Corner".into(), mini_map_x: Some(0.1), mini_map_y: Some(0.2), ..Default::default() }));
+        let mut w = OverlayWindow::new(db, settings.clone()).unwrap();
+        let frame = |visible| OverlayFrame { client: (0, 0, 1920, 1080), visible, layout: Some(71), player: Some(me), player_fresh: true, mini: true, heading: Some(40.0), ..Default::default() };
+        let run = |w: &mut OverlayWindow, f: OverlayFrame| {
+            for _ in 0..20 {
+                w.apply(f.clone());
+                w.tick(HeadingOut::default());
+                std::thread::sleep(Duration::from_millis(16));
+            }
+        };
+        run(&mut w, frame(false));
+        run(&mut w, frame(true));
+        let at = w.want;
+        let with = crate::capture::grab_screen(at);
+        w.win.park();
+        std::thread::sleep(Duration::from_millis(300));
+        let bare = crate::capture::grab_screen(at);
+        let shows = |m: &crate::cv::Mat| m.data.iter().zip(&bare.data).filter(|(a, b)| a.abs_diff(**b) > 12).count() * 100 / m.data.len();
+        println!("the map at {at:?}: {} % of the copy differs with it", shows(&with));
+        assert!(shows(&with) > 15);
+        w.parked = true;
+        for (recordable, visible) in [(true, true), (false, true), (true, true), (false, true), (false, false), (false, true), (true, true)] {
+            settings.write().unwrap().recordable_overlay = recordable;
+            run(&mut w, frame(visible));
+            let share = shows(&crate::capture::grab_screen(at));
+            println!("recordable {recordable}, shown {visible}: {share} %, kept out: {}", w.win.is_out());
+            assert_eq!(share > 15, recordable && visible);
+            assert_eq!(w.win.is_out(), !recordable);
+        }
+    }
 }

@@ -1341,6 +1341,14 @@ impl OverlayView {
         // (a difficulty this Sanctum is in no pool of is a reading left from an earlier run: as good as none)
         let difficulty = l.marks_difficulty(difficulty);
         let icon = 36.0 * ms;
+        // (the Tide Pearl Altars' names, under everything else: there are up to twelve of them, and a nest's name or the
+        // challenge room's stays whole; their icons come after the loot)
+        if labels && s.layer("altar") {
+            for m in l.markers.iter().filter(|m| m.kind == "altar") {
+                let q = p(&m.img);
+                self.label(cv, &lang::term("TidePearlAltar", Some(&m.name)), (q.0, q.1 + icon * 0.55), TIDE, 11.0 * ms, false);
+            }
+        }
         if s.layer("key") {
             for r in l.key_rooms() {
                 let kc = key_color(r);
@@ -1429,9 +1437,6 @@ impl OverlayView {
             for m in l.markers.iter().filter(|m| m.kind == "altar") {
                 let q = p(&m.img);
                 self.icon(cv, "altar", q, icon, 1.0);
-                if labels {
-                    self.label(cv, &lang::term("TidePearlAltar", Some(&m.name)), (q.0, q.1 + icon * 0.55), TIDE, 11.0 * ms, false);
-                }
             }
         }
         // Where a Lucky Pouchwisp can appear (the game's update of 24 Dec 2026: in rooms of the Crystal Cavern, Sanctums
