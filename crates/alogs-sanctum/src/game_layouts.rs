@@ -611,6 +611,9 @@ pub struct Manifest {
     /// The bundles that hold a Sanctum's level (by name, without `.uab`): how many scenes each holds in all, and the
     /// Sanctum scenes among them.
     pub levels: BTreeMap<String, (usize, Vec<i64>)>,
+    /// The bundle with the Egg Heist island's level, and the loading screen's.
+    pub island: Option<String>,
+    pub loading: Option<String>,
 }
 
 /// The Sanctum scene of a level's path in the manifest (`…/Level_FB_Random_Map_20073.unity`).
@@ -650,6 +653,7 @@ impl Manifest {
         // scenes: how many each bundle holds, and the Sanctums' (bundle, scene)
         let mut scenes: HashMap<i64, usize> = HashMap::new();
         let mut sanctums: Vec<(i64, i64)> = vec![];
+        let (mut island, mut loading) = (None, None);
         for _ in 0..i32_(&mut at)? {
             let path = text(&mut at)?;
             let tile = (path.len() > 30 && path.ends_with(b".png")).then(|| tile_of(&String::from_utf8_lossy(path))).flatten();
@@ -659,6 +663,11 @@ impl Manifest {
             take(&mut at, 4 * needs + 4)?;
             if let Some((key, col, tile_row, name)) = tile {
                 wanted.push((key, col, tile_row, name, bundle));
+            }
+            if path.ends_with(b"/RuntimeLevel_BW_GrabEggs.unity") {
+                island = Some(bundle);
+            } else if path.ends_with(b"/Level_SYS_Loading.unity") {
+                loading = Some(bundle);
             }
             if let Some(level) = level {
                 *scenes.entry(bundle).or_default() += 1;
@@ -689,7 +698,8 @@ impl Manifest {
             let file = files.get(bundle as usize).ok_or("a tile's bundle is not in the manifest")?;
             tiles.entry(key).or_default().push((col, tile_row, name, file.clone()));
         }
-        Ok(Manifest { version, tiles, levels })
+        let named = |b: Option<i64>| b.and_then(|b| names.get(b as usize)).cloned();
+        Ok(Manifest { version, tiles, levels, island: named(island), loading: named(loading) })
     }
 
     /// A scene's pictures: its ground level's key, then its other levels'.
@@ -842,6 +852,8 @@ pub fn write_png(path: &Path, w: usize, h: usize, rgba: &[u8]) -> Res<()> {
 pub struct Levels {
     pub version: String,
     pub bundles: BTreeMap<String, (usize, Vec<i64>)>,
+    pub island: Option<String>,
+    pub loading: Option<String>,
 }
 
 impl Levels {
@@ -849,7 +861,13 @@ impl Levels {
     pub fn read(player_log: Option<&Path>) -> Res<Levels> {
         let game = Game::find(player_log).ok_or("no installed game found")?;
         let m = Manifest::read(&game.manifest().ok_or("no package manifest")?)?;
-        Ok(Levels { version: m.version, bundles: m.levels })
+        Ok(Levels { version: m.version, bundles: m.levels, island: m.island, loading: m.loading })
+    }
+
+    /// The names of the bundles that tell where the player is (game_log.rs), when the manifest has them all.
+    pub fn places(&self) -> Option<crate::game_log::Bundles> {
+        let (island, loading) = (self.island.clone()?, self.loading.clone()?);
+        (!self.bundles.is_empty()).then(|| crate::game_log::Bundles { loading, island, sanctums: self.bundles.keys().cloned().collect(), sure: true })
     }
 
     /// The Sanctum scenes of the bundle the game's log named, with the count it gave. None when this build's manifest
@@ -1078,7 +1096,7 @@ mod tests {
         d.extend([0, 0, 1, 4, 0, 0, 0]);
         d.extend(text("DefaultPackage"));
         d.extend(text("4192295"));
-        d.extend(5i32.to_le_bytes());
+        d.extend(7i32.to_le_bytes());
         // (path, bundle, the bundles it needs, a number)
         d.extend(text("Assets/Res/XGUI/Common/Popup/UI_Node_Popup_Down_Key.prefab"));
         d.extend([0i32.to_le_bytes().to_vec(), 2u16.to_le_bytes().to_vec(), 1i32.to_le_bytes().to_vec(), 7i32.to_le_bytes().to_vec(), 33i32.to_le_bytes().to_vec()].concat());
@@ -1087,6 +1105,10 @@ mod tests {
         for level in ["Level_FB_Random_Map_20073/Level_FB_Random_Map_20073", "Level_FB_Random_Map_20077/Level_FB_Random_Map_20077", "Level_BW_Ark/Level_BW_Ark"] {
             d.extend(text(&format!("Assets/Res/Level/Runtime/{level}.unity")));
             d.extend([2i32.to_le_bytes().to_vec(), 0u16.to_le_bytes().to_vec(), 0i32.to_le_bytes().to_vec()].concat());
+        }
+        for (level, bundle) in [("Runtime/Level_BW_GrabEggs/RuntimeLevel_BW_GrabEggs", 2i32), ("System/Level_SYS_Loading", 0)] {
+            d.extend(text(&format!("Assets/Res/Level/{level}.unity")));
+            d.extend([bundle.to_le_bytes().to_vec(), 0u16.to_le_bytes().to_vec(), 0i32.to_le_bytes().to_vec()].concat());
         }
         d.extend(3i32.to_le_bytes());
         // (name, hash, checksum, size, the bundles that need it)
@@ -1111,13 +1133,16 @@ mod tests {
         assert_eq!(m.tiles["20081"], vec![(3, 5, "UI_Img_Map_20081_3_5".to_string(), format!("mres_xgui_panel_expng_8_{}.uab", "ab".repeat(16)))]);
         assert_eq!(m.keys_of(20081), vec!["20081".to_string()]);
         assert!(m.keys_of(2008).is_empty());
-        // the bundle of the Sanctums' levels: three scenes in all, two of them Sanctums
+        // the bundle of the Sanctums' levels: four scenes in all, two of them Sanctums
         assert_eq!(m.levels.len(), 1);
-        assert_eq!(m.levels["mres_level_runtime_exunity_4"], (3, vec![20073, 20077]));
-        let levels = Levels { version: m.version.clone(), bundles: m.levels.clone() };
-        assert_eq!(levels.sanctums("mres_level_runtime_exunity_4", 3), Some(&[20073, 20077][..]));
+        assert_eq!(m.levels["mres_level_runtime_exunity_4"], (4, vec![20073, 20077]));
+        let levels = Levels { version: m.version.clone(), bundles: m.levels.clone(), island: m.island.clone(), loading: m.loading.clone() };
+        assert_eq!(levels.sanctums("mres_level_runtime_exunity_4", 4), Some(&[20073, 20077][..]));
         assert_eq!(levels.sanctums("mres_level_runtime_exunity_4", 5), None, "another build's bundle of that name: not trusted");
         assert_eq!(levels.sanctums("mres_xgui_panel_expng_8", 1), None, "no bundle of levels");
+        let places = levels.places().unwrap();
+        assert_eq!((places.island.as_str(), places.loading.as_str(), places.sure), ("mres_level_runtime_exunity_4", "ar_xgui_common", true));
+        assert!(Levels { island: None, ..levels.clone() }.places().is_none(), "one of them not found: not trusted");
         // another file, or one cut short, is refused rather than half read
         std::fs::write(&file, manifest(b"PK\x03\x04")).unwrap();
         assert!(Manifest::read(&file).is_err());

@@ -19,7 +19,7 @@ use crate::cv::{Mat, MatF};
 use crate::detectors::DifficultyDetector;
 use crate::features::{ArtFeatureCache, MapMatcher};
 pub use crate::game_log::Place;
-use crate::game_log::GameLog;
+use crate::game_log::{GameLog, Tells};
 use crate::input::{Gamepad, KeyHook};
 use crate::lang;
 use crate::layout_db::{Layout, LayoutDb};
@@ -162,7 +162,7 @@ impl Shared {
             heading_paused: AtomicBool::new(false),
             heading_reads: AtomicI64::new(0),
             toggled: AtomicBool::new(false),
-            in_egg_heist: AtomicBool::new(true),
+            in_egg_heist: AtomicBool::new(false),
             magnifier_said: AtomicBool::new(false),
             gi_hint: AtomicBool::new(false),
             heading: Mutex::new(HeadingOut::default()),
@@ -463,6 +463,13 @@ pub struct Core {
     pub last_timer_score: f64,
     pub last_timer_seen: bool,
     pub challenge_area: Option<String>,
+    /// The names of the game's level bundles being read, and for which of the game's starts (`read_bundles`).
+    pub bundles_read: Option<JoinHandle<Result<crate::game_layouts::Levels, String>>>,
+    pub bundles_for: Option<u64>,
+    pub blind_said: Option<u64>,
+    /// Without a game log: what the screen has said of the place with the run timer now on it.
+    pub screen_place: run::ScreenPlace,
+    pub screen_arrow: Option<vision::HeadingDetector>,
     pub challenge_area_at: Instant,
     pub next_challenge_read: Instant,
     pub party_seen: Option<Instant>,
@@ -530,15 +537,42 @@ impl Core {
         if forced != 0 { self.db.by_number(forced).cloned() } else { self.current_layout.clone() }
     }
 
-    /// The game's log is read and can tell an Egg Heist area from any other (`GameLog::tells_areas`).
-    pub fn log_knows_areas(&self) -> bool {
-        self.settings().use_game_log && self.game_log.available && self.game_log.tells_areas()
+    /// Whether the game's log says this is an Egg Heist. None: it can't be read at all (switched off, no file, nothing
+    /// of the game's scenes in it), so the screen has to decide, and it is asked for more than the run timer
+    /// (`screen_says_egg_heist`): a Pathfinder Challenge has the same one.
+    pub fn log_says(&self) -> Option<bool> {
+        if !self.settings().use_game_log || !self.game_log.available {
+            return None;
+        }
+        match self.game_log.tells() {
+            Tells::Areas => Some(matches!(self.game_log.place, Place::Island | Place::Sanctum)),
+            // The log is there, but its wording is not the one known: no map rather than a wrong one, unless the player
+            // picked the layout by hand.
+            Tells::Blind => (self.settings().forced_layout == 0).then_some(false),
+            Tells::Nothing => None,
+        }
     }
 
-    /// Is this an Egg Heist area? With a game log that can tell, only while it has the player on the island or in a
-    /// Sanctum; without one the screen decides.
+    /// Is this an Egg Heist area, or can it be one? What the game's log says; without a log the screen decides, once
+    /// it is looked at.
     pub fn in_egg_heist(&self) -> bool {
-        !self.log_knows_areas() || matches!(self.game_log.place, Place::Island | Place::Sanctum)
+        self.log_says().unwrap_or(true)
+    }
+
+    /// The installed game's level bundles by name, read behind at the start and each time the game begins a new log
+    /// (it may have been updated in between): by them the log tells an island from any other place.
+    fn read_bundles(&mut self) {
+        if self.bundles_for != Some(self.game_log.restarts) && self.bundles_read.is_none() {
+            self.bundles_for = Some(self.game_log.restarts);
+            let log = self.player_log.clone();
+            self.bundles_read = Some(std::thread::spawn(move || crate::game_layouts::Levels::read(log.as_deref())));
+        }
+        if self.bundles_read.as_ref().is_some_and(JoinHandle::is_finished) {
+            match self.bundles_read.take().unwrap().join().unwrap_or_else(|_| Err("reading it failed".into())).and_then(|l| l.places().ok_or("the island's level is not in it".into())) {
+                Ok(b) => self.game_log.set_bundles(b),
+                Err(e) => crate::log::write(&format!("game files: the island's level bundle is not known ({e}): going by the name it had before")),
+            }
+        }
     }
 
     /// In a run: the run timer was seen in the last 15 s (it dips over bright grass on the island).
@@ -546,9 +580,9 @@ impl Core {
         self.in_egg_heist() && self.last_run_seen.is_some_and(|t| t.elapsed() < Duration::from_secs(15))
     }
 
-    /// Where the game's log says the player is (Unknown without it, or while it can't tell areas apart).
+    /// Where the game's log says the player is (Unknown without it, or while it can't tell).
     pub fn game_log_place(&self) -> Place {
-        if self.settings().use_game_log && self.game_log.tells_areas() { self.game_log.place } else { Place::Unknown }
+        if self.settings().use_game_log && self.game_log.available && self.game_log.tells() == Tells::Areas { self.game_log.place } else { Place::Unknown }
     }
 
     pub fn effective_difficulty(&self) -> Option<String> {
@@ -844,7 +878,13 @@ impl Core {
         }
         if s.use_game_log && now >= *next_game_log {
             *next_game_log = now + 250;
+            self.read_bundles();
+            self.game_log.gi_off = self.gi_registry == Some(false);
             self.game_log.poll();
+            if self.game_log.tells() == Tells::Blind && self.blind_said != Some(self.game_log.restarts) && self.game_log.visit >= 3 {
+                self.blind_said = Some(self.game_log.restarts);
+                crate::log::write("game log: it names the game's scenes but no level loaded for any, so it can't tell an Egg Heist from elsewhere: no maps, unless a layout is picked by hand");
+            }
             for (place, new_run) in std::mem::take(&mut self.game_log.changes) {
                 self.on_game_log_changed(place, new_run);
             }
@@ -1072,6 +1112,9 @@ impl Engine {
         }
         let use_log = settings.read().unwrap().use_game_log;
         let mut game_log = GameLog::new(player_log.clone());
+        // (first: whether the game names its levels in its log at all)
+        let gi_registry = alogs_i18n::game_baked_gi();
+        game_log.gi_off = gi_registry == Some(false);
         if use_log {
             game_log.poll();
             game_log.changes.clear(); // what it already held is the starting point, not news
@@ -1189,11 +1232,16 @@ impl Engine {
             last_timer_score: 0.0,
             last_timer_seen: false,
             challenge_area: None,
+            bundles_read: None,
+            bundles_for: None,
+            blind_said: None,
+            screen_place: run::ScreenPlace::default(),
+            screen_arrow: None,
             challenge_area_at: Instant::now(),
             next_challenge_read: Instant::now(),
             party_seen: None,
-            gi_registry: None,
-            gi_registry_at: None,
+            gi_registry,
+            gi_registry_at: Some(Instant::now()),
             gi_disagree_said: false,
             held_since: None,
             last_match_log: None,

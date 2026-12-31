@@ -31,6 +31,9 @@ fn the_engine_takes_the_only_sanctum_of_the_bundle_the_log_names() {
     let assets = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../app/SanctumHelper/Assets");
     let db = Arc::new(LayoutDb::load(&assets).unwrap());
     let levels = Levels::read(None).expect("no installed game");
+    let places = levels.places().expect("the island's bundle and the loading screen's in the manifest");
+    eprintln!("the island's level is in {}, the loading screen in {}, Sanctums in {:?}", places.island, places.loading, places.sanctums);
+    assert!(places.sure);
     let with_maps = |scenes: &[i64]| db.layouts.iter().filter(|l| !l.is_island() && scenes.contains(&l.scene)).map(|l| l.number).collect::<Vec<_>>();
     let (one, &(one_count, ref one_scenes)) = levels.bundles.iter().find(|b| with_maps(&b.1.1).len() == 1).expect("no bundle with one Sanctum");
     let (several, &(several_count, ref several_scenes)) = levels.bundles.iter().find(|b| with_maps(&b.1.1).len() > 1).expect("no bundle with several");
