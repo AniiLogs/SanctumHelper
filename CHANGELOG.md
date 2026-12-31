@@ -4,6 +4,12 @@ Each `## x.y.z` section is that version's patch notes: aLogs shows them (General
 the build puts them on the GitHub release. Write for players: what is different for them, not how it was done. Newest
 first; group under **New**, **Improved** and **Fixed**. The build fails when plugin.json's version has no section.
 
+## 1.0.33
+
+### Fixed
+- **No Sanctum map during Pathfinder Challenges:** a challenge has the same stopwatch on the screen as an Egg Heist, and until you had played an Egg Heist since starting the game, Sanctum Helper took it for one: it guessed a layout, showed its notices and put its map up. It now goes by the level the game loads, as the game's own log says it, and outside an Egg Heist it doesn't look for one at all.
+- **Without the game's log:** with **Read the game's log** off, or when there is no log to read, the stopwatch alone no longer counts either: the game's minimap has to be on the screen too, and no "Victory Conditions".
+
 ## 1.0.32
 
 ### New

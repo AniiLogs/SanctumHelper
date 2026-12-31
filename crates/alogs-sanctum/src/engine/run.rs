@@ -114,6 +114,49 @@ fn match_red(area: &Mat, tpl: &Mat, mask: &Mat) -> (f32, (usize, usize)) {
     (max, loc)
 }
 
+/// What the screen has said, with no game log to ask, of the place whose run timer is on it now.
+#[derive(Default)]
+pub struct ScreenPlace {
+    since: Option<Instant>,
+    last: Option<Instant>,
+    next_reading: Option<Instant>,
+    next_minimap: Option<Instant>,
+    read: bool,
+    challenge: bool,
+    pub minimap: bool,
+}
+
+impl ScreenPlace {
+    /// The run timer is there: another place's when it was gone for 30 s (a menu or a fight hides it for less).
+    fn wants_reading(&mut self, now: Instant) -> bool {
+        if self.last.is_none_or(|t| now.saturating_duration_since(t) > Duration::from_secs(30)) {
+            *self = ScreenPlace { since: Some(now), ..Default::default() };
+        }
+        self.last = Some(now);
+        let first = self.since.is_some_and(|t| now.saturating_duration_since(t) <= Duration::from_secs(30));
+        let due = !self.challenge && (first || !self.read) && self.next_reading.is_none_or(|t| now >= t);
+        if due {
+            self.next_reading = Some(now + Duration::from_secs(1));
+        }
+        due
+    }
+
+    fn looks_for_minimap(&mut self, now: Instant) -> bool {
+        let due = !self.challenge && self.next_minimap.is_none_or(|t| now >= t);
+        if due {
+            self.next_minimap = Some(now + Duration::from_millis(300));
+        }
+        due
+    }
+
+    /// `reading`: whether "Victory Conditions" was just read, when it was looked for. `ready`: it can't be looked for.
+    fn look(&mut self, reading: Option<bool>, ready: bool) -> bool {
+        self.read |= reading.is_some() || ready;
+        self.challenge |= reading == Some(true);
+        self.read && self.minimap && !self.challenge
+    }
+}
+
 impl Core {
     fn icons(&self) -> std::path::PathBuf {
         self.db.root.join("icons")
@@ -171,7 +214,11 @@ impl Core {
             crate::log::write(&format!("run timer {} ({:.2})", if seen { "seen" } else { "lost" }, self.last_timer_score));
         }
         if seen {
-            self.check_challenge(small, now);
+            if self.log_says().is_none() {
+                seen = self.screen_says_egg_heist(small, now);
+            } else {
+                self.check_challenge(small, now);
+            }
         }
         // tracking the player on the island means we're in a run, timer or not
         if !seen && self.on_island && self.island_tracker_tracking() {
@@ -206,13 +253,39 @@ impl Core {
     /// The game's log (when read) has the player on the island or in a Sanctum: the run goes on though the timer is
     /// hidden (a fight, a menu, the map open, pictures held up), so its layout isn't forgotten for that.
     fn log_says_in_run(&self) -> bool {
-        self.log_knows_areas() && matches!(self.game_log.place, super::Place::Island | super::Place::Sanctum)
+        self.log_says() == Some(true)
+    }
+
+    /// The run timer is on the screen and there is no game log to say where: Egg Heist only with the game's own minimap
+    /// on the screen too (the player's arrow, or the egg marker, in its middle), and not once "Victory Conditions" was
+    /// read (once a second for the timer's first 30 s; nothing counts before the first reading). In doubt it is none.
+    fn screen_says_egg_heist(&mut self, small: &Small, now: Instant) -> bool {
+        let read = if self.screen_place.wants_reading(now) && self.ocr.available() { Some(challenge_text(&self.ocr, small.whole())) } else { None };
+        if let Some(Some(text)) = &read {
+            crate::log::write(&format!("challenge on screen (\"{text}\"): not Egg Heist, no maps"));
+            self.on_island = false;
+            self.island_tracker().reset();
+            self.last_run_seen = None;
+        }
+        let ready = !self.ocr.available();
+        if !self.screen_place.minimap && self.screen_place.looks_for_minimap(now) {
+            let c = self.game.client;
+            let rc = crate::detectors::to_client(self.settings().minimap_region, crate::detectors::Anchor::TopLeft, c.2 as usize, c.3 as usize);
+            let by = small.by;
+            let at = |v: usize| (v as f64 * by) as usize;
+            let mm = clamp_rect((at(rc.0), at(rc.1), at(rc.2), at(rc.3)), small.whole().w, small.whole().h);
+            let mm = small.whole().roi(mm.0, mm.1, mm.2, mm.3);
+            let icons = self.icons();
+            let arrow = self.screen_arrow.get_or_insert_with(|| vision::HeadingDetector::new(&icons.join("player_arrow.png"), &icons));
+            self.screen_place.minimap = mm.w >= 40 && (arrow.detect(&mm, 1.0, None).is_some() || arrow.egg_score(&mm, 1.0) >= 0.6);
+        }
+        self.screen_place.look(read.map(|r| r.is_some()), ready)
     }
 
     /// A Pathfinder challenge loads like an Egg Heist island and has the same stopwatch: its "Victory Conditions"
     /// panel is read once a second for the first 30 s of an island area while the timer is up.
     fn check_challenge(&mut self, small: &Small, now: Instant) {
-        if !self.ocr.available() || self.game_log.place != super::Place::Island {
+        if !self.ocr.available() || self.game_log.place != super::Place::Island || self.game_log.island_is_named() {
             return;
         }
         let Some(run) = self.game_log.run_id().map(str::to_string) else { return };
@@ -257,6 +330,29 @@ impl Core {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// With no game log the run timer alone is no Egg Heist: the minimap has to be there, and no "Victory Conditions".
+    #[test]
+    fn the_run_timer_alone_is_no_egg_heist() {
+        let t = Instant::now();
+        let s = |x: u64| t + Duration::from_secs(x);
+        let mut p = ScreenPlace::default();
+        assert!(p.wants_reading(t));
+        assert!(!p.look(Some(false), false), "no minimap");
+        assert!(!p.wants_reading(t + Duration::from_millis(500)), "once a second");
+        p.minimap = true;
+        assert!(p.look(None, false));
+        assert!(p.wants_reading(s(2)));
+        assert!(!p.look(Some(true), false), "a challenge's panel");
+        for x in 3..60 {
+            assert!(!p.wants_reading(s(x)));
+            assert!(!p.look(None, false), "for as long as its timer stays");
+        }
+        assert!(p.wants_reading(s(120)), "another place's timer");
+        p.minimap = true;
+        assert!(!p.look(None, false), "nothing read yet");
+        assert!(p.look(Some(false), false));
+    }
 
     #[test]
     fn island_look_and_lit_icons() {
